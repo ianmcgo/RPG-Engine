@@ -1,0 +1,8 @@
+[
+  { "version": "0.7", "date": "2026-12-25", "changes": ["A Settings button, with this update history and links.", "A message with a Refresh button when a new version is out. Your project is saved first, and you come back to the same map or game.", "The website now opens the app straight away."] },
+  { "version": "0.6", "date": "2026-12-25", "changes": ["In-game menu on Escape or the Menu button: items, equipment, status and three save slots.", "Items you can make and edit, with nine to start from."] },
+  { "version": "0.5", "date": "2026-12-25", "changes": ["Plugins: describe a feature and Claude writes it for your game.", "Three plugins to switch on: Day and night, Fishing and Follower."] },
+  { "version": "0.4", "date": "2026-12-25", "changes": ["New water and paths join up with what is already on the map."] },
+  { "version": "0.3", "date": "2026-12-25", "changes": ["Several maps linked by doors, and four layers to paint on.", "Paths, water and walls that join up as you paint.", "Events with choices, switches and conditions.", "Copy and stamp pieces of a map.", "The Mossford sample village."] },
+  { "version": "0.2", "date": "2026-12-25", "changes": ["First version to try: paint a map, add people who talk, and press Play.", "Add a tileset of any size and it works out the tile size.", "Starter tiles in a 16-bit style."] }
+]

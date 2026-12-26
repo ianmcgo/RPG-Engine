@@ -161,6 +161,16 @@ input[type=color]{padding:4px;width:80px}
 #menu .slot{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:2px solid #56478a}#menu .slot div{flex:1;display:grid}#menu .slot div span{color:#cfc4f2;font-size:17px}
 @media(max-width:700px){#menu{padding:8px;place-items:stretch}#menu .box{height:100%;grid-template:auto minmax(0,1fr)/minmax(0,1fr)}#menu .left{grid-template-rows:auto auto}#menu .cmds{grid-template-columns:repeat(5,auto);padding:4px}#menu .cmds button{padding:4px;text-align:center}#menu .side{grid-template-columns:1fr 1fr;gap:4px 16px;overflow:visible}#menu .who{grid-row:1/3}#menu dl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 8px;font-size:17px}#menu dd:not(:last-child){margin-right:8px}#menu .list:not(.one){grid-template-columns:minmax(0,1fr)}#menu .side .face{width:32px;height:48px}#menu .slot{flex-wrap:wrap}#menu .slot div{flex-basis:100%}}
 @media(max-width:700px){#menu .side{grid-template-columns:auto minmax(0,1fr)}#menu .row:has(.gain){flex-wrap:wrap;row-gap:0}#menu .row .gain{flex-basis:100%;text-align:left;padding-left:42px;margin-top:-6px}#menu .row:has(.gain) .num{display:none}#menu .sheet2 .stats{gap:0}}
+
+#update{position:fixed;z-index:6;top:64px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 20px));padding:12px 14px;display:grid;gap:10px;background:var(--panel);color:var(--ink);border:2px solid var(--go);border-radius:14px;box-shadow:0 8px 28px rgba(18,13,31,.4)}
+#update>div:first-child{display:grid;gap:2px}#update b{font:600 20px/1.2 "Pixelify Sans",system-ui,sans-serif}#update span{font-size:15px}
+.sheet .ver{flex:1;font-weight:600}.links a{flex:1 1 140px;min-height:44px;display:grid;place-items:center;border-radius:10px;padding:0 14px;color:inherit;text-decoration:none}
+.history{display:grid;gap:14px}.history section{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:2px}.history span{font-size:14px;color:var(--soft)}.history ul{margin:4px 0 0;padding-left:20px;display:grid;gap:4px}
+.sheet h2:focus{outline:none}
+/* The pixel font draws 5 like S, which a version number can't afford. */
+.history h3,#update b{font:700 17px/1.3 Figtree,system-ui,sans-serif}
+@media(max-width:480px){header{gap:2px;padding:6px 8px}header .icon{width:38px}header .go{padding:0 15px}}
+claude-share{flex:none}
 </style>
 </head>
 <body>
@@ -169,6 +179,7 @@ input[type=color]{padding:4px;width:80px}
     <button id="project" class="name" aria-haspopup="dialog"><span id="title">My RPG</span><svg viewBox="0 0 12 12" width="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
     <button id="undo" class="icon" aria-label="Undo"></button>
     <button id="redo" class="icon" aria-label="Redo"></button>
+    <button id="settings" class="icon" aria-label="Settings" title="Settings" aria-haspopup="dialog"></button>
     <claude-share></claude-share>
     <button id="play" class="go">Play</button>
   </header>
@@ -197,6 +208,7 @@ input[type=color]{padding:4px;width:80px}
   <div id="menu" role="dialog" aria-label="Menu" hidden></div>
   <p id="note" role="status" hidden></p>
 </div>
+<div id="update" role="status" hidden></div>
 <dialog id="dlg"></dialog>
 <input id="file" type="file" accept="image/*" hidden>
 <input id="open" type="file" accept=".json,application/json" hidden>
@@ -4598,6 +4610,177 @@ ${box.value.trim() || "(say what you want here)"}
     }
   };
 
+  // src/updates.json
+  var updates_default = [
+    { version: "0.7", date: "2026-12-25", changes: ["A Settings button, with this update history and links.", "A message with a Refresh button when a new version is out. Your project is saved first, and you come back to the same map or game.", "The website now opens the app straight away."] },
+    { version: "0.6", date: "2026-12-25", changes: ["In-game menu on Escape or the Menu button: items, equipment, status and three save slots.", "Items you can make and edit, with nine to start from."] },
+    { version: "0.5", date: "2026-12-25", changes: ["Plugins: describe a feature and Claude writes it for your game.", "Three plugins to switch on: Day and night, Fishing and Follower."] },
+    { version: "0.4", date: "2026-12-25", changes: ["New water and paths join up with what is already on the map."] },
+    { version: "0.3", date: "2026-12-25", changes: ["Several maps linked by doors, and four layers to paint on.", "Paths, water and walls that join up as you paint.", "Events with choices, switches and conditions.", "Copy and stamp pieces of a map.", "The Mossford sample village."] },
+    { version: "0.2", date: "2026-12-25", changes: ["First version to try: paint a map, add people who talk, and press Play.", "Add a tileset of any size and it works out the tile size.", "Starter tiles in a 16-bit style."] }
+  ];
+
+  // src/editor/updates.ts
+  var updates = updates_default;
+  var VERSION2 = updates[0].version;
+  var LINKS = [
+    { label: "Website", url: "" },
+    { label: "Patreon", url: "https://www.patreon.com/cw/ianmcg" }
+  ];
+  function newer(a, b) {
+    const x = a.split(".").map(Number), y = b.split(".").map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      const d = (x[i] ?? 0) - (y[i] ?? 0);
+      if (d) return d > 0;
+    }
+    return false;
+  }
+  var hot = () => window.claude?.hot;
+  var KEPT = "tile-rpg-maker-refresh";
+  var SEEN = "tile-rpg-maker-version";
+  var EVERY = 5 * 6e4;
+  var read = (s, k) => {
+    try {
+      return s().getItem(k);
+    } catch {
+      return null;
+    }
+  };
+  var write2 = (s, k, v) => {
+    try {
+      s().setItem(k, v);
+    } catch {
+    }
+  };
+  function updater(host) {
+    const box = $("update"), inClaude = "claude" in window, web = !inClaude && /^https?:$/.test(location.protocol);
+    let found2 = "", later = "", last = 0;
+    const popup = (title, text2, ...buttons2) => {
+      box.replaceChildren(el("div", {}, el("b", { textContent: title }), el("span", { textContent: text2 })), el("div", { className: "end" }, ...buttons2));
+      box.hidden = false;
+    };
+    const hide = () => {
+      box.hidden = true;
+    };
+    async function refresh() {
+      this.disabled = true;
+      this.textContent = "Refreshing";
+      await host.save();
+      write2(() => sessionStorage, KEPT, JSON.stringify(host.state()));
+      try {
+        await fetch(location.href, { cache: "reload" });
+      } catch {
+      }
+      location.reload();
+    }
+    function offer() {
+      if (!found2 || found2 === later || host.playing()) return;
+      popup(`Version ${found2} is out`, "Refresh to get it. Your project is saved first.", el("button", { className: "soft", textContent: "Later", onclick: () => {
+        later = found2;
+        hide();
+      } }), el("button", { className: "go", textContent: "Refresh", onclick: refresh }));
+    }
+    async function check2() {
+      if (!web) return null;
+      last = Date.now();
+      try {
+        const r = await fetch(`version.json?t=${last}`, { cache: "no-store" });
+        if (!r.ok) return null;
+        const v = String((await r.json()).version);
+        if (!/^\d+(\.\d+)*$/.test(v)) return null;
+        if (!newer(v, VERSION2)) return false;
+        found2 = v;
+        offer();
+        return true;
+      } catch {
+        return null;
+      }
+    }
+    return {
+      web,
+      offer,
+      /** Asked for by hand, so it shows again after Later. */
+      async ask() {
+        later = "";
+        const r = await check2();
+        return r;
+      },
+      /** Gives back what was kept over a refresh, once. */
+      kept() {
+        const h = hot();
+        if (h?.ready) return new Promise((ok) => {
+          const t = setTimeout(() => ok(null), 1500);
+          h.ready((d) => {
+            clearTimeout(t);
+            ok(d);
+          });
+        });
+        const s = read(() => sessionStorage, KEPT);
+        try {
+          sessionStorage.removeItem(KEPT);
+        } catch {
+        }
+        try {
+          return Promise.resolve(s && JSON.parse(s));
+        } catch {
+          return Promise.resolve(null);
+        }
+      },
+      start(returning) {
+        hot()?.snapshot?.(() => {
+          host.save();
+          return host.state();
+        });
+        const was = read(() => localStorage, SEEN);
+        write2(() => localStorage, SEEN, VERSION2);
+        if (was ? newer(VERSION2, was) : returning) popup(`Updated to version ${VERSION2}`, updates[0].changes[0], el("button", { className: "soft", textContent: "Close", onclick: hide }), el("button", { className: "go", textContent: "What's new", onclick: () => {
+          hide();
+          host.history();
+        } }));
+        if (!web) return;
+        check2();
+        setInterval(() => {
+          if (!document.hidden) check2();
+        }, EVERY);
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden && Date.now() - last > 3e4) check2();
+        });
+      }
+    };
+  }
+  var day = (s) => (/* @__PURE__ */ new Date(`${s}T12:00:00`)).toLocaleDateString(void 0, { year: "numeric", month: "long", day: "numeric" });
+  function settingsSheet(dlg2, u, close2, at2) {
+    const told = el("p", { className: "help flat", role: "status" }), links = LINKS.filter((l) => l.url);
+    const look = el("button", { className: "soft", textContent: "Check for updates", async onclick() {
+      look.disabled = true;
+      told.textContent = "Checking.";
+      const r = await u.ask();
+      look.disabled = false;
+      if (r) {
+        close2();
+        return;
+      }
+      told.textContent = r === false ? "You have the newest version." : "Could not check. Try again when you are online.";
+    } });
+    const history = el("h2", { textContent: "Update history", tabIndex: -1 });
+    dlg2.replaceChildren(el(
+      "div",
+      { className: "sheet" },
+      el("h2", { textContent: "Settings" }),
+      el("div", { className: "row" }, el("p", { className: "ver", textContent: `Version ${VERSION2}` }), ...u.web ? [look] : []),
+      told,
+      ...links.length ? [el("div", { className: "row links" }, ...links.map((l) => el("a", { className: "soft", href: l.url, target: "_blank", rel: "noopener", textContent: l.label })))] : [],
+      history,
+      el("div", { className: "history" }, ...updates.map((v) => el("section", {}, el("h3", { textContent: `Version ${v.version}` }), el("span", { textContent: day(v.date) }), el("ul", {}, ...v.changes.map((c) => el("li", { textContent: c })))))),
+      el("div", { className: "end" }, el("button", { className: "go", textContent: "Done", onclick: close2 }))
+    ));
+    if (!dlg2.open) dlg2.showModal();
+    if (at2) {
+      history.scrollIntoView();
+      history.focus({ preventScroll: true });
+    } else dlg2.scrollTop = 0;
+  }
+
   // src/editor/main.ts
   var TOOLS = [
     ["move", "Move", "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3", "Drag to look around. Pinch or scroll to zoom."],
@@ -5994,6 +6177,28 @@ ${box.value.trim() || "(say what you want here)"}
   dlg.addEventListener("click", (e) => {
     if (e.target === dlg) close();
   });
+  var update = updater({
+    save: () => {
+      finishStroke();
+      return flush();
+    },
+    playing: () => !!game,
+    history: () => settingsSheet(dlg, update, close, "history"),
+    state: () => p ? { project: p.key, map: m.id, ...cam, cell, saved: game?.snapshot() ?? null } : null
+  });
+  $("settings").onclick = () => settingsSheet(dlg, update, close);
+  function comeBack(d) {
+    const s = d;
+    if (!s || s.project !== p.key || !p.maps.some((q) => q.id === s.map)) return;
+    show(s.map);
+    if ([s.x, s.y, s.cell].every(Number.isFinite)) {
+      cam = { x: s.x, y: s.y };
+      cell = clampCell(s.cell);
+      clampCam();
+      dirty = true;
+    }
+    if (s.saved && p.maps.some((q) => q.id === s.saved.map)) play({ map: s.saved.map, x: s.saved.x, y: s.saved.y, dir: s.saved.dir, saved: s.saved });
+  }
   var typing = 0;
   var full = "";
   function speech(s) {
@@ -6126,6 +6331,7 @@ ${box.value.trim() || "(say what you want here)"}
     debug.stop();
     $("game").hidden = true;
     dirty = true;
+    update.offer();
   }
   $("here").onclick = playHere;
   $("play").onclick = () => play();
@@ -6165,6 +6371,7 @@ ${box.value.trim() || "(say what you want here)"}
     view.refresh();
     dirty = true;
   };
+  $("settings").innerHTML = icon("M4 7h9M17 7h3M15 5a2 2 0 100 4 2 2 0 000-4M4 17h3M11 17h9M9 15a2 2 0 100 4 2 2 0 000-4");
   $("undo").innerHTML = icon("M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2");
   $("redo").innerHTML = icon("M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2");
   $("undo").onclick = () => step(past, future, "undo");
@@ -6248,6 +6455,7 @@ ${box.value.trim() || "(say what you want here)"}
   ro.observe($("palWrap"));
   (async () => {
     let start = null;
+    const kept = update.kept();
     try {
       const s = await store.get();
       if (s) start = load(s);
@@ -6259,7 +6467,9 @@ ${box.value.trim() || "(say what you want here)"}
       await use(sampleProject());
     }
     setTool("paint");
+    comeBack(await kept);
     drawMap();
+    update.start(!!start);
     document.fonts?.ready.then(() => {
       dirty = true;
     });

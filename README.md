@@ -4,7 +4,7 @@ An RPG making tool that runs in the browser as a single HTML file. Paint maps wi
 
 ## Use it
 
-Open `dist/index.html` in a browser. Projects are saved in that browser, and can also be saved to and opened from a file.
+Open https://ianmcgo.github.io/RPG-Engine/, or `dist/index.html` in a browser. Projects are saved in that browser, and can also be saved to and opened from a file.
 
 The "Ask Claude" plugin writer only works when the page runs as a Claude artifact. Elsewhere, plugin code can be pasted in.
 
@@ -13,7 +13,11 @@ The "Ask Claude" plugin writer only works when the page runs as a Claude artifac
     npm install
     node build.mjs
 
-This writes `dist/index.html`. `npx tsc -p .` checks the types.
+This writes `dist/index.html` and `dist/version.json`. `npx tsc -p .` checks the types.
+
+## Release an update
+
+Add an entry with a higher version at the top of `src/updates.json`, build, test, and push `main`. The website serves `main`, and `index.html` at the top leads to `dist/`. Open pages read `dist/version.json` every few minutes and offer a refresh when the version there is higher. The same list is the update history in Settings. The links in Settings are `LINKS` in `src/editor/updates.ts`.
 
 ## Test
 

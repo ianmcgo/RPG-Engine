@@ -17,6 +17,7 @@ import type { Saved } from '../engine/play';
 import { sound } from '../engine/sound';
 import { debugPanel } from './debug';
 import { store } from './store';
+import { updater, settingsSheet } from './updates';
 import { $, el, icon, iconButton } from './dom';
 
 type Tool = 'move' | 'paint' | 'box' | 'fill' | 'erase' | 'copy' | 'people';
@@ -571,6 +572,20 @@ function newMapSheet() {
 }
 dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
 
+// ---- Settings and updates -----------------------------------------------------------------------
+interface Place { project: string; map: number; x: number; y: number; cell: number; saved: Saved | null }
+const update = updater({
+  save: () => { finishStroke(); return flush(); }, playing: () => !!game, history: () => settingsSheet(dlg, update, close, 'history'),
+  state: (): Place | null => p ? { project: p.key, map: m.id, ...cam, cell, saved: game?.snapshot() ?? null } : null,
+});
+$('settings').onclick = () => settingsSheet(dlg, update, close);
+/** Puts the person back where a refresh found them. */
+function comeBack(d: unknown) {
+  const s = d as Place | null; if (!s || s.project !== p.key || !p.maps.some(q => q.id === s.map)) return;
+  show(s.map); if ([s.x, s.y, s.cell].every(Number.isFinite)) { cam = { x: s.x, y: s.y }; cell = clampCell(s.cell); clampCam(); dirty = true; }
+  if (s.saved && p.maps.some(q => q.id === s.saved!.map)) play({ map: s.saved.map, x: s.saved.x, y: s.saved.y, dir: s.saved.dir, saved: s.saved });
+}
+
 // ---- Play ---------------------------------------------------------------------------------------
 let typing = 0, full = '';
 function speech(s: { name: string; text: string } | null) {
@@ -611,7 +626,7 @@ const menu = gameMenu({
 });
 const openMenu = () => { if (game && !menu.show()) hint('The menu opens once this is over.'); };
 $('menuBtn').onclick = openMenu;
-function stopPlay() { menu.close(); game?.stop(); game = null; speech(null); hint(''); buttons([]); if (broke) say(broke); broke = ''; choice(null); debug.stop(); $('game').hidden = true; dirty = true; }
+function stopPlay() { menu.close(); game?.stop(); game = null; speech(null); hint(''); buttons([]); if (broke) say(broke); broke = ''; choice(null); debug.stop(); $('game').hidden = true; dirty = true; update.offer(); }
 $('here').onclick = playHere;
 $('play').onclick = () => play(); $('stop').onclick = stopPlay;
 $('talk').onpointerdown = e => { e.preventDefault(); game?.act(); };
@@ -625,6 +640,7 @@ $('game').addEventListener('contextmenu', e => e.preventDefault());
 // ---- Wiring -------------------------------------------------------------------------------------
 $('layer').append(...(['auto', ...LAYERS] as const).map(l => el('option', { value: l, textContent: LAYER_NAMES[l] })));
 $<HTMLSelectElement>('layer').onchange = e => { wanted = (e.target as HTMLSelectElement).value as Layer | 'auto'; view.focus = wanted === 'auto' ? null : wanted; view.refresh(); dirty = true; };
+$('settings').innerHTML = icon('M4 7h9M17 7h3M15 5a2 2 0 100 4 2 2 0 000-4M4 17h3M11 17h9M9 15a2 2 0 100 4 2 2 0 000-4');
 $('undo').innerHTML = icon('M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2'); $('redo').innerHTML = icon('M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2');
 $('undo').onclick = () => step(past, future, 'undo'); $('redo').onclick = () => step(future, past, 'redo');
 $('tools').append(...TOOLS.map(([t, name, d]) => { const b = el('button', { 'data-t': t, onclick: () => setTool(t) }); b.innerHTML = icon(d); b.append(name); return b; }));
@@ -644,9 +660,9 @@ addEventListener('keyup', e => { if (e.code === 'Space') space = false; });
 const ro = new ResizeObserver(() => { if (p) { clampCam(); drawPal(); dirty = true; } }); ro.observe(map); ro.observe($('palWrap'));
 
 (async () => {
-  let start: Project | null = null;
+  let start: Project | null = null; const kept = update.kept();
   try { const s = await store.get(); if (s) start = load(s); } catch { /* unreadable copy: fall back to the sample */ }
   try { await use(start ?? sampleProject()); } catch { await use(sampleProject()); }
-  setTool('paint'); drawMap(); document.fonts?.ready.then(() => { dirty = true; });
+  setTool('paint'); comeBack(await kept); drawMap(); update.start(!!start); document.fonts?.ready.then(() => { dirty = true; });
 })();
 Object.assign(window, { debug: { get p() { return p; }, get m() { return m; }, open: (id: number) => show(id), sample: sampleProject, art, get cell() { return cell; }, get cam() { return cam; }, use, blankProject, redraw: () => { dirty = true; } } });
