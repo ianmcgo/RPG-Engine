@@ -1,5 +1,5 @@
 import { starts } from './variables';
-import { Project, GameMap, GameEvent, Dir, Tileset, Trigger, flagSets, isSolid, setOf, tileOf } from './project';
+import { Project, GameMap, GameEvent, Dir, Tileset, Trigger, flagSets, isSolid, isShut, setOf, tileOf } from './project';
 import { Art, MapView } from './render';
 import { DIRS, Draw, Cmd, OpCall, Runner } from './plugins';
 import { Item, Self } from './items';
@@ -409,7 +409,9 @@ export class Game implements Play {
     if (me === this.hero && on.some(a => a.ev!.trigger === 'touch')) return true;
     return !isSolid(this.map, this.flags, x, y) && !(me !== this.hero && this.at(this.hero, x, y)) && !on.some(a => a.ev!.trigger !== 'touch' && (a.look >= 0 || a.tile));
   }
-  private start(a: Actor, d: Dir) { a.dir = d; const [dx, dy] = STEP[d]; if (this.free(a.x + dx, a.y + dy, a)) { a.moving = true; return true; } return false; }
+  /** A side of a tile that nobody can cross, whatever stands behind it */
+  private shut(a: Actor, d: Dir) { return !(a === this.hero && this.ghost) && isShut(this.map, this.flags, a.x, a.y, d); }
+  private start(a: Actor, d: Dir) { a.dir = d; const [dx, dy] = STEP[d]; if (!this.shut(a, d) && this.free(a.x + dx, a.y + dy, a)) { a.moving = true; return true; } return false; }
   private move(a: Actor, dt: number, speed: number) {
     if (!a.moving) return false;
     a.t += dt * speed; a.walked += dt * speed;
@@ -436,7 +438,7 @@ export class Game implements Play {
       a.wait = 0.8 + Math.random() * 2.2;
       const d = (['down', 'left', 'right', 'up'] as Dir[])[Math.floor(Math.random() * 4)], [dx, dy] = STEP[d];
       // Something that reacts to touch also does so when it is the one that walks into the player.
-      if (a.ev!.trigger === 'touch' && !this.now && !this.fading && !h.moving && h.x === a.x + dx && h.y === a.y + dy) { a.dir = d; this.begin(a); continue; }
+      if (a.ev!.trigger === 'touch' && !this.now && !this.fading && !h.moving && h.x === a.x + dx && h.y === a.y + dy && !this.shut(a, d)) { a.dir = d; this.begin(a); continue; }
       if (Math.abs(a.x + dx - a.ev!.x) <= 3 && Math.abs(a.y + dy - a.ev!.y) <= 3) this.start(a, d);
     }
     // Events that start by themselves run once each time they become possible.

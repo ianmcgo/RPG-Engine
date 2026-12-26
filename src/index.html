@@ -24,8 +24,8 @@
   <aside id="side">
     <section id="tilesPane">
       <div class="bar"><select id="sets" aria-label="Tileset"></select><button id="add" class="soft">Add tileset</button></div>
-      <div class="bar slide"><select id="layer" class="chip" aria-label="Layer to paint on"></select><button id="whole" class="chip" aria-pressed="true">Pick whole objects</button><button id="moving" class="chip" hidden>Make it move</button><button id="walls" class="chip" aria-pressed="false">Edit walls</button></div>
-      <p id="wallsHelp" class="help" hidden>Tap a tile to change it. <b class="r">Red</b> blocks the player. <b class="b">Blue</b> is drawn in front of characters, like a treetop.</p>
+      <div class="bar slide"><select id="layer" class="chip" aria-label="Layer to paint on"></select><button id="whole" class="chip" aria-pressed="true">Pick whole objects</button><button id="moving" class="chip" hidden>Make it move</button><button id="walls" class="chip" aria-pressed="false">Edit walls</button><div id="ways" role="group" aria-label="What a tap changes" hidden></div></div>
+      <div id="wallsHelp" class="help" hidden></div>
       <div id="palWrap"><div id="brushes" hidden></div><canvas id="pal" aria-label="Tiles"></canvas></div>
     </section>
     <section id="personPane" hidden></section>

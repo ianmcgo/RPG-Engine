@@ -31,6 +31,8 @@ export interface Tileset {
   solid: number[];
   /** Tile numbers drawn in front of characters, such as treetops */
   over: number[];
+  /** Tiles with a side that cannot be crossed, as [tile number, sides]. See `leaving` and `entering` for the sides. */
+  sides?: [number, number][];
   /** Groups picked together, as [col, row, width, height] */
   objects: number[][];
   /** Tiles that move, like water */
@@ -84,14 +86,23 @@ export const pack = (set: number, tile: number) => set * 65536 + tile + 1;
 export const setOf = (v: number) => Math.floor(v / 65536);
 export const tileOf = (v: number) => (v % 65536) - 1;
 
-export interface Flags { solid: { has(n: number): boolean }; over: { has(n: number): boolean } }
+/** The way out of a square and the way into it are kept apart, so a ledge can be jumped off but not climbed. */
+const SIDE: Record<Dir, number> = { up: 0, right: 1, down: 2, left: 3 };
+/** The mark on a tile that cannot be left in this direction */
+export const leaving = (d: Dir) => 1 << SIDE[d];
+/** The mark on a tile that cannot be entered from this side */
+export const entering = (side: Dir) => 16 << SIDE[side];
+const tidySides = (list: unknown, count: number) => (Array.isArray(list) ? list : []).filter((q): q is [number, number] => Array.isArray(q) && Number.isInteger(q[0]) && q[0] >= 0 && q[0] < count && Number.isInteger(q[1]) && q[1] > 0 && q[1] < 256);
+
+export interface Flags { solid: { has(n: number): boolean }; over: { has(n: number): boolean }; sides: { get(n: number): number | undefined } }
 const every = { has: () => true }, none = { has: () => false };
 /** Joined edges are walls when the tile they were cut from is one. */
 export const flagSets = (p: Project) => new Map<number, Flags>(p.tilesets.map(t => {
   const src = t.join && p.tilesets.find(s => s.id === t.join!.from);
-  if (!t.join || !src) return [t.id, { solid: new Set(t.solid), over: new Set(t.over) }];
+  if (!t.join || !src) return [t.id, { solid: new Set(t.solid), over: new Set(t.over), sides: new Map(t.sides) }];
   const mid = (t.join.r + (t.join.kind === 'row' || t.join.kind === 'fall' ? 0 : 1)) * src.cols + t.join.c + (t.join.kind === '2x3' || t.join.kind === 'fall' ? 0 : 1);
-  return [t.id, { solid: src.solid.includes(mid) ? every : none, over: src.over.includes(mid) ? every : none }];
+  const side = src.sides?.find(q => q[0] === mid)?.[1];
+  return [t.id, { solid: src.solid.includes(mid) ? every : none, over: src.over.includes(mid) ? every : none, sides: { get: () => side } }];
 }));
 export const isSolid = (m: GameMap, sets: Map<number, Flags>, x: number, y: number) => {
   if (x < 0 || y < 0 || x >= m.w || y >= m.h) return true;
@@ -103,6 +114,21 @@ export const isSolid = (m: GameMap, sets: Map<number, Flags>, x: number, y: numb
     return s.solid.has(tileOf(v));
   }
   return false;
+};
+/** The closed sides of a square: those of the top tile, and of anything drawn in front of characters there. */
+function sidesAt(m: GameMap, sets: Map<number, Flags>, x: number, y: number) {
+  if (x < 0 || y < 0 || x >= m.w || y >= m.h) return 0;
+  const i = y * m.w + x; let all = 0;
+  for (const v of [m.object[i], m.detail[i], m.ground[i]]) {
+    const s = v && sets.get(setOf(v)); if (!s) continue;
+    all |= s.sides.get(tileOf(v)) ?? 0; if (!s.over.has(tileOf(v))) break;
+  }
+  return all;
+}
+const STEP: Record<Dir, [number, number, Dir]> = { up: [0, -1, 'down'], right: [1, 0, 'left'], down: [0, 1, 'up'], left: [-1, 0, 'right'] };
+/** Whether a closed side lies between a square and the next one in this direction. Walls are up to `isSolid`. */
+export const isShut = (m: GameMap, sets: Map<number, Flags>, x: number, y: number, d: Dir) => {
+  const [dx, dy, back] = STEP[d]; return !!(sidesAt(m, sets, x, y) & leaving(d) || sidesAt(m, sets, x + dx, y + dy) & entering(back));
 };
 
 /** Each map row becomes one line of `tile*count` runs, so files stay small and Git can merge them. */
@@ -143,7 +169,7 @@ export function load(text: string): Project {
   if (d.version === 1) { if (!Array.isArray(d.ground) || !Array.isArray(d.people)) throw bad(); d = fromV1(d); }
   if (!Array.isArray(d.maps) || !d.maps.length || d.maps.some((m: GameMap) => !(m.w > 0 && m.h > 0 && m.w <= 1000 && m.h <= 1000))) throw bad();
   return {
-    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), friends: tidyFriends(d.friends), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows); return good?.length ? { ...rest, moves: good } : rest; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
+    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), friends: tidyFriends(d.friends), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, sides, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows), shut = tidySides(sides, t.cols * t.rows); return { ...rest, ...(good?.length ? { moves: good } : {}), ...(shut.length ? { sides: shut } : {}) }; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
     title: tidyTitle(d.title),
     music: tidyScore(d.music), clips: tidyClips(d.clips), ...(d.music ? {} : { mute: true }),
     maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), events: m.events ?? [], ...(typeof m.music === 'string' ? { music: m.music } : {}), ...(m.wild ? { wild: tidyWild(m.wild) } : {}) })),

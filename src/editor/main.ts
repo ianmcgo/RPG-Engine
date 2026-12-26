@@ -1,4 +1,4 @@
-import { Project, GameMap, GameEvent, Hero, Tileset, Layer, LAYERS, pack, setOf, tileOf, save, load, flagSets, isSolid } from '../engine/project';
+import { Project, GameMap, GameEvent, Hero, Tileset, Layer, LAYERS, pack, setOf, tileOf, save, load, flagSets, isSolid, leaving, entering, Dir } from '../engine/project';
 import { Art, MapView, loadImage } from '../engine/render';
 import { joined, joinSet, kinOf, PATCH } from '../engine/join';
 import { compare, type Step } from '../engine/steps';
@@ -49,6 +49,8 @@ const art = new Art();
 let cam = { x: 0, y: 0 }, cell = 32, dirty = true, chosen: GameEvent | Hero | null = null, spare: [number, number] | null = null;
 interface Clip { w: number; h: number; cells: Record<Layer, Uint32Array> }
 let stamp: { set: number; c: number; r: number; w: number; h: number; join?: number; clip?: Clip } = { set: 1, c: 0, r: 0, w: 1, h: 1 }, wanted: Layer | 'auto' = 'auto', wholeObjects = true, editWalls = false, current = 1;
+/** In Edit walls, a tap changes the whole tile or one of its sides, for going out only or for both ways. */
+let way: Dir | null = null, bothWays = false;
 let hover: [number, number] | null = null, area: [number, number, number, number] | null = null;
 const map = $<HTMLCanvasElement>('map'), pal = $<HTMLCanvasElement>('pal'), dlg = $<HTMLDialogElement>('dlg');
 const tileset = () => p.tilesets.find(t => t.id === current && !t.join) ?? p.tilesets[0];
@@ -341,6 +343,14 @@ function drawPal() {
     const q = s * .5, o = (s - q) / 2;
     for (const n of t.solid) { ctx.fillStyle = 'rgba(214,40,70,.42)'; const x = n % t.cols * s, y = Math.floor(n / t.cols) * s; ctx.fillRect(x, y, s, s); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(x + o, y + o); ctx.lineTo(x + o + q, y + o + q); ctx.moveTo(x + o + q, y + o); ctx.lineTo(x + o, y + o + q); ctx.stroke(); }
     for (const n of t.over) { ctx.fillStyle = 'rgba(40,120,230,.42)'; const x = n % t.cols * s, y = Math.floor(n / t.cols) * s; ctx.fillRect(x, y, s, s); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(x + o, y + s / 2); ctx.lineTo(x + s / 2, y + o); ctx.lineTo(x + o + q, y + s / 2); ctx.stroke(); }
+    for (const [n, sides] of t.sides ?? []) WAYS.forEach(([d], turn) => {
+      const out = sides & leaving(d), back = sides & entering(d); if (!out && !back) return;
+      // Drawn for the top side, then turned. A bar is the closed side, and an arrow at it means only the way out is closed.
+      ctx.save(); ctx.translate((n % t.cols + .5) * s, (Math.floor(n / t.cols) + .5) * s); ctx.rotate(turn * Math.PI / 2);
+      const bar = Math.round(s * .16), h = s / 2; ctx.fillStyle = '#1c1433'; ctx.fillRect(-h, -h, s, bar + 1.5 * dpr); ctx.fillStyle = '#ffa62b'; ctx.fillRect(-h, -h, s, bar);
+      if (!out || !back) { const tip = -h + bar + s * .02, end = tip + s * .2, [a, b] = out ? [tip, end] : [end, tip]; ctx.beginPath(); ctx.moveTo(0, a); ctx.lineTo(s * .17, b); ctx.lineTo(-s * .17, b); ctx.closePath(); ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#1c1433'; ctx.stroke(); ctx.fill(); }
+      ctx.restore();
+    });
   } else if (sel) { ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#1c1433'; ctx.strokeRect(stamp.c * s + dpr, stamp.r * s + dpr, stamp.w * s - 2 * dpr, stamp.h * s - 2 * dpr); ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = '#ffdf7a'; ctx.strokeRect(stamp.c * s + dpr, stamp.r * s + dpr, stamp.w * s - 2 * dpr, stamp.h * s - 2 * dpr); }
 }
 /** The block of tiles in hand, if it can be made to move. The starter water does so by itself. */
@@ -358,7 +368,7 @@ function drawBrushes() {
   if (stamp.clip) row.prepend(el('button', { type: 'button', className: 'brush', 'aria-pressed': true, textContent: `Copied ${stamp.w} × ${stamp.h}` }));
   if (marked) row.prepend(el('button', { type: 'button', className: 'brush new', textContent: 'Make this join up', onclick: markJoin }));
   if (stamp.join && !editWalls) { const q = p.tilesets.find(o => o.id === stamp.join)!; if (!p.tilesets.find(o => o.id === q.join!.from && o.image === 'starter')) row.append(el('button', { type: 'button', className: 'brush', textContent: `Remove ${q.name}`, onclick: () => dropJoin(q) })); }
-  row.hidden = !row.children.length;
+  row.hidden = editWalls || !row.children.length;
 }
 const edgeSize = (w: number, h: number) => w === 3 && h === 3 || w === 2 && h === 3 || w === 4 && h === 1;
 function pickJoin(id: number) { stamp = { set: current, c: 0, r: 0, w: 1, h: 1, join: id }; if (!['paint', 'box', 'fill'].includes(tool)) setTool('paint'); else drawPal(); dirty = true; }
@@ -379,6 +389,26 @@ function joinCanvas(q: Tileset) { if (q.join!.kind === 'row') return tileCanvas(
 function drawSets() { const s = $<HTMLSelectElement>('sets'); s.replaceChildren(...p.tilesets.filter(t => !t.join).map(t => el('option', { value: String(t.id), textContent: `${t.name} (${t.tw} px)`, selected: t.id === current }))); }
 function drawAll() { $('title').textContent = m.name; drawSets(); drawPal(); drawPerson(); dirty = true; }
 
+/** In the order the sides of a tile are drawn: clockwise from the top. */
+const WAYS: [Dir, string][] = [['up', 'M12 20V5M6 11l6-6 6 6'], ['right', 'M4 12h15M13 6l6 6-6 6'], ['down', 'M12 4v15M6 13l6 6 6-6'], ['left', 'M20 12H5M11 6l-6 6 6 6']];
+function setSides(t: Tileset, n: number, sides: number) { const rest = (t.sides ?? []).filter(q => q[0] !== n); if (sides) rest.push([n, sides]); if (rest.length) t.sides = rest; else delete t.sides; }
+/** Closes a side of a tile, or opens it if it was closed in just this way. A wall becomes a tile that can be entered. */
+function closeSide(t: Tileset, n: number, d: Dir) {
+  const was = t.sides?.find(q => q[0] === n)?.[1] ?? 0, side = leaving(d) | entering(d), want = bothWays ? side : leaving(d);
+  setSides(t, n, (was & side) === want ? was & ~side : was & ~side | want); t.solid = t.solid.filter(q => q !== n);
+}
+function drawWays() {
+  const row = $('ways'), help = $('wallsHelp'); row.hidden = help.hidden = !editWalls; $('layer').hidden = $('whole').hidden = editWalls; if (!editWalls) return;
+  // Pressing one draws the row again, so the focus is put back for the keyboard.
+  const chip = (name: string, on: boolean, tap: () => void, path = '') => { const b = el('button', { type: 'button', className: 'chip', 'aria-pressed': String(on), 'aria-label': name, title: name, onclick: () => { tap(); drawWays(); document.querySelector<HTMLElement>(`#tilesPane [aria-label="${name}"]`)?.focus(); } }); if (path) b.innerHTML = icon(path); else b.append(name); return b; };
+  row.replaceChildren(chip('Whole', !way, () => { way = null; }), ...(['left', 'right', 'up', 'down'] as Dir[]).map(d => chip(`Can't go ${d}`, way === d, () => { way = d; }, WAYS.find(q => q[0] === d)![1])));
+  const text = el('p');
+  if (!way) text.innerHTML = 'Tap a tile to change it. <b class="r">Red</b> blocks the player. <b class="b">Blue</b> is drawn in front of characters, like a treetop. The arrows close one side.';
+  else text.innerHTML = bothWays ? `Tap a tile to close its ${SIDENAME[way]} side, like a fence. Nobody crosses <b class="o">orange</b>.` : `Tap a tile. You can step on it, but <b class="o">can't go ${way}</b> from it.`;
+  help.replaceChildren(text, ...(way ? [chip('Both ways', bothWays, () => { bothWays = !bothWays; })] : []));
+}
+const SIDENAME: Record<Dir, string> = { up: 'top', right: 'right', down: 'bottom', left: 'left' };
+
 let palFrom: [number, number] | null = null, palTimer = 0;
 const palAt = (e: PointerEvent): [number, number] => { const b = pal.getBoundingClientRect(), t = tileset(); return [Math.max(0, Math.min(t.cols - 1, Math.floor((e.clientX - b.left) / palCell))), Math.max(0, Math.min(t.rows - 1, Math.floor((e.clientY - b.top) / palCell)))]; };
 const select = (a: [number, number], b: [number, number]) => { stamp = { set: current, c: Math.min(a[0], b[0]), r: Math.min(a[1], b[1]), w: Math.abs(a[0] - b[0]) + 1, h: Math.abs(a[1] - b[1]) + 1 }; drawPal(); };
@@ -398,7 +428,8 @@ pal.addEventListener('pointerup', e => {
   const t = tileset();
   if (editWalls) {
     const n = at[1] * t.cols + at[0];
-    edit(() => { const s = new Set(t.solid), o = new Set(t.over); if (s.has(n)) { s.delete(n); o.add(n); } else if (o.has(n)) o.delete(n); else s.add(n); t.solid = [...s]; t.over = [...o]; }); view.refresh(); drawPal(); dirty = true; return;
+    if (way) { const d = way; edit(() => closeSide(t, n, d)); view.refresh(); drawPal(); dirty = true; return; }
+    edit(() => { const s = new Set(t.solid), o = new Set(t.over); if (s.has(n)) { s.delete(n); o.add(n); } else if (o.has(n)) o.delete(n); else { s.add(n); setSides(t, n, 0); } t.solid = [...s]; t.over = [...o]; }); view.refresh(); drawPal(); dirty = true; return;
   }
   if (from && (at[0] !== from[0] || at[1] !== from[1])) { select(from, at); }
   else {
@@ -679,7 +710,7 @@ $('undo').onclick = () => step(past, future, 'undo'); $('redo').onclick = () => 
 $('tools').append(...TOOLS.map(([t, name, d]) => { const b = el('button', { 'data-t': t, onclick: () => setTool(t) }); b.innerHTML = icon(d); b.append(name); return b; }));
 $<HTMLSelectElement>('sets').onchange = e => { current = +(e.target as HTMLSelectElement).value; stamp = firstTile(); drawPal(); };
 const toggle = (id: string, fn: (on: boolean) => void) => { $(id).onclick = () => { const on = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', String(on)); fn(on); }; };
-toggle('whole', on => { wholeObjects = on; }); toggle('walls', on => { editWalls = on; $('wallsHelp').hidden = !on; drawPal(); });
+toggle('whole', on => { wholeObjects = on; }); toggle('walls', on => { editWalls = on; drawWays(); drawPal(); });
 $('zin').onclick = () => zoomAt(1.3, map.width / 2, map.height / 2); $('zout').onclick = () => zoomAt(1 / 1.3, map.width / 2, map.height / 2);
 const writing = (e: Event) => /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName ?? '');
 addEventListener('keydown', e => {

@@ -32,7 +32,8 @@ header{display:flex;align-items:center;gap:4px;padding:6px 10px}
 .bar{display:flex;gap:8px;padding:8px 10px 0}
 .bar select{flex:1}
 select,input:not([type=file],[type=checkbox]),textarea{background:var(--field);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 12px;width:100%}
-.help{margin:8px 12px 0;font-size:14px;color:var(--soft)}.help .r{color:light-dark(#b3263c,#ff8b98)}.help .b{color:light-dark(#1f5fb0,#8cc4ff)}
+.help{margin:8px 12px 0;font-size:14px;color:var(--soft)}.help .r{color:light-dark(#b3263c,#ff8b98)}.help .b{color:light-dark(#1f5fb0,#8cc4ff)}.help .o{color:light-dark(#8f4a00,#ffb95c)}
+#ways{display:flex;gap:6px}#ways .chip{flex:none;padding:8px 11px}#ways .chip:has(svg){width:42px;padding:0;display:grid;place-items:center}#ways svg{width:20px;height:20px}#wallsHelp{display:flex;gap:10px;align-items:center;min-height:44px}#wallsHelp p{margin:0;flex:1}#wallsHelp .chip{flex:none;color:var(--ink)}
 #palWrap{flex:1;overflow:auto;margin-top:8px;background:light-dark(#d2cbe0,#1b1626)}
 #pal{display:block;touch-action:pan-x pan-y;cursor:pointer}
 #personPane{padding:10px 12px 16px;gap:10px;overflow:auto!important}

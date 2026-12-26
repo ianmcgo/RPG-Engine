@@ -32,7 +32,7 @@ Every part except `name` is optional.
 - `game.player`: `{ x, y, px, py, dir, moving, name }`. `dir` is `'up'`, `'down'`, `'left'` or `'right'`.
 - `game.people`: everyone and everything on this map that can be interacted with: `{ id, name, x, y, px, py, dir, moving, look }`. `look` is -1 for things without a body, such as doors and signs. `game.person(idOrName)` finds one, or gives null.
 - `game.map`: `{ id, name, w, h }` in squares. `game.maps`: `[{ id, name }]`.
-- `game.isWall(x, y)`, `game.isFree(x, y)` (no wall and nobody there).
+- `game.isWall(x, y)`, `game.isFree(x, y)` (no wall and nobody there). Neither looks at one-way sides of tiles, but `game.walk` and everyone who walks do keep to them.
 - `game.player` also has `level`, `hp`, `maxHp`, `mp`, `maxMp`, `attack`, `defense` and `speed`, with worn equipment counted.
 - `game.items`: every item the project has, carried or not: `[{ id, name, kind, price, count }]`. `kind` is `'use'`, `'gear'` or `'key'`. `game.count('Potion')`: how many the player has, 0 if none.
 - `game.party`: everyone travelling together, the player first: `[{ id, name, look, level, hp, maxHp, mp, maxMp, effects }]`, with `effects` the names of what is on them, such as `['Poisoned']`. `game.friends`: everyone the project has who could join: `[{ id, name }]`. `game.effects`: every effect the project has: `[{ id, name }]`.
