@@ -22,7 +22,7 @@ for (const [name, o] of [['desk', { viewport: { width: 1280, height: 800 } }], [
   await g.waitForTimeout(300); assert.equal(await up.isVisible(), false, 'nothing on a first visit');
   assert.equal(await g.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); assert.ok((await g.locator('#play').boundingBox()).x + (await g.locator('#play').boundingBox()).width <= o.viewport.width);
   await g.click('#settings'); await g.screenshot({ path: `/tmp/shots/u-${name}-settings.png` });
-  assert.equal(await g.locator('.history section').count(), list.length); assert.equal(await g.locator('.links a:has-text("Patreon")').getAttribute('href'), 'https://www.patreon.com/cw/ianmcg');
+  assert.equal(await g.locator('.history section').count(), list.length); assert.equal(await g.locator('.links a:has-text("Patreon")').getAttribute('href'), 'https://www.patreon.com/cw/ianmcg'); assert.equal(await g.locator('.links a:has-text("Website")').getAttribute('href'), 'https://ianmcgo.github.io/website/');
   await g.click('text=Check for updates'); await g.waitForSelector('text=You have the newest version.'); down = true; await g.click('text=Check for updates'); await g.waitForSelector('text=Could not check.'); down = false; await g.click('.sheet .go');
   // A new version comes out while a game runs: it waits for the editor
   live = '99.0'; await g.click('#play'); await wake(g); await g.waitForTimeout(300); assert.equal(await up.isVisible(), false, 'not during a game');

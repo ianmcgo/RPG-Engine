@@ -7,7 +7,7 @@ export const updates: Update[] = all;
 export const VERSION = updates[0].version;
 /** Where the Settings links go. One without an address is left out. */
 export const LINKS: { label: string; url: string }[] = [
-  { label: 'Website', url: '' },
+  { label: 'Website', url: 'https://ianmcgo.github.io/website/' },
   { label: 'Patreon', url: 'https://www.patreon.com/cw/ianmcg' },
 ];
 
