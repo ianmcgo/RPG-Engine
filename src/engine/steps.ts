@@ -9,8 +9,10 @@ export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : 
 export interface Option { text: string; steps: Step[] }
 
 /** How the editor shows one value of a step. */
-export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'song' | 'sound' | 'goods' | 'friend' | 'effect';
-export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** And so can everyone at once, as -1 */ all?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean }
+export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'song' | 'sound' | 'goods' | 'friend' | 'effect' | 'film';
+export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** And so can everyone at once, as -1 */ all?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean; /** The same for a plugin's field, as plain data: other fields, and what each has to be */ when?: Record<string, string[]> }
+/** Whether a field matters with what is chosen in the others */
+export const wanted = (f: Field, s: Step) => (!f.only || f.only(s)) && Object.entries(f.when ?? {}).every(([k, list]) => list.includes(String(s[k])));
 
 /** What a step may ask the running game to do. */
 export interface Play {

@@ -10,7 +10,7 @@ export type Draw = [string, ...unknown[]];
 export type Cmd = [string, ...unknown[]];
 export interface OpCall { op: string; args: unknown[] }
 
-const KINDS: FieldKind[] = ['long', 'text', 'switch', 'number', 'value', 'pick', 'place', 'look', 'steps', 'options', 'item', 'foes', 'skill', 'goods', 'friend', 'effect'];
+const KINDS: FieldKind[] = ['long', 'text', 'switch', 'number', 'value', 'pick', 'place', 'look', 'steps', 'options', 'item', 'foes', 'skill', 'goods', 'friend', 'effect', 'film'];
 const text = (v: unknown, max: number) => String(v ?? '').slice(0, max);
 const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, any>;
 const pairs = (v: unknown): [string, string][] => (Array.isArray(v) ? v : []).slice(0, 40).map(o => Array.isArray(o) ? [text(o[0], 60), text(o[1] ?? o[0], 60)] : [text(o, 60), text(o, 60)]);
@@ -31,7 +31,7 @@ export function readMeta(raw: unknown): Meta {
     out.steps[k] = { label: text(v.label ?? k, 40), words: text(v.words, 200).toLowerCase(), fields: (Array.isArray(v.fields) ? v.fields : []).slice(0, 12).map((f: any) => {
       if (!KINDS.includes(f?.kind)) throw new Error(`Step "${k}" has a field of the unknown kind "${f?.kind}". Use ${KINDS.join(', ')}.`);
       if (!plainKey(String(f.key)) || f.key === 'do') throw new Error(`Step "${k}" has a field without a usable key.`);
-      return { key: String(f.key), kind: f.kind, label: text(f.label ?? f.key, 60), value: f.value, ...(f.kind === 'pick' ? { from: pairs(f.from) } : {}), ...(Number.isFinite(f.min) ? { min: f.min } : {}), ...(Number.isFinite(f.max) ? { max: f.max } : {}) } as Field;
+      return { key: String(f.key), kind: f.kind, label: text(f.label ?? f.key, 60), value: f.value, ...(f.kind === 'pick' ? { from: pairs(f.from) } : {}), ...(Number.isFinite(f.min) ? { min: f.min } : {}), ...(Number.isFinite(f.max) ? { max: f.max } : {}), ...(f.kind === 'film' && f.all === true ? { all: true } : {}), ...(f.when ? { when: Object.fromEntries(Object.entries(record(f.when)).slice(0, 6).map(([q, l]) => [text(q, 40), (Array.isArray(l) ? l : [l]).slice(0, 40).map(o => text(o, 60))])) } : {}) } as Field;
     }) };
   }
   for (const [k, v] of Object.entries(record(d.buttons))) { if (!plainKey(k)) throw new Error(`The button name "${k}" may only use letters, digits, - and _.`); out.buttons[k] = { label: text(v?.label ?? k, 14), key: text(v?.key, 1).toLowerCase(), shown: v?.shown !== false }; }
@@ -39,7 +39,7 @@ export function readMeta(raw: unknown): Meta {
   const keys = Object.values(out.buttons); for (const b of keys) if (b.key === 'x') b.key = ['c', 'v', 'f', 'r', 'q'].find(k => !keys.some(o => o.key === k)) ?? '';
   return out;
 }
-const START: Partial<Record<FieldKind, () => unknown>> = { value: () => 1, item: () => 0, skill: () => 0, foes: () => [], place: () => null, look: () => 0, steps: () => [], options: () => [{ text: 'Yes', steps: [] }, { text: 'No', steps: [] }] };
+const START: Partial<Record<FieldKind, () => unknown>> = { value: () => 1, film: () => 0, item: () => 0, skill: () => 0, foes: () => [], place: () => null, look: () => 0, steps: () => [], options: () => [{ text: 'Yes', steps: [] }, { text: 'No', steps: [] }] };
 export const newStep = (id: number, key: string, fields: Field[]): Step => ({ do: `${id}.${key}`, ...Object.fromEntries(fields.map(f => [f.key, structuredClone(f.value) ?? (f.kind === 'pick' ? f.from?.[0]?.[0] ?? '' : START[f.kind]?.() ?? '')])) });
 
 /** Puts the steps of every plugin in the project into the list of steps, for the editor and the engine. */
