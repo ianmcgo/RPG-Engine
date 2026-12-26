@@ -1,13 +1,14 @@
 import type { Saved } from './play';
 import type { Item } from './items';
-import { Battle, Action, Beat, HERO } from './battle';
+import type { Self } from './items';
+import { Battle, Action, Beat, HERO, ours } from './battle';
 import { Monster, Scene, Skill, ELEMENT_NAMES } from './foes';
 import { backdrop } from './backdrop';
 import { clock } from './menu';
 
 /** One fight, as the game hands it over. */
 export interface Bout {
-  battle: Battle; scene: Exclude<Scene, 'auto'>; floor: HTMLCanvasElement | null; name: string; look: number;
+  battle: Battle; scene: Exclude<Scene, 'auto'>; floor: HTMLCanvasElement | null;
   /** Losing ends the game, rather than letting the event carry on */
   over: boolean;
   /** Gives the player what was won, and says so */
@@ -29,7 +30,9 @@ export function fightScreen(host: FightHost) {
   const cv = make('canvas'), marks = make('div', 'foes'), scene = make('div', 'scene', cv, marks), who = make('div', 'who'), body = make('div', 'body'), panel = make('div', 'panel2', who, body);
   host.root.append(scene, panel); host.root.hidden = true;
   let bout: Bout | null = null, raf = 0, last = 0, back: HTMLCanvasElement | null = null, backKey = '', s = 4, hurry: (() => void) | null = null, undo: (() => void) | null = null, turn = 0;
-  let shown = { hp: 0, mp: 0, foes: [] as number[], ready: [] as boolean[] }, sparks: Spark[] = [], jolt = 0, red = 0;
+  /** Whose turn it is to choose, what the ones before chose, and who may be picked for healing */
+  let mine = 0, plans: (Action | null)[] = [], tapUs: ((i: number) => void) | null = null;
+  let shown = { hp: [] as number[], mp: [] as number[], foes: [] as number[], ready: [] as boolean[] }, sparks: Spark[] = [], jolt = 0, red = 0;
   let poses: { x: number; feet: number; flash: number; push: number; step: number; gone: number; swing: number }[] = [];
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const button = (text: string, fn: () => void, note = '', pic?: Node) => { const b = make('button', '', ...(pic ? [pic] : []), make('span', 'name', text), ...(note ? [make('span', 'note', note)] : [])); b.type = 'button'; b.onclick = fn; return b; };
@@ -73,49 +76,72 @@ export function fightScreen(host: FightHost) {
     for (let n = 0; n < many; n++) { const up = kind === 'fire' || kind === 'heal' || kind === 'holy'; sparks.push({ x: x0 + (Math.random() - .5) * w * .9, y: y0 - Math.random() * h, vx: (Math.random() - .5) * (up ? 14 : 70), vy: up ? -20 - Math.random() * 40 : (Math.random() - .6) * 60, life: .3 + Math.random() * .4, color: list[Math.floor(Math.random() * list.length)], size: Math.random() > .5 ? 2 : 1 }); }
   }
   function float(to: number, text: string, cls: string) {
-    const e = make('b', 'float ' + cls, text), dpr = devicePixelRatio || 1; const x = to >= 0 ? poses[to].x * s / dpr : scene.clientWidth / 2, y = to >= 0 ? (poses[to].feet - size(bout!.battle.foes[to].m).h * .7) * s / dpr : scene.clientHeight - 44;
+    const e = make('b', 'float ' + cls, text), dpr = devicePixelRatio || 1;
+    if (to < 0 && bout!.battle.us.length > 1) { const r = who.children[ours(to)].getBoundingClientRect(), z = host.root.getBoundingClientRect(); e.style.left = `${r.left - z.left + r.width / 2}px`; e.style.top = `${r.top - z.top + 8}px`; host.root.append(e); setTimeout(() => e.remove(), 1000); return; } const x = to >= 0 ? poses[to].x * s / dpr : scene.clientWidth / 2, y = to >= 0 ? (poses[to].feet - size(bout!.battle.foes[to].m).h * .7) * s / dpr : scene.clientHeight - 44;
     e.style.left = `${x}px`; e.style.top = `${y}px`; scene.append(e); setTimeout(() => e.remove(), 1000);
   }
 
   // ---- Who is doing how
   const bar = (name: string, now: number, most: number, cls: string) => { const fill = make('i'); fill.style.width = `${most ? Math.max(0, Math.min(100, now / most * 100)) : 0}%`; return make('div', 'bar ' + cls, make('span', '', name), make('div', 'track', fill), make('span', 'num', `${now}/${most}`)); };
   function status() {
-    if (!bout) return; const me = bout.battle.self, t = me.stats(), low = shown.hp <= t.hp * .25;
-    const face = who.querySelector('.face') ?? host.face(bout.look); who.replaceChildren(face, make('div', 'bars', make('div', 'title', make('b', '', bout.name), make('span', '', `Level ${me.level}`)), bar('HP', shown.hp, t.hp, low ? 'hp low' : 'hp'), bar('MP', shown.mp, t.mp, 'mp')));
+    if (!bout) return; const us = bout.battle.us, many = us.length > 1; who.classList.toggle('many', many);
+    us.forEach((me, i) => {
+      const t = me.stats(), hp = shown.hp[i], cls = hp <= t.hp * .25 ? 'hp low' : 'hp'; let card = who.children[i] as HTMLButtonElement;
+      if (!card) { card = make('button', 'card', host.face(me.look), make('div', 'bars')); card.type = 'button'; card.tabIndex = -1; card.onclick = () => tapUs?.(i); who.append(card); }
+      card.lastElementChild!.replaceChildren(make('div', 'title', make('b', '', me.name), make('span', '', many ? hp <= 0 ? 'Down' : `Lv ${me.level}` : `Level ${me.level}`)), bar('HP', hp, t.hp, cls), bar('MP', shown.mp[i], t.mp, 'mp')); card.classList.toggle('down', hp <= 0);
+    });
     [...marks.children].forEach((b, i) => { const f = bout!.battle.foes[i], hp = Math.max(0, shown.foes[i]); (b as HTMLElement).hidden = hp <= 0; (b.querySelector('i') as HTMLElement).style.width = `${hp / f.m.hp * 100}%`; b.setAttribute('aria-label', `${f.name}, ${Math.ceil(hp / f.m.hp * 100)} percent health`); b.classList.toggle('ready', !!shown.ready[i]); });
   }
-  const now = () => { const b = bout!.battle; shown = { hp: b.self.hp, mp: b.self.mp, foes: b.foes.map(f => f.hp), ready: b.foes.map(f => f.ready) }; status(); };
+  const now = () => { const b = bout!.battle; shown = { hp: b.us.map(q => q.hp), mp: b.us.map(q => q.mp), foes: b.foes.map(f => f.hp), ready: b.foes.map(f => f.ready) }; status(); };
+  /** Marks whoever is choosing, and stops anyone from being picked. */
+  const turnOf = (i: number) => { tapUs = null; who.classList.remove('pick'); [...who.children].forEach((c, k) => { c.classList.toggle('on', k === i && who.children.length > 1); (c as HTMLButtonElement).tabIndex = -1; (c as HTMLButtonElement).disabled = false; }); };
   const pickable = (on: boolean) => { marks.classList.toggle('pick', on); for (const b of marks.children) (b as HTMLButtonElement).tabIndex = on ? 0 : -1; };
 
   // ---- What the player can do
   let tap: ((i: number) => void) | null = null;
   function list(kind: string, ...kids: Node[]) { body.className = 'body ' + kind; body.replaceChildren(...kids); body.scrollTop = 0; }
-  function commands(at = 0) {
-    const b = bout!.battle, me = b.self; undo = null; pickable(false); tap = i => act({ do: 'attack', at: i });
-    const things = [...me.bag].map(([id, n]) => [me.item(id)!, n] as const).filter(([i]) => i?.kind === 'use'), known = me.known;
-    const run = button('Run', () => act({ do: 'run' }), b.canRun ? `${Math.round(b.odds * 100)}% chance` : 'No way out'); run.disabled = !b.canRun;
-    const skills = button('Skills', () => skillList(known), known.length ? '' : 'None yet'), items = button('Items', () => itemList(things), things.length ? '' : 'None'); skills.disabled = !known.length; items.disabled = !things.length;
-    list('cmds', button('Attack', () => target(i => ({ do: 'attack', at: i }), () => commands(0))), skills, items, button('Guard', () => act({ do: 'guard' }), 'Half damage'), run); focus(body.children[at]);
+  const uses = (id: number) => plans.slice(0, mine).filter(a => a?.do === 'item' && a.item.id === id).length;
+  /** Notes what this one does, and goes on to the next, or starts the round. */
+  function choose(a: Action) {
+    plans[mine] = a; if (a.do === 'run') { act([a]); return; }
+    const next = bout!.battle.up.find(i => i > mine); if (next === undefined) act(plans); else { mine = next; commands(); }
   }
-  const amount = (k: Skill) => { const n = bout!.battle.self.amount(k); return [k.kind === 'heal' ? `Heals ${n}` : k.kind === 'magic' ? `${n} damage` : `${n}% attack`, k.element && ELEMENT_NAMES[k.element], k.all && k.kind !== 'heal' && 'everyone'].filter(Boolean).join(', '); };
+  function first() { plans = bout!.battle.us.map(() => null); mine = bout!.battle.up[0] ?? 0; commands(); }
+  function commands(at = 0) {
+    const b = bout!.battle, me = b.us[mine], before = b.up.filter(i => i < mine).pop(), back = before === undefined ? null : () => { mine = before; plans[mine] = null; commands(); }; undo = back; pickable(false); turnOf(mine); tap = i => choose({ do: 'attack', at: i });
+    const things = [...me.bag].map(([id, n]) => [me.item(id)!, n - uses(id)] as const).filter(([i, n]) => i?.kind === 'use' && n > 0), known = me.known;
+    const run = button('Run', () => choose({ do: 'run' }), b.canRun ? `${Math.round(b.odds * 100)}% chance` : 'No way out'); run.disabled = !b.canRun;
+    const skills = button('Skills', () => skillList(known), known.length ? '' : 'None yet'), items = button('Items', () => itemList(things), things.length ? '' : 'None'); skills.disabled = !known.length; items.disabled = !things.length;
+    list('cmds', button('Attack', () => target(i => ({ do: 'attack', at: i }), () => commands(0))), skills, items, button('Guard', () => choose({ do: 'guard' }), 'Half damage'), run, ...(back ? [button('Back', back, b.us[before!].name)] : [])); focus(body.children[at]);
+  }
+  const amount = (k: Skill) => { const n = bout!.battle.us[mine].amount(k), many = bout!.battle.us.length > 1; return [k.kind === 'heal' ? `Heals ${n}` : k.kind === 'magic' ? `${n} damage` : `${n}% attack`, k.element && ELEMENT_NAMES[k.element], k.all && (many || k.kind !== 'heal') && 'everyone'].filter(Boolean).join(', '); };
   function skillList(known: Skill[]) {
-    const b = bout!.battle; undo = () => commands(1); tap = null;
-    list('list', ...known.map(k => { const e = button(k.name, () => k.kind === 'heal' ? act({ do: 'skill', skill: k, at: 0 }) : k.all ? act({ do: 'skill', skill: k, at: 0 }) : target(i => ({ do: 'skill', skill: k, at: i }), () => skillList(known)), amount(k)); e.append(make('span', 'cost', `${k.mp} MP`)); e.disabled = k.mp > b.self.mp || k.kind === 'heal' && b.self.hp >= b.self.stats().hp; return e; }), button('Back', undo)); focus(body.querySelector('button:not(:disabled)'));
+    const b = bout!.battle, me = b.us[mine]; undo = () => commands(1); tap = null; turnOf(mine);
+    list('list', ...known.map(k => {
+      const use = (at: number): Action => ({ do: 'skill', skill: k, at }), again = () => skillList(known), can = (q: Self) => me.curable(k, [q]);
+      const e = button(k.name, () => k.kind === 'heal' ? k.all ? choose(use(0)) : ally(can, use, again) : k.all ? choose(use(0)) : target(use, again), amount(k)); e.append(make('span', 'cost', `${k.mp} MP`)); e.disabled = k.mp > me.mp || k.kind === 'heal' && !b.us.some(can); return e;
+    }), button('Back', undo)); focus(body.querySelector('button:not(:disabled)'));
   }
   function itemList(things: (readonly [Item, number])[]) {
-    const me = bout!.battle.self; undo = () => commands(2); tap = null;
-    list('list', ...things.map(([i, n]) => { const e = button(i.name, () => act({ do: 'item', item: i }), [i.hp && `${i.hp} HP`, i.mp && `${i.mp} MP`].filter(Boolean).join(', '), host.icon(i.icon)); e.append(make('span', 'cost', `×${n}`)); e.disabled = !me.useful(i); return e; }), button('Back', undo)); focus(body.querySelector('button:not(:disabled)'));
+    const b = bout!.battle; undo = () => commands(2); tap = null; turnOf(mine);
+    list('list', ...things.map(([i, n]) => { const e = button(i.name, () => ally(q => q.useful(i), at => ({ do: 'item', item: i, at }), () => itemList(things)), [i.hp && `${i.hp} HP`, i.mp && `${i.mp} MP`, i.raises && 'gets someone up'].filter(Boolean).join(', '), host.icon(i.icon)); e.append(make('span', 'cost', `×${n}`)); e.disabled = !b.us.some(q => q.useful(i)); return e; }), button('Back', undo)); focus(body.querySelector('button:not(:disabled)'));
   }
   function target(what: (i: number) => Action, from: () => void) {
-    const up = bout!.battle.standing; if (up.length === 1) { act(what(up[0])); return; }
-    undo = from; tap = i => act(what(i)); list('ask', make('p', '', 'Which one?'), button('Back', from)); pickable(true); focus(marks.children[up[0]]);
+    const up = bout!.battle.standing; if (up.length === 1) { choose(what(up[0])); return; }
+    undo = from; tap = i => choose(what(i)); list('ask', make('p', '', 'Which one?'), button('Back', from)); pickable(true); focus(marks.children[up[0]]);
+  }
+  /** Picks someone in the party. Those it would do nothing for cannot be picked. */
+  function ally(can: (q: Self) => boolean, what: (i: number) => Action, from: () => void) {
+    const us = bout!.battle.us; if (us.length === 1) { choose(what(0)); return; }
+    undo = from; tap = null; list('ask', make('p', '', 'For whom?'), button('Back', from)); turnOf(-1); who.classList.add('pick'); tapUs = i => choose(what(i));
+    [...who.children].forEach((c, i) => { (c as HTMLButtonElement).disabled = !can(us[i]); (c as HTMLButtonElement).tabIndex = 0; }); const downed = us.findIndex(q => q.down && can(q)); focus(downed >= 0 ? who.children[downed] : who.querySelector('button:not(:disabled)'));
   }
 
   // ---- Showing a round
   const wait = (ms: number) => { const mine = turn; return new Promise<void>((ok, no) => { const end = () => { clearTimeout(t); hurry = null; mine === turn && bout ? ok() : no(new Error('closed')); }, t = setTimeout(end, ms); hurry = end; }); };
   const tell = (text: string) => list('say', make('p', '', text));
   async function show(b: Beat) {
-    tell(b.text); if (b.by >= 0 && b.kind !== 'ready') { poses[b.by].step = 1; await wait(200); }
+    tell(b.text); turnOf(b.by < 0 ? ours(b.by) : -1); if (b.by >= 0 && b.kind !== 'ready') { poses[b.by].step = 1; await wait(200); }
     if (b.kind === 'ready') host.sound('charge'); if (b.kind === 'guard') host.sound('step'); if (b.kind === 'fail') host.sound('bad'); if (b.kind === 'run') host.sound('open');
     if (b.kind === 'heal') host.sound('good'); if (b.kind === 'magic') host.sound(b.element === 'bolt' ? 'zap' : 'magic'); if (b.kind === 'hit') host.sound(b.hits.some(h => h.crit) ? 'boom' : 'slash');
     for (const h of b.hits) {
@@ -125,19 +151,19 @@ export function fightScreen(host: FightHost) {
     const fell = b.foes.some((n, i) => n <= 0 && shown.foes[i] > 0); shown = { hp: b.hp, mp: b.mp, foes: b.foes, ready: b.ready }; status(); if (fell) setTimeout(() => { if (bout) host.sound('fall'); }, 180);
     await wait(b.hits.length || b.kind === 'ready' ? 820 : 600);
   }
-  async function act(a: Action) {
-    if (!bout) return; undo = null; tap = null; pickable(false); const b = bout.battle;
-    try { for (const beat of b.round(a)) await show(beat); if (!b.result) { now(); commands(); } else await end(); } catch (e) { if ((e as Error).message !== 'closed') throw e; }
+  async function act(a: (Action | null)[]) {
+    if (!bout) return; undo = null; tap = null; turnOf(-1); pickable(false); const b = bout.battle;
+    try { for (const beat of b.round(a)) await show(beat); if (!b.result) { now(); first(); } else await end(); } catch (e) { if ((e as Error).message !== 'closed') throw e; }
   }
   async function end() {
     const q = bout!, how = q.battle.result!; if (how === 'ran') { close(true); return; }
-    if (how === 'won') { host.sound('win'); const lines = q.reward(); now(); list('end', make('p', '', 'You won!'), ...lines.map(t => make('p', 'does', t)), button('Carry on', () => close(true))); focus(body.querySelector('button')); return; }
-    host.sound('lose'); if (!q.over) { list('end', make('p', '', 'You were beaten.'), button('Carry on', () => close(true))); focus(body.querySelector('button')); return; }
+    if (how === 'won') { host.sound('win'); const lines = q.reward(); now(); list('end won', make('p', '', 'You won!'), make('div', 'lines', ...lines.map(t => make('p', 'does', t))), button('Carry on', () => close(true))); focus(body.querySelector('button')); return; }
+    host.sound('lose'); if (!q.over) { list('end', make('p', '', bout!.battle.us.length > 1 ? 'Everyone is down.' : 'You were beaten.'), button('Carry on', () => close(true))); focus(body.querySelector('button')); return; }
     beaten();
   }
   function beaten() {
     const again = button('Try again', () => { const q = bout!; q.battle = q.retry(); begin(q); }, 'With full health'), fresh = button('Start over', host.restart, 'From the beginning');
-    list('list end', make('p', '', 'You were beaten.'), again, fresh); focus(again); undo = null; const mine = turn;
+    list('list end', make('p', '', bout!.battle.us.length > 1 ? 'Everyone is down.' : 'You were beaten.'), again, fresh); focus(again); undo = null; const mine = turn;
     host.saves().then(all => { const had = all.filter(Boolean) as Saved[]; if (mine !== turn || !had.length || !again.isConnected) return; again.after(button('Load a save', () => { undo = beaten; list('list end', ...had.map(v => button(v.place, () => host.load(v), `Level ${v.level}, ${clock(v.time)} played`)), button('Back', beaten)); focus(body.querySelector('button')); })); });
   }
 
@@ -145,7 +171,7 @@ export function fightScreen(host: FightHost) {
     turn++; bout = q; sparks = []; jolt = red = 0; const b = q.battle; poses = b.foes.map(() => ({ x: 0, feet: 0, flash: 0, push: 0, step: 0, gone: 0, swing: 0 }));
     who.replaceChildren(); marks.replaceChildren(...b.foes.map((f, i) => { const e = make('button', '', make('span', '', f.name), make('div', 'track', make('i'))); e.type = 'button'; e.tabIndex = -1; e.onclick = () => tap?.(i); return e; }));
     host.root.hidden = false; host.root.parentElement?.classList.add('fighting'); now(); place(); cancelAnimationFrame(raf); last = 0; raf = requestAnimationFrame(draw); undo = null; tap = null; pickable(false);
-    const names = b.foes.map(f => f.m.name), one = names.length === 1; tell(one ? `${names[0]} is in the way!` : `${names.length} monsters are in the way!`); wait(900).then(() => commands(), () => { /* closed meanwhile */ });
+    const names = b.foes.map(f => f.m.name), one = names.length === 1; tell(one ? `${names[0]} is in the way!` : `${names.length} monsters are in the way!`); wait(900).then(first, () => { /* closed meanwhile */ });
   }
   function close(done = false) { if (!bout) return; const q = bout; bout = null; turn++; hurry?.(); cancelAnimationFrame(raf); host.root.hidden = true; host.root.parentElement?.classList.remove('fighting'); list(''); if (done) q.close(); }
   host.root.addEventListener('pointerdown', e => { if (hurry && !(e.target as HTMLElement).closest('.end')) hurry(); });
@@ -155,7 +181,7 @@ export function fightScreen(host: FightHost) {
     if (['Escape', 'KeyX', 'Backspace'].includes(e.code)) { e.preventDefault(); if (undo && !e.repeat) { host.sound('step'); undo(); } return; }
     if (['Enter', 'Space', 'KeyE', 'KeyZ'].includes(e.code)) { e.preventDefault(); if (e.repeat) return; if (hurry) hurry(); else if (at && host.root.contains(at) && at.matches('button')) { host.sound('blip'); at.click(); } return; }
     const k = ({ KeyW: 'ArrowUp', KeyS: 'ArrowDown', KeyA: 'ArrowLeft', KeyD: 'ArrowRight' } as Record<string, string>)[e.code] ?? e.code; if (!k.startsWith('Arrow')) return; e.preventDefault();
-    const all = [...(marks.classList.contains('pick') ? marks : body).querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([hidden])')]; if (!all.length) return; if (!at || !all.includes(at as HTMLButtonElement)) { focus(all[0]); return; }
+    const all = [...(marks.classList.contains('pick') ? marks : who.classList.contains('pick') ? who : body).querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([hidden])')]; if (!all.length) return; if (!at || !all.includes(at as HTMLButtonElement)) { focus(all[0]); return; }
     // The nearest one that way, or round to the other end.
     const r = at.getBoundingClientRect(), up = k === 'ArrowUp' || k === 'ArrowDown', way = k === 'ArrowDown' || k === 'ArrowRight' ? 1 : -1, x = r.left + r.width / 2, y = r.top + r.height / 2; let best: HTMLElement | null = null, far = 1e9;
     for (const b of all) { const q = b.getBoundingClientRect(), dx = q.left + q.width / 2 - x, dy = q.top + q.height / 2 - y, ahead = (up ? dy : dx) * way, side = Math.abs(up ? dx : dy); if (ahead < 5) continue; const d = ahead + side * 2; if (d < far) { far = d; best = b; } }

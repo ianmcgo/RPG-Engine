@@ -17,7 +17,7 @@ export interface Host {
   /** The stats and belongings part of the player's panel */
   kit(): HTMLElement[];
   itemIcon(n: number): HTMLElement; /** Makes an item, opens it, and gives its number */ newItem(): number;
-  /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number;
+  /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number; /** Makes someone who can join, opens them, and gives their number */ newFriend(): number;
   /** Picks a song or a sound, with a button to hear it */ song(value: string, put: (v: string) => void, label: string, from: [string, string][]): HTMLElement; noise(value: string, put: (v: string) => void, label: string): HTMLElement;
   remove(ev: GameEvent): void; copy(ev: GameEvent): void;
 }
@@ -51,6 +51,11 @@ export function eventEditor(host: Host) {
     s.onchange = () => { if (s.value === 'new') { const id = host.newItem(); change(() => put(id)); } else change(() => put(Number(s.value))); done(); };
     return el('div', { className: 'pickitem' }, ...(now ? [host.itemIcon(now.icon)] : []), s);
   };
+  /** Someone who can be in the party, or a new one. */
+  const friendBox = (value: number, put: (n: number) => void, done: () => void, hero = false) => {
+    const list = host.p().friends, now = list.find(k => k.id === value), s = el('select', { 'aria-label': 'Party member' }, ...(hero ? [el('option', { value: '0', textContent: host.p().hero.name, selected: !value })] : []), ...(now || hero && !value ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted person' : 'Pick someone' })]), ...list.map(k => el('option', { value: String(k.id), textContent: k.name, selected: k === now })), el('option', { value: 'new', textContent: 'Make someone new…' }));
+    s.onchange = () => { if (!s.value) return; const id = s.value === 'new' ? host.newFriend() : Number(s.value); change(() => put(id)); done(); }; return s;
+  };
   /** What a shop has, in the order it is shown there. */
   const goodsBox = (ids: number[], put: (v: number[]) => void, done: () => void) => {
     const list = host.p().items, rest = list.filter(i => !ids.includes(i.id)), add = el('select', { 'aria-label': 'Add something for sale' }, el('option', { value: '', textContent: ids.length ? 'And…' : 'Pick an item…' }), ...rest.map(i => el('option', { value: String(i.id), textContent: `${i.name}, ${i.price}` })), el('option', { value: 'new', textContent: 'Make a new item…' }));
@@ -69,10 +74,11 @@ export function eventEditor(host: Host) {
   }
   function condition(c: Cond, put: (c: Cond) => void, merge: string, first: boolean, drop?: () => void) {
     const row = el('div', { className: 'cond' });
-    const kinds: [string, string][] = [['switch', 'Switch'], ['number', 'Number'], ['item', 'Has item'], ...(first ? [['first', 'First time only'] as [string, string]] : [])];
-    row.append(picker(kinds, c.test, v => { change(() => put(v === 'switch' ? { test: 'switch', name: '', is: true } : v === 'number' ? { test: 'number', name: '', op: '≥', value: 1 } : v === 'item' ? { test: 'item', item: 0, count: 1 } : { test: 'first' })); again(); }, 'Kind of check'));
+    const kinds: [string, string][] = [['switch', 'Switch'], ['number', 'Number'], ['item', 'Has item'], ['party', 'In the party'], ...(first ? [['first', 'First time only'] as [string, string]] : [])];
+    row.append(picker(kinds, c.test, v => { change(() => put(v === 'switch' ? { test: 'switch', name: '', is: true } : v === 'number' ? { test: 'number', name: '', op: '≥', value: 1 } : v === 'item' ? { test: 'item', item: 0, count: 1 } : v === 'party' ? { test: 'party', who: host.p().friends[0]?.id ?? 0, is: true } : { test: 'first' })); again(); }, 'Kind of check'));
     if (c.test === 'switch') row.append(nameBox('switch', c.name, v => { c.name = v; }, merge + 'n', 'Switch name'), picker([['true', 'is on'], ['false', 'is off']], c.is, v => change(() => { c.is = v === 'true'; }), 'On or off'));
     if (c.test === 'number') row.append(nameBox('number', c.name, v => { c.name = v; }, merge + 'n', 'Number name'), picker(OPS.map(o => [o, o]), c.op, v => change(() => { c.op = v as typeof c.op; }), 'Compare'), valueBox(c.value, v => { c.value = v; }, merge + 'v', 'Compare with'));
+    if (c.test === 'party') row.append(friendBox(c.who, v => { c.who = v; }, () => again()), picker([['true', 'is there'], ['false', 'is not there']], c.is, v => change(() => { c.is = v === 'true'; }), 'There or not'));
     if (c.test === 'item') { const n = el('input', { type: 'number', className: 'short', min: '1', max: '99', value: String(c.count), 'aria-label': 'At least this many' }); n.oninput = () => { const v = Math.round(Number(n.value)); if (v >= 1) host.edit(() => { c.count = Math.min(99, v); }, merge + 'c'); }; row.append(itemBox(c.item, v => { c.item = v; }, () => again()), n); }
     if (drop) row.append(iconButton('Remove this condition', 'M6 6l12 12M18 6L6 18', drop));
     return row;
@@ -91,6 +97,7 @@ export function eventEditor(host: Host) {
       case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
       case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
+      case 'friend': return f.hero ? [el('label', {}, f.label, friendBox(Number(s[f.key] ?? 0), put, () => again(s), true))] : [friendBox(Number(s[f.key]), put, () => again(s))];
       case 'goods': return [goodsBox((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'song': return lab(host.song(String(s[f.key] ?? ''), v => change(() => put(v)), f.label, f.from as [string, string][]));
       case 'sound': return [host.noise(String(s[f.key] ?? ''), v => change(() => put(v)), f.label)];

@@ -13,7 +13,7 @@ export function portrait(pic: HTMLCanvasElement, box = 48) {
   const c = el('canvas', { width: box * 2, height: box * 2, className: 'beast', 'aria-hidden': 'true' }), x = c.getContext('2d')!, fit = Math.min(box * 2 / pic.width, box * 2 / pic.height), k = fit >= 1 ? Math.floor(fit) : fit; c.style.width = c.style.height = box + 'px';
   x.imageSmoothingEnabled = k < 1; x.drawImage(pic, Math.round((box * 2 - pic.width * k) / 2), Math.round((box * 2 - pic.height * k) / 2), pic.width * k, pic.height * k); return c;
 }
-const gives = (s: Skill) => [s.kind === 'heal' ? `Heals ${s.power}` : s.kind === 'magic' ? `${s.power} damage` : `${s.power}% attack`, s.element && ELEMENT_NAMES[s.element], s.all && s.kind !== 'heal' && 'everyone', `${s.mp} MP`, s.level ? `level ${s.level}` : 'not learned by level'].filter(Boolean).join(', ');
+const gives = (s: Skill) => [s.kind === 'heal' ? `Heals ${s.power}` : s.kind === 'magic' ? `${s.power} damage` : `${s.power}% attack`, s.element && ELEMENT_NAMES[s.element], s.all && 'everyone', s.raises && 'gets someone up', `${s.mp} MP`, s.level ? `level ${s.level}` : 'not learned by level'].filter(Boolean).join(', ');
 
 export function monsterScreens(host: MonsterHost) {
   const { dlg } = host, P = () => host.p();
@@ -72,18 +72,19 @@ export function monsterScreens(host: MonsterHost) {
   // ---- Skills
   function skills() {
     sheet(el('h2', { textContent: 'Skills' }), el('div', { className: 'kinds' }, ...P().skills.map(s => el('button', { type: 'button', className: 'soft', onclick: () => skill(s.id, skills) }, el('b', { textContent: s.name }), el('span', { textContent: gives(s) })))),
-      el('p', { className: 'help flat', textContent: 'The player learns a skill at its level, or from the Teach skill step. Monsters can use any of them, and need no MP.' }),
+      el('p', { className: 'help flat', textContent: 'The player learns a skill at its level, or from the Teach skill step. What party members learn is in Edit party. Monsters can use any of them, and need no MP.' }),
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft', textContent: 'Back', onclick: host.back }), el('button', { type: 'button', className: 'go', textContent: 'New skill', onclick: () => skill(addSkill(), skills, true) })));
   }
   function addSkill() { const id = next(P().skills); host.edit(() => { P().skills.push(newSkill(id, 'New skill')); }); return id; }
   function skill(id: number, done: () => void, fresh = false) {
     const get = () => P().skills.find(q => q.id === id), s = get(); if (!s) { done(); return; } const key = `skill${id}`, set = (fn: (s: Skill) => void) => host.edit(() => { const q = get(); if (q) fn(q); }), again = () => { const t = dlg.scrollTop; skill(id, done); dlg.scrollTop = t; };
     const kinds: [Skill['kind'], string, number][] = [['hit', 'Weapon blow', 150], ['magic', 'Magic', 12], ['heal', 'Healing', 15]], all = el('input', { type: 'checkbox', checked: s.all }); all.onchange = () => set(q => { q.all = all.checked; });
+    const up = el('input', { type: 'checkbox', checked: !!s.raises }); up.onchange = () => set(q => { if (up.checked) q.raises = true; else delete q.raises; });
     sheet(el('h2', { textContent: fresh ? 'New skill' : s.name }), text('Name', s.name, v => { const q = get(); if (q) q.name = v.trim() || 'Skill'; }, key + 'n', { id: 'sname' }), text('Description', s.about, v => { const q = get(); if (q) q.about = v; }, key + 'a', { maxLength: 200, placeholder: 'Shown in the menu' }),
       el('div', { className: 'chips' }, ...kinds.map(([k, t, power]) => chip(s.kind === k, t, () => { if (s.kind === k) return; set(q => { q.kind = k; q.power = power; }); again(); }))),
       el('div', { className: 'row nums' }, number(s.kind === 'hit' ? 'Strength, % of an attack' : s.kind === 'magic' ? 'Damage at level 1' : 'Heals at level 1', s.power, 0, 9999, n => { const q = get(); if (q) q.power = n; }, key + 'p'), number('Costs MP', s.mp, 0, 9999, n => { const q = get(); if (q) q.mp = n; }, key + 'm'), number('Learned at level', s.level, 0, TOP, n => { const q = get(); if (q) q.level = n; }, key + 'l')),
       el('p', { className: 'help flat', textContent: `${s.kind === 'hit' ? 'Uses attack, and defense takes some off.' : s.kind === 'magic' ? 'Ignores attack and defense, and grows by a tenth each level.' : 'Grows by a tenth each level. The player can also use it from the menu.'} Level 0 means it is never learned by level.` }),
-      ...(s.kind === 'heal' ? [] : [choice('Element', elements('None'), s.element, v => set(q => { q.element = v as Element; }))]), el('label', { className: 'check' }, all, s.kind === 'heal' ? 'A monster heals its whole group with it' : 'Hits every monster'),
+      ...(s.kind === 'heal' ? [] : [choice('Element', elements('None'), s.element, v => set(q => { q.element = v as Element; }))]), el('label', { className: 'check' }, all, s.kind === 'heal' ? 'Heals the whole party' : 'Hits everyone on the other side'), ...(s.kind === 'heal' ? [el('label', { className: 'check' }, up, 'Gets someone back up who fell')] : []),
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = P(); p.skills = p.skills.filter(q => q.id !== id); for (const m of p.monsters) m.skills = m.skills.filter(q => q !== id); }); done(); } }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: done })));
     if (fresh) { const i = dlg.querySelector<HTMLInputElement>('#sname')!; i.focus(); i.select(); }
   }

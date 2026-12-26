@@ -13,5 +13,7 @@ export const starterItems = (): Item[] => [
   newItem(7, 'Red cap', { icon: pic('Cap'), price: 12, about: 'Keeps the sun off.', kind: 'gear', slot: 'head', adds: { defense: 1, speed: 1 } }),
   newItem(8, 'Green shirt', { icon: pic('Shirt'), price: 12, about: 'Clean, mostly.', kind: 'gear', slot: 'body', adds: { defense: 2 } }),
   newItem(9, 'Lucky ring', { icon: pic('Ring'), price: 25, about: 'Warm to the touch.', kind: 'gear', slot: 'extra', adds: { hp: 5, mp: 5 } }),
+  newItem(11, 'Smelling salts', { icon: pic('Herb'), price: 20, about: 'Nobody sleeps through this.', hp: 12, raises: true }),
+  newItem(12, 'Oak staff', { icon: pic('Staff'), price: 24, about: 'Good for walking, pointing and bonking.', kind: 'gear', slot: 'weapon', adds: { attack: 2, mp: 5 } }),
 ];
 export const starterKit = (): Kit => ({ ...newKit(), has: [[1, 3], [3, 2], [5, 1], [7, 1], [6, 1]], wears: [4, 8] });
