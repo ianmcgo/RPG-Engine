@@ -13,7 +13,7 @@ const set = r => g.evaluate(r => { const { p } = window.debug; Object.assign(p.m
 const run = (...steps) => g.evaluate(steps => window.game.trial({ id: -1, name: 'T', look: -1, x: 0, y: 0, dir: 'down', wander: false, trigger: 'act', when: [], steps }), steps);
 
 // ---- As before when nothing is changed
-await g.click('#play'); await menu(); assert.deepEqual(await cmds(), ['Items', 'Equip', 'Status', 'Save', 'Close']); await shot('p-full'); await shut(); await g.click('#stop');
+await g.click('#play'); await menu(); assert.deepEqual(await cmds(), ['Items', 'Equip', 'Status', 'Save', 'Settings', 'Close']); await shot('p-full'); await shut(); await g.click('#stop');
 
 // ---- The editor, on a phone
 await sheet(); await shot('p-sheet'); for (const k of ['equip', 'status', 'mp', 'time']) await g.uncheck(`#show-${k}`); assert.deepEqual((await rules()).hide, ['equip', 'status', 'mp', 'time']); assert.match(await g.locator('.sheet').textContent(), /nothing can be put on or taken off/);
@@ -23,7 +23,7 @@ await g.click('#undo'); assert.equal(await g.evaluate(() => window.debug.p.maps.
 await g.click('#project'); await g.locator('.maps .answer:has-text("Mossford") button').last().click(); assert.equal(await g.isChecked('#msaves'), false); await shot('p-map'); await g.click('.sheet .go >> text=Done');
 
 // ---- Only on some maps
-await g.click('#play'); await menu(); assert.deepEqual(await cmds(), ['Items', 'Save', 'Close']); let t = await side().textContent(); assert.match(t, /HeroLevel 1HP30\/30.*Place/); assert.doesNotMatch(t, /MP|Time/); await shot('p-less');
+await g.click('#play'); await menu(); assert.deepEqual(await cmds(), ['Items', 'Save', 'Settings', 'Close']); let t = await side().textContent(); assert.match(t, /HeroLevel 1HP30\/30.*Place/); assert.doesNotMatch(t, /MP|Time/); await shot('p-less');
 await g.click('#menu .row:has-text("Hand axe")'); assert.equal(await g.locator('#menu .act').count(), 0, 'no Equip, so nothing to wear'); await g.click('#menu [data-k=tab-save]'); assert.match(await g.locator('#menu .body').textContent(), /You can’t save here/); assert.equal(await g.locator('#menu .slot button').count(), 0); await shot('p-nosave'); await shut();
 await g.evaluate(() => window.game.go(3, 6, 5, 'up')); await menu(); await g.click('#menu [data-k=tab-save]'); await g.click('#menu [data-k=s0]'); await g.waitForSelector('#menu .slot >> text=/level 1/'); await shut();
 await g.evaluate(() => window.game.go(1, 13, 13, 'up')); await menu(); await g.click('#menu [data-k=tab-save]'); assert.deepEqual(await g.locator('#menu .slot button').allTextContents(), ['Load']); await g.click('#menu .slot >> text=Load'); await g.waitForFunction(() => window.game.where.map === 3); await g.click('#stop'); console.log('some maps');
@@ -34,13 +34,13 @@ await set({ menu: { hide: ['who', 'level', 'hp', 'mp', 'money', 'place', 'time']
 await set({ menu: { hide: ['who', 'level', 'hp', 'mp'] } }); await g.click('#play'); await key('Escape'); assert.equal(await side().textContent(), 'Coins0PlaceMossfordTime0:00'); await shot('place'); await key('Escape'); await g.click('#stop');
 await set({ menu: { hide: ['level', 'mp', 'place'] } }); await g.click('#play'); await g.evaluate(() => window.game.company(1, true)); await key('Escape'); t = await side().textContent(); assert.match(t, /HeroHP.*WrenHP/); assert.doesNotMatch(t, /Lv|MP|Place/); await shot('two'); await key('Escape'); await g.click('#stop');
 // Everything gone still leaves a way out
-await set({ menu: { hide: ['items', 'equip', 'status', 'party', 'panel'], save: 'none' } }); await g.click('#play'); await key('Escape'); assert.deepEqual(await cmds(), ['Quit', 'Close']); await shot('bare'); await key('ArrowRight'); assert.match(await focus(), /Back to the title/); await key('Enter'); assert.match(await focus(), /not saved is lost/); await key('Enter'); await g.waitForSelector('#titles button'); await g.click('#stop'); console.log('panel and pages');
+await set({ menu: { hide: ['items', 'equip', 'status', 'party', 'settings', 'panel'], save: 'none' } }); await g.click('#play'); await key('Escape'); assert.deepEqual(await cmds(), ['Quit', 'Close']); await shot('bare'); await key('ArrowRight'); assert.match(await focus(), /Back to the title/); await key('Enter'); assert.match(await focus(), /not saved is lost/); await key('Enter'); await g.waitForSelector('#titles button'); await g.click('#stop'); console.log('panel and pages');
 
 // ---- Only from events
-await set({ menu: { save: 'events' } }); await g.click('#play'); await key('Escape'); assert.deepEqual(await cmds(), ['Items', 'Equip', 'Status', 'Quit', 'Close']); await key('Escape');
+await set({ menu: { save: 'events' } }); await g.click('#play'); await key('Escape'); assert.deepEqual(await cmds(), ['Items', 'Equip', 'Status', 'Quit', 'Settings', 'Close']); await key('Escape');
 await run({ do: 'save' }, { do: 'switch', name: 'after', on: 'on' }); await g.waitForSelector('#menu [data-k=s0]:focus'); assert.deepEqual(await cmds(), ['Save', 'Close']); await shot('event'); const at = await g.evaluate(() => window.game.time); await key('Enter'); await g.waitForSelector('#menu .slot >> text=/Mossford, level 1/'); assert.equal(await g.evaluate(() => window.game.time), at, 'the world waits');
 await key('Escape'); assert.equal(await g.evaluate(() => window.game.getSwitch('after')), false); await key('Escape'); await g.waitForFunction(() => window.game.getSwitch('after') && window.game.calm); assert.equal(await g.locator('#menu').isVisible(), false);
-await key('Escape'); assert.deepEqual(await cmds(), ['Items', 'Equip', 'Status', 'Quit', 'Close'], 'the whole menu again'); await key('Escape');
+await key('Escape'); assert.deepEqual(await cmds(), ['Items', 'Equip', 'Status', 'Quit', 'Settings', 'Close'], 'the whole menu again'); await key('Escape');
 // Loading from there, and stopping while it is open
 await run({ do: 'save' }); await g.click('#menu .slot >> text=Load'); await g.waitForFunction(() => !window.game.getSwitch('after') && window.game.calm); await run({ do: 'save' }); await g.waitForSelector('#menu .slot'); await g.evaluate(() => document.getElementById('stop').click()); assert.equal(await g.locator('#menu').isVisible(), false);
 // A save point from the editor
