@@ -224,12 +224,13 @@ claude-share{flex:none}
 #battle>.float{z-index:3;font-size:34px}#battle>.float.big{font-size:42px}#battle .won{grid-template:auto minmax(0,1fr)/1fr auto;align-items:center}#battle .won .lines{grid-area:2/1/3/3;align-self:stretch;overflow:auto;padding:0 6px;width:100%;line-height:1.1}#battle .won>button{grid-area:1/2;margin:0!important}
 :is(#menu,#shop) .folk{display:flex;flex-wrap:wrap;gap:6px}:is(#menu,#shop) .folk button{background:#443674;padding:4px 14px}:is(#menu,#shop) .folk .on{box-shadow:0 0 0 2px #ffdf7a}:is(#menu,#shop) .folk .act{display:flex;gap:10px;align-items:center}:is(#menu,#shop) .folk .act:disabled{opacity:.5}:is(#menu,#shop) .folk button:focus{background:#6a53c8}
 #menu .all{display:grid;gap:10px}#menu .all>div{display:grid;gap:2px}#menu .title{display:flex;justify-content:space-between;gap:8px}#menu .title span{color:#cfc4f2}#menu .all .bar{padding:0;font-size:19px;grid-template-columns:30px 1fr auto}#menu .row .face{width:32px;height:48px}
-@media(max-width:700px){#menu .side.many{grid-template-columns:minmax(0,1fr)}#menu .all{grid-template-columns:1fr 1fr;gap:4px 16px}#menu .all .title{line-height:1}#menu .all .bar{font-size:17px;line-height:1.05}#menu .cmds:has(:nth-child(6)){grid-template-columns:repeat(6,auto);font-size:21px}}
+@media(max-width:700px){#menu .side.many{grid-template-columns:minmax(0,1fr)}#menu .all{grid-template-columns:1fr 1fr;gap:4px 16px}#menu .all .title{line-height:1}#menu .all .bar{font-size:17px;line-height:1.05}#menu .cmds{grid-template-columns:none;grid-auto-flow:column}#menu .cmds:has(:nth-child(6)){font-size:21px}#menu .side:not(:has(.who)){grid-template-columns:minmax(0,1fr)}}
 .kinds .item:has(>.body){grid-template-columns:36px 1fr}.kinds .item>.body,.kinds .item>.face,.kinds .item>canvas{grid-row:1/3}:is(#menu,#battle) .title span{flex:none;white-space:nowrap}:is(#menu,#battle) .title b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(min-width:701px){#menu .box:has(.all>:nth-child(3)){height:min(640px,100%)}#menu .all:has(>:nth-child(3)){gap:7px}#menu .all:has(>:nth-child(3))>div{grid-template-columns:1fr 1fr;gap:0 12px;line-height:1}#menu .all:has(>:nth-child(3)) .title{grid-column:1/3}#menu .all:has(>:nth-child(3)) .bar{grid-template-columns:1fr auto;font-size:17px;gap:6px}#menu .all:has(>:nth-child(3)) .bar>:first-child{display:none}}
 .kinds .sign{grid-template-columns:36px 1fr}.sign .mark{grid-row:1/3}.chip:has(.mark){display:inline-flex;align-items:center;gap:6px}.icons .mark{margin:auto}.chip .mark,.sign .mark{border-radius:4px}
 :is(#menu,#battle) .marks{display:inline-flex;gap:1px;align-items:center;flex:none}:is(#menu,#battle) .title{align-items:center}#menu .ails{display:grid;gap:4px}#menu .ails p{display:flex;gap:10px;align-items:center;margin:0;flex-wrap:wrap}#menu .ails .name{flex:none}
 #battle .foes .marks{background:none;padding:0}#battle .many .title .mark{width:16px!important;height:16px!important}
+#menu [hidden]{display:none}#menu .cmds{align-content:start}.ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 12px}
 /* An exported game */
 .alone{background:#120d1f}
 #start{position:fixed;inset:0;width:100%;height:100%;border-radius:0;z-index:9;background:#120d1f;color:#fff;display:grid;align-content:center;justify-items:center;gap:20px;padding:24px;font:400 28px/1.1 "Jersey 15",system-ui,sans-serif;opacity:1!important;outline:none}
@@ -237,6 +238,10 @@ claude-share{flex:none}
 @media(prefers-reduced-motion:reduce){#start span{animation:none!important}}
 .answer>h3{flex:1;margin:0;align-self:center}
 .film{display:flex;flex-direction:column;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;overflow-x:auto}.film canvas{image-rendering:pixelated;max-width:100%;flex:none}
+#menu .body:has(>.loud){gap:8px}#menu .loud{display:flex;align-items:center;gap:10px;padding-left:12px}#menu .loud .act{width:48px;padding:0;text-align:center}#menu .level{display:flex;gap:4px;width:min(260px,45%)}#menu .level i{flex:1;height:18px;background:#1c1433;border-radius:2px}#menu .level .on{background:#ffcf5a}
+#menu kbd{font:inherit;font-size:19px;line-height:1;padding:4px 8px;border-radius:5px;background:#1c1433;color:#fff;white-space:nowrap}#menu kbd.pad{background:#f0e9ff;color:#33285c}#menu .keys{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}#menu .keys+.keys{min-width:92px}
+@media(max-width:700px){#menu .cmds:has([data-k=tab-settings]){grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}}
+.padded>:is(#pad,#talk,#extra){display:none!important}
 #films{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .reel{position:absolute}.reel>:is(img,video){display:block;width:100%;height:100%;object-fit:contain}.reel .tiny{image-rendering:pixelated}
 .reel.full{inset:0;background:#000;pointer-events:auto}.reel:is(.mid,.top){left:0;right:0;top:64px;height:42%;display:grid;place-items:start center;pointer-events:none}.reel.mid{top:8%;height:62%;place-items:center}

@@ -64,7 +64,7 @@ export function titleScreen(host: TitleHost) {
     Promise.race([host.saves(), late]).then(all => { if (mine !== turn || open !== 'title') return; main(all.filter(s => !!s).sort((a, b) => b.at - a.at)); });
   }
   function main(had: Saved[]) { undo = null; put(...(had.length ? [button('Continue', () => had.length > 1 ? slots(had) : host.load(had[0]), had.length > 1 ? '' : had[0].place)] : []), button('New game', host.start)); }
-  function slots(had: Saved[]) { undo = () => main(had); put(...had.map(s => button(`${s.place}`, () => host.load(s), `Level ${s.level}, ${clock(s.time)}`)), button('Back', undo)); }
+  function slots(had: Saved[]) { undo = () => main(had); put(...had.map(s => button(`${s.place}`, () => host.load(s), host.p().menu.hide.includes('level') ? clock(s.time) : `Level ${s.level}, ${clock(s.time)}`)), button('Back', undo)); }
 
   // ---- The ending
   let words: Ending = { title: '', text: '' };
