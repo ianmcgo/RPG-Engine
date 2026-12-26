@@ -72,6 +72,8 @@ export function tidy(list: unknown): Plugin[] {
 export class Runner {
   meta: Meta | null = null; dead = ''; hud: Draw[] = []; world: Draw[] = []; tint: [string, number] | null = null; speed = 1; frozen = false;
   buttons: Record<string, { label: string; key: string; shown: boolean }> = {};
+  /** Its notes that go into saved games, as text */
+  saved = '';
   /** What each scene is waiting for the game to do */
   asks = new Map<string, OpCall | 'done' | 'stop'>(); scenes: string[] = [];
   /** How often it did something that could be noticed, and the slowest answer, for the check */
@@ -85,9 +87,10 @@ export class Runner {
     this.worker.onerror = e => { e.preventDefault(); this.fail(`${String(e.message || 'The code could not be read').replace(/^Uncaught /, '')}${at(e.lineno || 0)}`); };
     this.worker.onmessage = ({ data: m }) => {
       if (this.dead) return;
-      if (m.t === 'meta') { try { this.meta = readMeta(m.meta); } catch (e) { this.fail((e as Error).message); return; } this.buttons = structuredClone(this.meta.buttons); this.post({ t: 'start', settings: this.settings() }); for (const q of this.queue) this.post(q); this.queue = []; return; }
+      if (m.t === 'meta') { try { this.meta = readMeta(m.meta); } catch (e) { this.fail((e as Error).message); return; } this.buttons = structuredClone(this.meta.buttons); this.post({ t: 'start', settings: this.settings(), saved: this.saved }); for (const q of this.queue) this.post(q); this.queue = []; return; }
       if (m.t === 'fault') { this.fail(`${m.message}${at((m.lines as number[]).find(n => n > lines) ?? 0)}, in ${m.where}`); return; }
       if (m.t === 'ok') { const t = this.pending.shift(); this.late = 0; if (t) this.slow = Math.max(this.slow, performance.now() - t); }
+      if (m.saved) this.saved = m.saved;
       if (m.world) { this.world = m.world; this.hud = m.hud; if (m.world.length || m.hud.length) this.drew++; }
       for (const c of m.cmds ?? []) { this.did++; this.on.cmd(this, c); }
       if (m.t === 'op') { this.did++; this.asks.set(m.call, { op: m.op, args: m.args }); }
@@ -116,7 +119,7 @@ export class Runner {
     const was = this.sent; this.post({ t: 'frame', dt: this.dt, s, first: was.first, ...(was.map !== map ? { solid: solid() } : {})});
     this.sent.map = map; this.sent.first = false; this.dt = 0;
   }
-  step(key: string, step: Step) { const call = 'g' + ++this.calls; this.post({ t: 'step', call, key, step }); return call; }
+  step(key: string, step: Step, me: number | null) { const call = 'g' + ++this.calls; this.post({ t: 'step', call, key, step, me }); return call; }
   press(id: string) { this.post({ t: 'press', id }); }
   reply(call: string, value: unknown) { this.asks.delete(call); this.post({ t: 'reply', call, value }); }
 }

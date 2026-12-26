@@ -11,6 +11,8 @@ import { eventEditor } from './events';
 import { variableScreens, known } from './variables';
 import { starts } from '../engine/variables';
 import { pluginScreens } from './plugins';
+import { renew, BUILTIN } from './builtin';
+import { check } from '../engine/check';
 import { syncSteps, tidy } from '../engine/plugins';
 import { itemScreens } from './items';
 import { friendScreens } from './friends';
@@ -123,7 +125,7 @@ async function use(next: Project) {
   if (next.tame) { next.monsters = starterMonsters(); next.skills = starterSkills(); delete next.tame; }
   if (next.mute) { scoreMaps(next); delete next.mute; }
   if (next.sober) { if (!next.effects.length) next.effects = starterEffects(); delete next.sober; }
-  next.plugins = tidy(next.plugins);
+  next.plugins = renew(tidy(next.plugins));
   await art.all(next); p = next; syncSteps(p); past.length = future.length = 0; current = p.tilesets[0].id; stamp = { set: current, c: 0, r: 0, w: 1, h: 1 };
   m = p.maps.find(q => q.id === p.hero.map) ?? p.maps[0]; places.clear(); open(m, true); changed();
 }
@@ -586,7 +588,7 @@ function projectSheet() {
     el('h2', { textContent: 'Items' }), el('p', { className: 'help flat', textContent: p.items.length ? `${p.items.slice(0, 6).map(i => i.name).join(', ')}${p.items.length > 6 ? ` and ${p.items.length - 6} more` : ''}. What the player starts with is in the Events tool, on the player.` : 'Potions, swords, keys and anything else the player can carry.' }), el('button', { className: 'soft', textContent: 'Edit items', onclick: items.list }),
     el('h2', { textContent: 'Party' }), el('p', { className: 'help flat', textContent: p.friends.length ? `${p.friends.map(f => f.name).slice(0, 6).join(', ')} can join the player.` : 'People who can join the player and fight along.' }), el('button', { className: 'soft', textContent: 'Edit party', onclick: friends.list }),
     el('h2', { textContent: 'Monsters and battles' }), el('p', { className: 'help flat', textContent: p.monsters.length ? `${p.monsters.slice(0, 6).map(q => q.name).join(', ')}${p.monsters.length > 6 ? ` and ${p.monsters.length - 6} more` : ''}.` : 'What the player can fight, and what everyone can do in a fight.' }), el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Edit monsters', onclick: monsters.list }), el('button', { className: 'soft', textContent: 'Edit skills', onclick: monsters.skills }), el('button', { className: 'soft', textContent: 'Edit effects', onclick: effects.list })),
-    el('h2', { textContent: 'Plugins' }), ...(p.plugins.length || plugins.busy() ? [el('div', { className: 'maps' }, ...plugins.list())] : [el('p', { className: 'help flat', textContent: 'Tell Claude what your game should do, like weather, fishing or a pet, and it writes that for you.' })]), el('button', { className: 'soft', textContent: 'New plugin', onclick: plugins.fresh }),
+    el('h2', { textContent: 'Plugins' }), el('p', { className: 'help flat', textContent: plugins.summary() }), el('button', { className: 'soft', textContent: 'Edit plugins', onclick: plugins.list }),
     el('h2', { textContent: 'Variables' }), el('p', { className: 'help flat', textContent: vars.length ? `${vars.slice(0, 6).map(v => v.name).join(', ')}${vars.length > 6 ? ` and ${vars.length - 6} more` : ''}.` : 'Numbers and switches the game remembers, like coins or whether a door is open.' }), el('button', { className: 'soft', textContent: 'Edit variables', onclick: variables.list }),
     el('h2', { textContent: 'Share your game' }), el('p', { className: 'help flat', textContent: 'Make a file that anyone can play, without this editor.' }), el('button', { className: 'soft', textContent: 'Make a game to share', onclick: () => { finishStroke(); shareSheet({ p: () => p, dlg, back: projectSheet, file: giveFile }); } }),
     el('h2', { textContent: 'Project' }), el('label', {}, 'Name', name),
@@ -634,7 +636,7 @@ const shell = gameShell({
   p: () => p, art, saves: store.saves,
   began: g => { (window as unknown as { game: Game }).game = g; debug.start(); }, ended: () => debug.stop(),
   left: () => { if (broke) say(broke); broke = ''; dirty = true; update.offer(); const back = trying; trying = null; back?.(); },
-  fault: (id, why) => broke = `${plugins.broke(id, why)} broke and was switched off. Open Plugins to have it fixed.`,
+  fault: (id, why) => broke = `${plugins.broke(id, why)} broke and was switched off. Edit plugins shows why.`,
 });
 function play(start?: Start) { finishStroke(); flush(); return shell.play(start); }
 function showTitle() { finishStroke(); flush(); shell.title(); }
@@ -681,4 +683,4 @@ const ro = new ResizeObserver(() => { if (p) { clampCam(); drawPal(); dirty = tr
   try { await use(start ?? sampleProject()); } catch { await use(sampleProject()); }
   setTool('paint'); comeBack(await kept); drawMap(); update.start(!!start); document.fonts?.ready.then(() => { dirty = true; });
 })();
-Object.assign(window, { debug: { get music() { return shell.music; }, get p() { return p; }, get m() { return m; }, open: (id: number) => show(id), sample: sampleProject, art, get cell() { return cell; }, get cam() { return cam; }, use, blankProject, redraw: () => { dirty = true; } } });
+Object.assign(window, { debug: { get music() { return shell.music; }, get p() { return p; }, get m() { return m; }, open: (id: number) => show(id), sample: sampleProject, art, get cell() { return cell; }, get cam() { return cam; }, use, play, builtin: BUILTIN, check: (code: string, q: Project) => check(code, q, art), blankProject, redraw: () => { dirty = true; } } });

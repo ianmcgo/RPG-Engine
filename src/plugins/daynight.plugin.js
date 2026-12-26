@@ -9,12 +9,11 @@ plugin({
     inside: { label: 'Stays day where the map name has', kind: 'text', value: 'house, cave' },
     clock: { label: 'Show the time', kind: 'yesno', value: true },
   },
-  memory: () => ({ hour: 9 }),
+  start(game) { game.saved.hour ??= 9; },
   tick(game, dt) {
-    const m = game.memory;
-    m.hour = (m.hour + dt * 24 / Math.max(10, game.settings.length)) % 24;
+    const m = game.memory, hour = game.saved.hour = (game.saved.hour + dt * 24 / Math.max(10, game.settings.length)) % 24;
     // 0 at noon, 1 at midnight, with quick changes at dawn and dusk.
-    const far = Math.abs(m.hour - 12) / 12;
+    const far = Math.abs(hour - 12) / 12;
     m.night = Math.max(0, Math.min(1, (far - 0.45) / 0.2));
     if (game.getSwitch('night') !== m.night > 0.5) game.setSwitch('night', m.night > 0.5);
     const indoors = game.settings.inside.toLowerCase().split(',').some(s => s.trim() && game.map.name.toLowerCase().includes(s.trim()));
@@ -28,7 +27,7 @@ plugin({
   },
   hud(game, pen) {
     if (!game.settings.clock) return;
-    const h = Math.floor(game.memory.hour), min = Math.floor((game.memory.hour - h) * 6) * 10;
+    const h = Math.floor(game.saved.hour), min = Math.floor((game.saved.hour - h) * 6) * 10;
     pen.text(`${h % 12 || 12}:${String(min).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`, pen.w - 4, 4, { align: 'right', back: 'rgba(28,20,51,.8)', color: '#ffe9a8' });
   },
 });

@@ -6,8 +6,8 @@ plugin({
     who: { label: 'Who follows', kind: 'look', value: 1 },
     start: { label: 'With you from the start', kind: 'yesno', value: true },
   },
-  memory: () => ({ on: false, trail: [], x: 0, y: 0, dir: 'down', walking: false }),
-  start(game) { game.memory.on = game.settings.start; },
+  memory: () => ({ trail: [], x: 0, y: 0, dir: 'down', walking: false }),
+  start(game) { game.saved.on ??= game.settings.start; },
   enter(game) { const m = game.memory, p = game.player; m.trail = []; m.x = p.px; m.y = p.py; },
   walked(game) {
     const m = game.memory; m.trail.push([game.player.x * 16, game.player.y * 16]);
@@ -22,12 +22,12 @@ plugin({
     else { m.x += dx / d * go; m.y += dy / d * go; }
     if (d > 0.1) { m.walking = true; m.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down'; }
   },
-  draw(game, pen) { const m = game.memory; if (m.on) pen.person(game.settings.who, m.x, m.y, m.dir, m.walking); },
+  draw(game, pen) { const m = game.memory; if (game.saved.on) pen.person(game.settings.who, m.x, m.y, m.dir, m.walking); },
   steps: {
     follow: {
       label: 'Follower joins or leaves', words: 'party companion friend pet',
       fields: [{ key: 'to', kind: 'pick', label: 'What', from: [['join', 'Joins'], ['leave', 'Leaves']] }],
-      run(step, game) { const m = game.memory; m.on = step.to === 'join'; m.trail = []; m.x = game.player.px; m.y = game.player.py; game.sound(m.on ? 'good' : 'blip'); },
+      run(step, game) { const m = game.memory; game.saved.on = step.to === 'join'; m.trail = []; m.x = game.player.px; m.y = game.player.py; game.sound(game.saved.on ? 'good' : 'blip'); },
     },
   },
 });

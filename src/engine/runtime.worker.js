@@ -5,7 +5,7 @@
   for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebTransport', 'EventSource', 'importScripts', 'indexedDB', 'caches', 'Worker', 'SharedWorker', 'BroadcastChannel', 'Notification', 'postMessage'])
     for (let o = self; o; o = Object.getPrototypeOf(o)) if (Object.getOwnPropertyDescriptor(o, k)) try { Object.defineProperty(o, k, { value: undefined, writable: false, configurable: false }); } catch { /* fixed by the browser */ }
 
-  let def = null, cmds = [], solid = null, lastSpot = '', memory = {}, sceneId = 0, dead = false;
+  let def = null, cmds = [], solid = null, lastSpot = '', memory = {}, saved = {}, kept = '{}', me = null, sceneId = 0, dead = false;
   const s = { player: { x: 0, y: 0, px: 0, py: 0, dir: 'down', moving: false, name: '' }, people: [], map: { id: 0, name: '', w: 1, h: 1 }, maps: [], monsters: [], screen: { w: 176, h: 144 }, view: { x: 0, y: 0, w: 176, h: 144 }, held: {}, busy: false, time: 0, settings: {} };
   let switches = {}, numbers = {}, items = [], self2 = {}, party = [], friends = [], effects = [];
   const itemOf = who => items.find(i => i.id === who || (typeof who === 'string' && i.name.toLowerCase() === who.trim().toLowerCase()));
@@ -22,7 +22,7 @@
   const num = v => { const n = Number(v); if (!Number.isFinite(n)) throw new Error(`Expected a number but got ${String(v)}`); return n; };
   const str = v => String(v ?? '');
   const game = {
-    get player() { return s.player; }, get items() { return items; }, get map() { return s.map; }, get maps() { return s.maps; }, get monsters() { return s.monsters; }, get party() { return party; }, get friends() { return friends; }, get effects() { return effects; }, get people() { return s.people; }, get busy() { return s.busy; }, get time() { return s.time; }, get settings() { return s.settings; }, get screen() { return s.screen; }, get memory() { return memory; },
+    get player() { return s.player; }, get items() { return items; }, get map() { return s.map; }, get maps() { return s.maps; }, get monsters() { return s.monsters; }, get party() { return party; }, get friends() { return friends; }, get effects() { return effects; }, get people() { return s.people; }, get busy() { return s.busy; }, get time() { return s.time; }, get settings() { return s.settings; }, get screen() { return s.screen; }, get memory() { return memory; }, get saved() { return saved; }, get me() { return me; },
     person: who => s.people.find(p => p.id === who || p.name === who) ?? null,
     getSwitch: n => !!switches[n], getNumber: n => numbers[n] ?? 0,
     setSwitch(n, on) { switches[str(n)] = !!on; cmd('switch', str(n), !!on); },
@@ -77,7 +77,7 @@
     try {
       const out = { t: 'ok' };
       if (m.sw) switches = m.sw; if (m.nu) numbers = m.nu; if (m.it) { items = m.it.items; self2 = m.it.self; party = m.it.party; friends = m.it.friends; effects = m.it.effects; } if (m.s) Object.assign(s, m.s); Object.assign(s.player, self2);
-      if (m.t === 'start') { s.settings = m.settings; }
+      if (m.t === 'start') { s.settings = m.settings; if (m.saved) { kept = m.saved; saved = JSON.parse(kept); } }
       if (m.t === 'frame') {
         if (m.solid) solid = m.solid;
         if (m.first) { where = 'start'; hook('start'); }
@@ -87,9 +87,10 @@
         out.world = []; out.hud = [];
         where = 'draw'; hook('draw', pen(s.view, out.world)); where = 'hud'; hook('hud', pen(s.screen, out.hud));
       }
-      if (m.t === 'step') { where = `step "${m.key}"`; const it = def.steps[m.key].run(m.step, game); settle(); if (it?.next) { scenes.set(m.call, it); advance(m.call); } else send({ t: 'done', call: m.call, stop: false, cmds: take() }); }
+      if (m.t === 'step') { where = `step "${m.key}"`; me = m.me ?? null; const it = def.steps[m.key].run(m.step, game); settle(); if (it?.next) { scenes.set(m.call, it); advance(m.call); } else send({ t: 'done', call: m.call, stop: false, cmds: take() }); }
       if (m.t === 'press') { where = `button "${m.id}"`; const it = def.buttons[m.id].press?.(game); if (it?.next) game.run(() => it); settle(); }
       if (m.t === 'reply') { where = 'a scene'; advance(m.call, m.value); }
+      const notes = JSON.stringify(saved); if (notes !== kept) { if (notes.length > 100000) throw new Error('game.saved holds too much. Keep it under 100,000 letters.'); out.saved = kept = notes; }
       out.cmds = take(); send(out);
     } catch (e) { fault(where, e); }
   };
