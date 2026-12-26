@@ -4,13 +4,14 @@ import { LOOKS } from '../starter/art';
 import { BEAST } from '../engine/foes';
 import { namesOf } from './variables';
 import { el, iconButton } from './dom';
+import type { picScreens } from './pics';
 
 /** What the event editor needs from the rest of the app. */
 export interface Host {
   p(): Project; map(): GameMap;
   /** Makes a change that can be undone. Changes with the same `merge` key are undone together. */
   edit(fn: () => void, merge?: string): void;
-  redraw(): void; say(s: string): void; people: HTMLCanvasElement;
+  redraw(): void; say(s: string): void; face(look: number): HTMLCanvasElement; pics: ReturnType<typeof picScreens>;
   tileCanvas(v: number): HTMLCanvasElement; pickedTile(): number;
   pickPlace(at: { map: number; x: number; y: number } | null, done: (to: { map: number; x: number; y: number }) => void): void;
   makeRoom(ev: GameEvent, step: Step): void; wayBack(ev: GameEvent, to: { map: number; x: number; y: number }): void;
@@ -82,7 +83,7 @@ export function eventEditor(host: Host) {
   };
   function looks(value: number, put: (n: number) => void, more: HTMLElement[] = [], beasts = true) {
     const row = el('div', { className: 'looks' }, ...more);
-    LOOKS.forEach((l, i) => { const cv = el('canvas', { width: 16, height: 24 }); cv.getContext('2d')!.drawImage(host.people, 16, i * 24, 16, 24, 0, 0, 16, 24); row.append(el('button', { type: 'button', 'aria-label': l.name, title: l.name, 'aria-pressed': value === i, onclick: () => put(i) }, cv)); });
+    LOOKS.forEach((l, i) => { row.append(el('button', { type: 'button', 'aria-label': l.name, title: l.name, 'aria-pressed': value === i, onclick: () => put(i) }, host.face(i))); });
     if (beasts) for (const m of host.p().monsters) row.append(el('button', { type: 'button', 'aria-label': m.name, title: m.name, 'aria-pressed': value === BEAST + m.id, onclick: () => put(BEAST + m.id) }, host.beast(m.id)));
     return row;
   }
@@ -108,7 +109,7 @@ export function eventEditor(host: Host) {
       case 'switch': case 'number': return [nameBox(f.kind, String(s[f.key] ?? ''), put, merge, f.label)];
       case 'value': return lab(valueBox(s[f.key], put, merge, f.label, f.min, f.max));
       case 'pick': return [picker(used ? f.from!.filter(o => o[0] !== 'this') : f.from!, s[f.key], v => { change(() => put(v)); if (STEPS[s.do].fields.some(q => q.only || q.when || q.kind === 'effect')) again(s); }, f.label)];
-      case 'look': return [looks(Number(s[f.key]), n => { change(() => put(n)); again(); })];
+      case 'look': return [looks(Number(s[f.key]), n => { change(() => put(n)); again(); }), host.pics.row(Number(s[f.key]), n => change(() => put(n)), () => again())];
       case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
       case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
@@ -183,7 +184,8 @@ export function eventEditor(host: Host) {
     const title = el('input', { id: 'pname', type: 'text', value: who.name, maxLength: 40 }); title.oninput = () => host.edit(() => { who!.name = title.value; }, key('name'));
     if (!('steps' in who)) {
       const h = who;
-      pane.append(el('label', {}, 'Player name', title), looks(h.look, n => { change(() => { h.look = n; }); again(); }, [], false), el('p', { className: 'help flat', textContent: 'This is the player. The game starts where they stand. Drag them, or go to another map and use Start here.' }), ...host.kit()); return;
+      pane.append(el('label', {}, 'Player name', title), looks(h.look, n => { change(() => { h.look = n; }); again(); }, [], false), host.pics.row(h.look, n => change(() => { h.look = n; }), () => again()),
+        el('b', { className: 'cap', textContent: 'In menus and fights' }), host.pics.row(h.face ?? 0, n => change(() => { if (n) h.face = n; else delete h.face; }), () => again(), { map: false, none: 'The same' }), el('p', { className: 'help flat', textContent: 'This is the player. The game starts where they stand. Drag them, or go to another map and use Start here.' }), ...host.kit()); return;
     }
     const ev = who;
     const tile = host.pickedTile(), extra = [el('button', { type: 'button', 'aria-pressed': ev.look < 0 && !ev.tile, textContent: 'Nothing', onclick: () => { change(() => { ev.look = -1; delete ev.tile; }); again(); } })];
@@ -194,7 +196,7 @@ export function eventEditor(host: Host) {
     const when = el('div', { className: 'whens' }, ...ev.when.map((c, i) => condition(c, n => { ev.when[i] = n; }, key('when' + i), false, () => { change(() => { ev.when.splice(i, 1); }); again(); })),
       el('button', { type: 'button', className: 'link', textContent: ev.when.length ? 'And another condition' : 'Only there when…', onclick: () => { change(() => { ev.when.push({ test: 'switch', name: '', is: true }); }); again(); } }));
     pane.append(el('div', { className: 'answer' }, el('label', {}, 'Name', title), iconButton('Copy this', COPY, () => host.copy(ev)), iconButton('Remove this', BIN, () => host.remove(ev), 'icon bad')),
-      looks(ev.tile ? -2 : ev.look, n => { change(() => { ev.look = n; delete ev.tile; }); again(); }, extra), el('label', {}, 'Starts when', starts),
+      looks(ev.tile ? -2 : ev.look, n => { change(() => { ev.look = n; delete ev.tile; }); again(); }, extra), host.pics.row(ev.tile ? -2 : ev.look, n => change(() => { ev.look = n; delete ev.tile; }), () => again(), { tall: 1 }), el('label', {}, 'Starts when', starts),
       ...(ev.look >= 0 && !ev.tile ? [el('label', { className: 'check' }, wander, 'Wander around')] : []), when,
       el('h3', { textContent: 'What happens' }), stepList(ev.steps));
   }

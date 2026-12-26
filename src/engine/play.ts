@@ -1,3 +1,4 @@
+import { OWN } from './pics';
 import { starts } from './variables';
 import { Project, GameMap, GameEvent, Dir, Tileset, Trigger, flagSets, isSolid, isShut, setOf, tileOf } from './project';
 import { Art, MapView } from './render';
@@ -183,7 +184,7 @@ export class Game implements Play {
       this.once = false;
       let r: IteratorResult<Wait | { at: Step }, unknown>;
       try { r = n.run.next(); } catch (e) { this.note(`Stopped by an error: ${(e as Error).message}`); r = { done: true, value: null }; }
-      if (r.done) { this.done.add(n.who.key); n.who.wait = n.who.look >= BEAST ? 3 : 1.5; this.now = null; this.appear(); return; }
+      if (r.done) { this.done.add(n.who.key); n.who.wait = n.who.look >= BEAST && n.who.look < OWN ? 3 : 1.5; this.now = null; this.appear(); return; }
       if ('at' in r.value) { n.step = r.value.at; if (this.paused) return; } else n.wait = r.value;
     }
   }
@@ -350,7 +351,7 @@ export class Game implements Play {
     const goods = ids.map(id => this.self.item(id)).filter(i => !!i).map(item => ({ item, price: Math.max(0, Math.round(item.price * percent / 100)) }));
     if (!goods.length && !sells) this.note('Skipped a shop with nothing for sale'); if (!this.hooks.shop || !goods.length && !sells) return 0;
     const who = this.now?.who, coin = this.purse(), money = () => this.numbers.get(coin) ?? 0;
-    const v: Visit = { name: this.me, look: who && !who.tile && who.look < BEAST ? who.look : -1, goods, sells, self: this.self, coin, money, pay: n => this.setNumber(coin, money() + n), bought: 0, close: () => { this.shopping = null; this.appear(); } };
+    const v: Visit = { name: this.me, look: who && !who.tile && (who.look < BEAST || who.look >= OWN) ? who.look : -1, goods, sells, self: this.self, coin, money, pay: n => this.setNumber(coin, money() + n), bought: 0, close: () => { this.shopping = null; this.appear(); } };
     this.held = []; this.shopping = v; this.note('Shop opened'); this.hooks.shop(v); yield { until: () => !this.shopping }; this.note(`Shop closed, ${v.bought} bought`); return v.bought;
   }
   teach(id: number, who: number): [string, string] | null {
@@ -527,9 +528,10 @@ export class Game implements Play {
       const extra = this.runners.flatMap(r => r.world.filter(d => d[0] === 'person')).map(([, look, x, y, dir, walking]) => ({ a: { look: Number(look), dir: DIRS.includes(dir as Dir) ? dir : 'down', tile: 0, walked: walking ? 0.01 + this.time * 4 : 0 } as Actor, s: [Number(x) * s, Number(y) * s] as [number, number] }));
       const all = [...this.behind().map(a => ({ a, s: [a.x * cell, a.y * cell] as [number, number] })), ...[this.hero, ...this.people.filter(a => a.there && (a.look >= 0 || a.tile))].map(a => ({ a, s: spot(a) }))].concat(extra).sort((p, n) => p.s[1] - n.s[1]);
       for (const { a, s: [x, y] } of all) {
-        const big = a.look >= BEAST ? cell * 3 : 0; if (x < camX - cell - big || y < camY - cell || x > camX + w + big || y > camY + h + cell + big) continue;
+        const big = a.look >= OWN ? cell * this.art.reach(a.look) : a.look >= BEAST ? cell * 3 : 0; if (x < camX - cell - big || y < camY - cell || x > camX + w + big || y > camY + h + cell + big) continue;
         if (a.tile) { this.art.tile(ctx, this.sets, a.tile, x - camX, y - camY, cell, this.time); continue; }
-        ctx.fillStyle = 'rgba(43,29,56,.28)'; ctx.beginPath(); ctx.ellipse(x - camX + cell / 2, y - camY + cell * 0.84, cell * 0.36, cell * 0.13, 0, 0, 7); ctx.fill();
+        // Things with a picture of their own may be a rug or a tree, so only the ones that walk get a shadow.
+        if (a.look < OWN || !a.ev || this.art.walks(a.look)) { ctx.fillStyle = 'rgba(43,29,56,.28)'; ctx.beginPath(); ctx.ellipse(x - camX + cell / 2, y - camY + cell * 0.84, cell * 0.36, cell * 0.13, 0, 0, 7); ctx.fill(); }
         const f = a.walked ? [1, 0, 1, 2][Math.floor(a.walked * 2) % 4] : 1;
         this.art.person(ctx, a.look, a.dir, f, x - camX, y - camY, cell);
       }

@@ -252,3 +252,5 @@ claude-share{flex:none}
 .filmrow{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;align-items:center}.filmrow>:is(img,video){width:112px;height:84px;object-fit:contain;background:#120d1f;border-radius:8px}.filmrow>div{display:grid;gap:4px;min-width:0}
 
 .zone{display:grid;gap:10px;align-content:start;padding:14px;overflow:auto}.zone h2{margin:0}.zone button:disabled{opacity:.5}
+.mine{object-fit:contain}.mine.fine,.looks .mine.fine{image-rendering:auto}.ownpics{display:grid;gap:8px}.ownpics>.bad:empty{display:none}.ownpics .add{font-weight:600;padding:0 14px}.ownpics>.link{justify-self:start}.cap{font-size:.95em}
+.ownpics,.ownpics>*{min-width:0}.kinds .item>.face{width:32px;height:48px}.kinds .item:has(>.face){grid-template-columns:36px 1fr}

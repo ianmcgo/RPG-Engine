@@ -1,5 +1,6 @@
 import type { Skill } from './foes';
 import type { Step } from './steps';
+import { OWN } from './pics';
 import { Effect, Lays, tidyLays } from './effects';
 
 /** Items, equipment and what the player is made of. */
@@ -13,7 +14,7 @@ export type Slot = typeof SLOTS[number];
 export const SLOT_NAMES: Record<Slot, string> = { weapon: 'Weapon', shield: 'Shield', head: 'Head', body: 'Body', extra: 'Extra' };
 /** Something used can end effects. Something worn can keep them off, and a worn weapon can lay one on whoever it hits. */
 export interface Item extends Lays {
-  id: number; name: string; about: string; icon: number;
+  id: number; name: string; about: string; /** From OWN up it is a picture of the person's own. */ icon: number;
   /** `use`: gone after it is used. `gear`: can be worn. `key`: only there to have. */
   kind: 'use' | 'gear' | 'key';
   slot: Slot;
@@ -50,7 +51,7 @@ const n = (v: unknown, low: number, high: number, or = 0) => { const x = Math.ro
 export function tidyItems(list: unknown): Item[] {
   const out: Item[] = [];
   for (const i of Array.isArray(list) ? list : []) if (i && Number.isInteger(i.id) && i.id > 0 && !out.some(o => o.id === i.id)) out.push({
-    id: i.id, name: String(i.name ?? 'Item').slice(0, 40), about: String(i.about ?? '').slice(0, 200), icon: n(i.icon, 0, 999), kind: ['use', 'gear', 'key'].includes(i.kind) ? i.kind : 'key', slot: SLOTS.includes(i.slot) ? i.slot : 'extra', hp: n(i.hp, 0, 9999), mp: n(i.mp, 0, 9999),
+    id: i.id, name: String(i.name ?? 'Item').slice(0, 40), about: String(i.about ?? '').slice(0, 200), icon: i.icon > OWN ? n(i.icon, OWN, OWN * 2) : n(i.icon, 0, 999), kind: ['use', 'gear', 'key'].includes(i.kind) ? i.kind : 'key', slot: SLOTS.includes(i.slot) ? i.slot : 'extra', hp: n(i.hp, 0, 9999), mp: n(i.mp, 0, 9999),
     adds: Object.fromEntries(STATS.filter(s => i.adds?.[s]).map(s => [s, n(i.adds[s], -999, 999)])), price: 0, ...(i.raises === true ? { raises: true } : {}), ...tidyLays(i), ...(i.kind !== 'gear' && Array.isArray(i.steps) && i.steps.length ? { steps: i.steps.filter((s: any) => typeof s?.do === 'string') } : {}),
   }) && (out[out.length - 1].price = i.price === undefined ? worth(out[out.length - 1]) : n(i.price, 0, 999999));
   return out;
@@ -62,22 +63,24 @@ export function tidyKit(k: any): Kit {
 
 /** What everyone in a party shares */
 export interface Pool { bag: Map<number, number>; /** Everyone who travels along, the player first */ all: Self[]; /** Goes up with every change */ marks: number; /** The effects there are in this project */ effects: Effect[] }
-export interface Who { id: number; name: string; look: number; /** Skills by level. Left out, each skill's own level counts. */ learns?: [number, number][] }
+export interface Who { id: number; name: string; look: number; /** Another picture for menus and fights */ face?: number; /** Skills by level. Left out, each skill's own level counts. */ learns?: [number, number][] }
 /** What someone in the party has, wears and is, while a game runs. */
 export class Self {
   worn: Partial<Record<Slot, number>> = {}; level: number; xp = 0; hp: number; mp: number;
   /** Skills learned from someone, whatever the level */
   taught = new Set<number>();
-  readonly pool: Pool; readonly id: number; name: string; look: number; private learns?: [number, number][];
+  readonly pool: Pool; readonly id: number; name: string; look: number; private own?: number; private learns?: [number, number][];
   /** Fell in a battle: does nothing until someone helps, or the battle ends */
   down = false;
   /** What has come over them: effect id, and how many more rounds. 0 is until it is cured. */
   ails = new Map<number, number>();
+  /** What they look like in menus and fights */
+  get face() { return this.own || this.look; }
   get bag() { return this.pool.bag; }
   get marks() { return this.pool.marks; } set marks(n) { this.pool.marks = n; }
   /** Without a pool this is the player, who brings the bag. */
   constructor(readonly items: Item[], readonly kit: Kit, readonly skills: Skill[] = [], who: Who = { id: 0, name: 'You', look: 0 }, pool?: Pool) {
-    this.id = who.id; this.name = who.name; this.look = who.look; this.learns = who.learns; this.pool = pool ?? { bag: new Map(), all: [this], marks: 0, effects: [] };
+    this.id = who.id; this.name = who.name; this.look = who.look; this.own = who.face; this.learns = who.learns; this.pool = pool ?? { bag: new Map(), all: [this], marks: 0, effects: [] };
     if (!pool) for (const [id, c] of kit.has) if (this.item(id)) this.bag.set(id, Math.min(MOST, (this.bag.get(id) ?? 0) + c));
     for (const id of kit.wears) { const i = this.item(id); if (i?.kind === 'gear') this.worn[i.slot] = id; }
     this.level = kit.level; const t = this.stats(); this.hp = t.hp; this.mp = t.mp;

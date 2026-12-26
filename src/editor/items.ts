@@ -3,8 +3,9 @@ import { Item, Kit, acts, resale, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, St
 import { ICON_NAMES } from '../starter/icons';
 import { el, iconButton } from './dom';
 import type { EffectScreens } from './effects';
+import type { picScreens } from './pics';
 
-export interface ItemHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; icon(n: number): HTMLElement; back(): void; redraw(): void; effects: EffectScreens; /** Shows what happens when an item is used, in the Events panel */ steps(id: number): void }
+export interface ItemHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; icon(n: number): HTMLElement; back(): void; redraw(): void; effects: EffectScreens; pics: ReturnType<typeof picScreens>; /** Shows what happens when an item is used, in the Events panel */ steps(id: number): void }
 const X = 'M6 6l12 12M18 6L6 18';
 /** What an item does, in a few words. */
 const ran = (i: Item) => acts(i) && 'something happens';
@@ -30,7 +31,7 @@ export function itemScreens(host: ItemHost) {
     const half = el('p', { className: 'help flat' }), pays = () => { const q = get(id)!, n = resale(q); half.textContent = q.kind === 'key' ? 'Key items can be bought in a shop, but never sold.' : n ? `Shops buy it back for ${n}.` : 'At 0 a shop gives it away, and nobody buys it back.'; }; pays();
     const kinds: [Item['kind'], string][] = [['use', 'Use it up'], ['gear', 'Wear it'], ['key', 'Just have it']];
     sheet(el('h2', { textContent: fresh ? 'New item' : i.name }), el('label', {}, 'Name', name), el('label', {}, 'Description', about),
-      el('div', { className: 'icons' }, ...ICON_NAMES.map((n, k) => { const b = el('button', { type: 'button', title: n, 'aria-label': n, 'aria-pressed': k === i.icon, onclick: () => { set(q => { q.icon = k; }); again(); } }, host.icon(k)); return b; })),
+      el('div', { className: 'icons' }, ...ICON_NAMES.map((n, k) => { const b = el('button', { type: 'button', title: n, 'aria-label': n, 'aria-pressed': k === i.icon, onclick: () => { set(q => { q.icon = k; }); again(); } }, host.icon(k)); return b; })), host.pics.row(i.icon, n => set(q => { q.icon = n; }), again, { tall: 1, map: false }),
       el('div', { className: 'chips' }, ...kinds.map(([k, t]) => el('button', { type: 'button', className: 'chip', 'aria-pressed': i.kind === k, textContent: t, onclick: () => { if (k === i.kind) return; set(q => { q.kind = k; if (k === 'gear') delete q.steps; delete q.effect; delete q.odds; delete q.cures; }); again(); } }))),
       ...(i.kind === 'use' ? [el('div', { className: 'row' }, number('Gives HP', i.hp, 0, 9999, n => set(q => { q.hp = n; }, 'h'), key + 'h'), number('Gives MP', i.mp, 0, 9999, n => set(q => { q.mp = n; }, 'm'), key + 'm')), raises, ...host.effects.cures('Cures', () => get(id), again)] : []),
       ...(i.kind !== 'gear' ? [el('button', { type: 'button', className: 'soft wide', textContent: `What happens when it is used${i.steps?.length ? ` (${i.steps.length === 1 ? '1 step' : `${i.steps.length} steps`})` : '…'}`, onclick: () => host.steps(id) }), el('p', { className: 'help flat', textContent: i.kind === 'key' ? 'With steps, it can be used from the menu as often as they like.' : 'The same steps as in events, like Go to, Say or Switch. They run when it is used from the menu, not in a fight.' })] : []),

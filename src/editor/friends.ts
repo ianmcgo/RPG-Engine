@@ -4,14 +4,15 @@ import type { Kit } from '../engine/items';
 import { TOP } from '../engine/items';
 import { LOOKS } from '../starter/art';
 import { el, iconButton } from './dom';
+import type { picScreens } from './pics';
 
-export interface FriendHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; back(): void; people: HTMLCanvasElement; /** The stats and belongings part, for whoever's kit is given */ kit(get: () => Kit, redraw: () => void, key: string): HTMLElement[] }
+export interface FriendHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; back(): void; face(look: number): HTMLCanvasElement; pics: ReturnType<typeof picScreens>; /** The stats and belongings part, for whoever's kit is given */ kit(get: () => Kit, redraw: () => void, key: string): HTMLElement[] }
 const X = 'M6 6l12 12M18 6L6 18';
 
 /** Making the people who can join the player. */
 export function friendScreens(host: FriendHost) {
   const { dlg } = host, P = () => host.p();
-  const body = (look: number, scale = 2) => { const c = el('canvas', { width: 16, height: 24, 'aria-hidden': 'true' }); c.style.cssText = `width:${16 * scale}px;height:${24 * scale}px;image-rendering:pixelated;flex:none`; c.getContext('2d')!.drawImage(host.people, 16, Math.min(look, LOOKS.length - 1) * 24, 16, 24, 0, 0, 16, 24); return c; };
+  const body = host.face;
   const sheet = (...kids: Node[]) => { dlg.replaceChildren(el('div', { className: 'sheet' }, ...kids)); dlg.scrollTop = 0; };
   const check = (on: boolean, text: string, put: (on: boolean) => void) => { const i = el('input', { type: 'checkbox', checked: on }); i.onchange = () => { host.edit(() => put(i.checked)); }; return el('label', { className: 'check' }, i, text); };
   function add() { const id = Math.max(0, ...P().friends.map(f => f.id)) + 1; host.edit(() => { P().friends.push(newFriend(id, 'New friend', { look: 1 + id % (LOOKS.length - 1) })); }); return id; }
@@ -36,6 +37,8 @@ export function friendScreens(host: FriendHost) {
     pick.onchange = () => { const n = Number(pick.value); if (n) { set(q => { q.learns.push([n, Math.max(1, P().skills.find(s => s.id === n)!.level)]); q.learns.sort((a, b) => a[1] - b[1]); }); again(); } };
     sheet(el('h2', { textContent: fresh ? 'New party member' : f.name }), el('label', {}, 'Name', name),
       el('div', { className: 'looks' }, ...LOOKS.map((l, i) => el('button', { type: 'button', title: l.name, 'aria-label': l.name, 'aria-pressed': i === f.look, onclick: () => { set(q => { q.look = i; }); again(); } }, body(i)))),
+      host.pics.row(f.look, n => set(q => { q.look = n; }), again),
+      el('b', { className: 'cap', textContent: 'In menus and fights' }), host.pics.row(f.face ?? 0, n => set(q => { if (n) q.face = n; else delete q.face; }), again, { map: false, none: 'The same' }),
       check(f.start, 'In the party from the start', on => { const q = get(); if (q) q.start = on; }), check(f.keepsUp, 'Joins at the player’s level, if that is higher', on => { const q = get(); if (q) q.keepsUp = on; }),
       ...host.kit(() => (get() ?? f).kit, again, key),
       el('h3', { textContent: 'Skills' }), ...learns, ...(rest.length ? [pick] : []),

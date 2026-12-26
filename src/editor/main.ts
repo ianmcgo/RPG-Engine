@@ -32,6 +32,7 @@ import { scoreMaps } from '../engine/music';
 import { shareSheet } from './share';
 import { debugPanel } from './debug';
 import { filmScreens } from './films';
+import { picScreens } from './pics';
 import { store } from './store';
 import { updater, settingsSheet } from './updates';
 import { $, el, icon, iconButton } from './dom';
@@ -103,15 +104,15 @@ const pictures: string[] = [], picture = (url: string) => { const n = pictures.i
 /** Small settings (characters, tilesets, name) are undone by keeping a copy from before and after. */
 function edit(fn: () => void, merge = '') {
   // Pictures stay out of the copies and leave a number behind, because they are long.
-  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, friends: p.friends, trail: p.trail, grows: p.grows, skills: p.skills, effects: p.effects, vars: p.vars, menu: p.menu, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), films: p.films.map(f => ({ ...f, data: picture(f.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music, saves: q.saves })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
+  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, friends: p.friends, trail: p.trail, grows: p.grows, skills: p.skills, effects: p.effects, vars: p.vars, menu: p.menu, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), films: p.films.map(f => ({ ...f, data: picture(f.data) })), pics: p.pics.map(f => ({ ...f, data: picture(f.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music, saves: q.saves })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
   const images = new Map(p.tilesets.map(t => [t.id, t.image]));
   const before = snap(); fn(); p.tilesets.forEach(t => images.set(t.id, t.image)); let after = snap();
   if (before === after) return;
-  art.beasts(p);
+  art.beasts(p); art.gallery(p);
   const back = (s: string) => {
     const d = JSON.parse(s); d.tilesets.forEach((t: Tileset) => { t.image = images.get(t.id)!; });
     p.name = d.name; p.menu = d.menu; p.hero = d.hero; p.items = d.items; p.friends = d.friends; if (d.trail === false) p.trail = false; else delete p.trail; if (d.grows === false) p.grows = false; else delete p.grows; p.skills = d.skills; p.effects = d.effects; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; if (q.saves) mine.saves = true; else delete mine.saves; if (q.music === undefined) delete mine.music; else mine.music = q.music; } }
-    p.music = d.music; p.clips = d.clips.map((c: { data: number }) => ({ ...c, data: pictures[c.data] })); p.films = d.films.map((f: { data: number }) => ({ ...f, data: pictures[f.data] }));
+    p.music = d.music; p.clips = d.clips.map((c: { data: number }) => ({ ...c, data: pictures[c.data] })); p.films = d.films.map((f: { data: number }) => ({ ...f, data: pictures[f.data] })); p.pics = d.pics.map((f: { data: number }) => ({ ...f, data: pictures[f.data] })); art.gallery(p);
     chosen = chosen && ('id' in chosen ? m.events.find(c => c.id === (chosen as GameEvent).id) ?? null : p.hero); art.joins(p); mend(); view.refresh(); drawAll();
   };
   const last = past[past.length - 1] as Change & { merge?: string; set?: (s: string) => void };
@@ -492,10 +493,11 @@ pal.addEventListener('pointerup', e => {
 
 // ---- Events -------------------------------------------------------------------------------------
 type Spot = { map: number; x: number; y: number };
-const itemIcon = (n: number) => { const c = el('canvas', { width: 16, height: 16, className: 'pic', 'aria-hidden': 'true' }); c.getContext('2d')!.drawImage(art.icons, n * 16, 0, 16, 16, 0, 0, 16, 16); return c; };
+const itemIcon = (n: number) => art.icon(n), face = (look: number) => art.face(look);
+const pics = picScreens({ p: () => p, edit, together, ready: list => art.decode(list), face, say });
 const effects = effectScreens({ p: () => p, dlg, edit, back: () => projectSheet() });
-const items = itemScreens({ steps: itemSteps, effects, p: () => p, dlg, edit, icon: itemIcon, back: () => projectSheet(), redraw: () => drawPerson() });
-const friends = friendScreens({ p: () => p, dlg, edit, back: () => projectSheet(), people: art.people, kit: items.kit });
+const items = itemScreens({ pics, steps: itemSteps, effects, p: () => p, dlg, edit, icon: itemIcon, back: () => projectSheet(), redraw: () => drawPerson() });
+const friends = friendScreens({ p: () => p, dlg, edit, back: () => projectSheet(), face, pics, kit: items.kit });
 const beast = (id: number, size = 44) => { const q = p.monsters.find(o => o.id === id); return q ? portrait(art.pic(q), size) : el('span'); };
 const monsters = monsterScreens({ mark: markZone, effects, p: () => p, dlg, edit, pic: q => art.pic(q), back: () => projectSheet(), say, ready: q => art.beasts({ ...p, monsters: [...p.monsters, q] }), fight: tryFight });
 const events = eventEditor({
@@ -504,7 +506,7 @@ const events = eventEditor({
   newEffect: () => { const id = effects.add(); effects.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
   newFriend: () => { const id = friends.add(); friends.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
   kit: () => items.kit(), itemIcon, newItem: () => { const id = items.add(); items.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
-  p: () => p, map: () => m, edit, say, people: art.people, tileCanvas, redraw: () => { dirty = true; },
+  p: () => p, map: () => m, edit, say, face, pics, tileCanvas, redraw: () => { dirty = true; },
   pickedTile: () => stamp.set === 1 && !stamp.c && !stamp.r || stamp.join || stamp.clip ? chest() : pack(stamp.set, stamp.r * p.tilesets.find(t => t.id === stamp.set)!.cols + stamp.c),
   pickPlace, makeRoom, wayBack, noise: (...a) => music.noise(...a),
   // “The map’s own” and “the usual” can be listened to as well.
@@ -537,6 +539,7 @@ function drawPerson() {
     ['Door or exit', 'Leads to another map', () => add('Door', { trigger: 'touch', steps: [{ do: 'go', to: null, dir: '' }] })],
     ['Sign', 'Text on something you painted', () => add('Sign', { steps: [{ do: 'say', text: '' }] })],
     ['Chest', 'Gives something once', () => add('Chest', { tile: chest(), steps: [{ do: 'if', test: { test: 'first' }, then: [{ do: 'say', text: 'You found 10 gold!' }, { do: 'number', name: 'gold', op: 'add', value: 10 }], else: [{ do: 'say', text: 'It’s empty.' }] }] })],
+    ['Your own picture', 'An item, or anything you upload', () => pics.pick(1, (look, name) => add(name, { look }))],
     ['Monster', 'Fights when touched', () => { const foe = p.monsters[0] ?? p.monsters.find(q => q.id === monsters.add())!; add(foe.name, { look: BEAST + foe.id, trigger: 'touch', wander: true, steps: [{ do: 'battle', foes: [foe.id], run: true, lose: 'over', win: [{ do: 'remove' }], lost: [] }] }); }],
     ['Shop', 'Someone who buys and sells', () => add('Shopkeeper', { look: 3, steps: [{ do: 'say', text: 'Have a look around.' }, { do: 'shop', goods: p.items.filter(i => i.kind === 'use' && i.price > 0).slice(0, 4).map(i => i.id), sell: true, percent: 100 }] })],
     ['Save point', 'Opens the save screen', () => add('Save point', { tile: SAVE_POINT, steps: [{ do: 'save' }] })],
@@ -667,7 +670,7 @@ const sized = (w: HTMLInputElement, h: HTMLInputElement, err: HTMLElement) => { 
 const sizeError = () => el('p', { className: 'bad', hidden: true, textContent: 'Use a size from 5 to 500.' });
 $('project').onclick = () => { projectSheet(); dlg.showModal(); };
 const plugins = pluginScreens({
-  p: () => p, art, dlg, people: art.people, say, play: () => play(), back: projectSheet, close,
+  p: () => p, art, dlg, say, play: () => play(), back: projectSheet, close,
   set(list, merge = '') {
     const was = p.plugins, set = (l: typeof list) => { p.plugins = l; syncSteps(p); if (chosen) drawPerson(); }, last = past[past.length - 1] as Change & { merge?: string; next?: typeof list };
     set(list); if (merge && last?.merge === merge && !future.length) { last.next = list; changed(); return; }
