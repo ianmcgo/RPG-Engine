@@ -1,0 +1,126 @@
+import type { Step, Cond } from './steps';
+import type { Plugin } from './plugins';
+import { Item, Kit, tidyItems, tidyKit } from './items';
+
+/** The project format. The editor and Claude write it; the engine only reads it. Bump VERSION and extend `load` when it changes. */
+export const VERSION = 3;
+
+/** Where a set of joining edges is cut from: `3x3` block, RPG Maker style `2x3` block, or a `row` of left, middle, right, single. */
+export interface Join {
+  from: number; kind: '3x3' | '2x3' | 'row'; c: number; r: number;
+  /** Tile numbers whose north-west, north-east, south-west and south-east corner is missing */
+  inner?: number[];
+  /** Other tiles of the same stuff, which it runs into without an edge */
+  same?: number[];
+  /** Things that float on it, such as lily pads: painting one also puts this underneath */
+  on?: number[];
+}
+export interface Tileset {
+  id: number; name: string;
+  /** data: URL, `starter` for the built-in art, or `join` for edges put together from another tileset */
+  image: string;
+  tw: number; th: number; margin: number; gap: number; cols: number; rows: number;
+  /** Tile numbers that stop the player */
+  solid: number[];
+  /** Tile numbers drawn in front of characters, such as treetops */
+  over: number[];
+  /** Groups picked together, as [col, row, width, height] */
+  objects: number[][];
+  join?: Join;
+}
+export type Dir = 'down' | 'left' | 'right' | 'up';
+/** `act`: the player presses Talk. `touch`: the player steps on it. `start`: by itself, once its conditions are met. */
+export type Trigger = 'act' | 'touch' | 'start';
+export interface GameEvent {
+  id: number; name: string;
+  /** Character number, or -1 for nothing */
+  look: number;
+  /** A map cell value to show instead of a character */
+  tile?: number;
+  x: number; y: number; dir: Dir; wander: boolean; trigger: Trigger;
+  /** It is only there while all of these are true */
+  when: Cond[];
+  steps: Step[];
+}
+export const LAYERS = ['ground', 'detail', 'object', 'above'] as const;
+export type Layer = typeof LAYERS[number];
+export interface GameMap { id: number; name: string; w: number; h: number; ground: Uint32Array; detail: Uint32Array; object: Uint32Array; above: Uint32Array; events: GameEvent[] }
+export interface Hero { name: string; look: number; map: number; x: number; y: number; dir: Dir; kit: Kit }
+export interface Project {
+  name: string; hero: Hero; maps: GameMap[]; tilesets: Tileset[]; plugins: Plugin[]; items: Item[];
+  /** Keeps the saved games of one project apart from those of another */
+  key: string;
+  /** Set by `load` for a file from before there were items. Never saved. */
+  bare?: boolean;
+  /** Set by `load` for a file from before version 3, whose edges may have been placed by hand. Never saved. */
+  old?: boolean;
+}
+
+/** A map cell packs tileset id and tile number. 0 is empty. */
+export const pack = (set: number, tile: number) => set * 65536 + tile + 1;
+export const setOf = (v: number) => Math.floor(v / 65536);
+export const tileOf = (v: number) => (v % 65536) - 1;
+
+export interface Flags { solid: { has(n: number): boolean }; over: { has(n: number): boolean } }
+const every = { has: () => true }, none = { has: () => false };
+/** Joined edges are walls when the tile they were cut from is one. */
+export const flagSets = (p: Project) => new Map<number, Flags>(p.tilesets.map(t => {
+  const src = t.join && p.tilesets.find(s => s.id === t.join!.from);
+  if (!t.join || !src) return [t.id, { solid: new Set(t.solid), over: new Set(t.over) }];
+  const mid = (t.join.r + (t.join.kind === 'row' ? 0 : 1)) * src.cols + t.join.c + (t.join.kind === '2x3' ? 0 : 1);
+  return [t.id, { solid: src.solid.includes(mid) ? every : none, over: src.over.includes(mid) ? every : none }];
+}));
+export const isSolid = (m: GameMap, sets: Map<number, Flags>, x: number, y: number) => {
+  if (x < 0 || y < 0 || x >= m.w || y >= m.h) return true;
+  const i = y * m.w + x;
+  // The top tile decides, so a bridge over water can be crossed. Tiles in front of characters never block.
+  for (const v of [m.object[i], m.detail[i], m.ground[i]]) {
+    if (!v) continue;
+    const s = sets.get(setOf(v)); if (!s || s.over.has(tileOf(v))) continue;
+    return s.solid.has(tileOf(v));
+  }
+  return false;
+};
+
+/** Each map row becomes one line of `tile*count` runs, so files stay small and Git can merge them. */
+function rows(cells: Uint32Array, w: number, h: number): string[] {
+  const out: string[] = [];
+  for (let y = 0; y < h; y++) {
+    const runs: string[] = [];
+    for (let x = 0; x < w;) { const v = cells[y * w + x]; let n = 1; while (x + n < w && cells[y * w + x + n] === v) n++; runs.push(n > 1 ? `${v}*${n}` : `${v}`); x += n; }
+    out.push(runs.join(' '));
+  }
+  return out;
+}
+function cells(lines: unknown, w: number, h: number): Uint32Array {
+  const out = new Uint32Array(w * h);
+  if (Array.isArray(lines)) lines.slice(0, h).forEach((line, y) => { let x = 0; for (const run of String(line).split(' ')) { const [v, n] = run.split('*').map(Number); for (let i = 0; i < (n || 1) && x < w; i++) out[y * w + x++] = v || 0; } });
+  return out;
+}
+export const save = (p: Project) => JSON.stringify({
+  version: VERSION, ...p, old: undefined, bare: undefined,
+  // An empty layer is left out.
+  maps: p.maps.map(m => ({ ...m, ...Object.fromEntries(LAYERS.map(l => [l, m[l].some(v => v) ? rows(m[l], m.w, m.h) : undefined])) })),
+}, null, 1);
+
+/** Version 1 had one map with `people` who held a list of dialogue boxes. */
+function fromV1(d: Record<string, any>) {
+  const { x, y, dir, name, look } = d.hero;
+  return {
+    name: d.name, tilesets: d.tilesets, hero: { name, look, map: 1, x, y, dir },
+    maps: [{ id: 1, name: d.name, w: d.w, h: d.h, ground: d.ground, object: d.object, events: d.people.map((c: Record<string, any>) => ({ id: c.id, name: c.name, look: c.look, x: c.x, y: c.y, dir: c.dir, wander: c.wander, trigger: 'act', when: [], steps: c.lines.map((text: string) => ({ do: 'say', text })) })) }],
+  };
+}
+export const newKey = () => Math.random().toString(36).slice(2, 12);
+export function load(text: string): Project {
+  let d = JSON.parse(text); const old = d?.version < 3;
+  const bad = () => new Error('This is not a project file.');
+  if (!d || !Array.isArray(d.tilesets) || !d.hero) throw bad();
+  if (d.version > VERSION) throw new Error('This project was saved by a newer version.');
+  if (d.version === 1) { if (!Array.isArray(d.ground) || !Array.isArray(d.people)) throw bad(); d = fromV1(d); }
+  if (!Array.isArray(d.maps) || !d.maps.length || d.maps.some((m: GameMap) => !(m.w > 0 && m.h > 0 && m.w <= 1000 && m.h <= 1000))) throw bad();
+  return {
+    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), tilesets: d.tilesets, plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
+    maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), events: m.events ?? [] })),
+  };
+}

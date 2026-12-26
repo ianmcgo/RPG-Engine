@@ -1,0 +1,165 @@
+import type { Dir } from './project';
+
+/** What an event does, one step after another. Adding an entry to STEPS adds a step to the engine and to the editor. */
+export interface Step { do: string; [key: string]: unknown }
+export type Cond = { test: 'switch'; name: string; is: boolean } | { test: 'number'; name: string; op: Op; value: number | string } | { test: 'item'; item: number; count: number } | { test: 'first' };
+export type Op = '=' | '≠' | '>' | '≥' | '<' | '≤';
+export const OPS: Op[] = ['≥', '=', '≠', '>', '<', '≤'];
+export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : op === '≠' ? a !== b : op === '>' ? a > b : op === '≥' ? a >= b : op === '<' ? a < b : a <= b;
+export interface Option { text: string; steps: Step[] }
+
+/** How the editor shows one value of a step. */
+export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item';
+export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** What a plugin's field starts as */ value?: unknown }
+
+/** What a step may ask the running game to do. */
+export interface Play {
+  text(s: string): string; value(v: unknown): number; test(c: Cond): boolean;
+  setSwitch(name: string, on: boolean): void; getSwitch(name: string): boolean; setNumber(name: string, v: number): void;
+  speak(name: string, text: string): void; readonly speaking: boolean;
+  ask(text: string, options: string[]): void; takeAnswer(): number | null;
+  go(map: number, x: number, y: number, dir: Dir | ''): void; fade(dark: boolean): void; readonly fading: boolean;
+  walk(who: string, d: Dir): boolean; walking(who: string): boolean; turn(who: string, d: Dir | 'player'): void;
+  look(n: number): void; remove(): void; shake(seconds: number): void;
+  give(item: number, count: number): string; heal(what: 'hp' | 'mp' | 'full', n: number): void; gain(n: number): number; readonly level: number;
+  readonly me: string;
+  /** Runs a step that a plugin added */
+  plugin(id: number, key: string, s: Step, all: (steps: Step[]) => Run): Run;
+}
+/** Hold the event until this returns true. */
+export interface Wait { until(dt: number): boolean }
+export type Run = Generator<Wait | { at: Step }, 'stop' | void, void>;
+export interface StepDef { label: string; words: string; fields: Field[]; /** Belongs to a plugin that is switched off */ off?: boolean; make(): Step; run(s: Step, g: Play, all: (steps: Step[]) => Run): Run }
+
+const WHO: Field['from'] = [['this', 'This one'], ['player', 'Player']];
+const DIRS: Field['from'] = [['down', 'Down'], ['left', 'Left'], ['right', 'Right'], ['up', 'Up']];
+export const PATH: Record<string, Dir> = { d: 'down', l: 'left', r: 'right', u: 'up' };
+const list = (v: unknown) => (Array.isArray(v) ? v : []) as Step[];
+const pause = (sec: number): Wait => { let t = sec; return { until: dt => (t -= dt) <= 0 }; };
+
+export const STEPS: Record<string, StepDef> = {
+  say: {
+    label: 'Say', words: 'talk text dialogue message speak',
+    fields: [{ key: 'text', kind: 'long', label: 'What is said' }, { key: 'who', kind: 'text', label: 'Speaker', optional: true }],
+    make: () => ({ do: 'say', text: '' }),
+    *run(s, g) { for (const box of String(s.text ?? '').split(/\n\s*\n/)) if (box.trim()) { g.speak(s.who === undefined || s.who === '' ? g.me : g.text(String(s.who)), g.text(box.trim())); yield { until: () => !g.speaking }; } },
+  },
+  ask: {
+    label: 'Ask', words: 'choice choose question options yes no answer',
+    fields: [{ key: 'text', kind: 'long', label: 'Question' }, { key: 'options', kind: 'options', label: 'Answers' }],
+    make: () => ({ do: 'ask', text: '', options: [{ text: 'Yes', steps: [] }, { text: 'No', steps: [] }] }),
+    *run(s, g, all) {
+      const options = (s.options ?? []) as Option[]; if (!options.length) return;
+      g.ask(g.text(String(s.text ?? '')), options.map(o => g.text(o.text)));
+      let n: number | null = null; yield { until: () => (n = g.takeAnswer()) !== null };
+      return yield* all(options[n!]?.steps ?? []);
+    },
+  },
+  if: {
+    label: 'If', words: 'condition check when else first time only',
+    fields: [{ key: 'test', kind: 'cond', label: 'If' }, { key: 'then', kind: 'steps', label: 'Then' }, { key: 'else', kind: 'steps', label: 'Otherwise' }],
+    make: () => ({ do: 'if', test: { test: 'switch', name: '', is: true }, then: [], else: [] }),
+    *run(s, g, all) { return yield* all(list(g.test(s.test as Cond) ? s.then : s.else)); },
+  },
+  switch: {
+    label: 'Switch', words: 'flag turn on off variable quest remember',
+    fields: [{ key: 'name', kind: 'switch', label: 'Switch' }, { key: 'on', kind: 'pick', label: 'Turn', from: [['on', 'On'], ['off', 'Off'], ['flip', 'The other way']] }],
+    make: () => ({ do: 'switch', name: '', on: 'on' }),
+    *run(s, g) { const n = String(s.name); g.setSwitch(n, s.on === 'flip' ? !g.getSwitch(n) : s.on === 'on'); },
+  },
+  number: {
+    label: 'Number', words: 'variable add take set count gold money score random math',
+    fields: [{ key: 'name', kind: 'number', label: 'Number' }, { key: 'op', kind: 'pick', label: 'Change', from: [['add', 'Add'], ['take', 'Take away'], ['set', 'Set to'], ['random', 'Random, 1 to']] }, { key: 'value', kind: 'value', label: 'Amount' }],
+    make: () => ({ do: 'number', name: '', op: 'add', value: 1 }),
+    *run(s, g) { const n = String(s.name), v = g.value(s.value), now = g.value(n); g.setNumber(n, s.op === 'add' ? now + v : s.op === 'take' ? now - v : s.op === 'random' ? 1 + Math.floor(Math.random() * Math.max(1, v)) : v); },
+  },
+  item: {
+    label: 'Item', words: 'give take get lose inventory equipment weapon armor bag key potion treasure',
+    fields: [{ key: 'op', kind: 'pick', label: 'Give or take', from: [['give', 'Give'], ['take', 'Take away']] }, { key: 'item', kind: 'item', label: 'Item' }, { key: 'count', kind: 'value', label: 'How many', min: 1, max: 99 }, { key: 'tell', kind: 'pick', label: 'Message', from: [[true, 'Say so'], [false, 'Say nothing']] }],
+    make: () => ({ do: 'item', op: 'give', item: 0, count: 1, tell: true }),
+    *run(s, g) { const n = Math.max(1, g.value(s.count)), name = g.give(Number(s.item), s.op === 'take' ? -n : n); if (name && String(s.tell) !== 'false') { g.speak('', s.op === 'take' ? `Gave up ${name}${n > 1 ? ` ×${n}` : ''}.` : `Got ${name}${n > 1 ? ` ×${n}` : ''}!`); yield { until: () => !g.speaking }; } },
+  },
+  heal: {
+    label: 'Heal or hurt', words: 'hp mp health damage inn rest recover poison magic',
+    fields: [{ key: 'op', kind: 'pick', label: 'What', from: [['full', 'Heal everything'], ['hp', 'Give HP'], ['-hp', 'Take HP'], ['mp', 'Give MP'], ['-mp', 'Take MP']] }, { key: 'value', kind: 'value', label: 'How much', min: 0, max: 9999 }],
+    make: () => ({ do: 'heal', op: 'full', value: 10 }),
+    *run(s, g) { const op = String(s.op), n = g.value(s.value); if (op === 'full') g.heal('full', 0); else g.heal(op.endsWith('mp') ? 'mp' : 'hp', op[0] === '-' ? -n : n); },
+  },
+  xp: {
+    label: 'Give experience', words: 'xp level up exp reward', fields: [{ key: 'value', kind: 'value', label: 'How much', min: 0, max: 99999 }], make: () => ({ do: 'xp', value: 10 }),
+    *run(s, g) { if (g.gain(g.value(s.value))) { g.speak('', `Level up! You are level ${g.level} now.`); yield { until: () => !g.speaking }; } },
+  },
+  go: {
+    label: 'Go to map', words: 'transfer teleport door enter exit move player',
+    fields: [{ key: 'to', kind: 'place', label: 'Where' }, { key: 'dir', kind: 'pick', label: 'Facing', from: [['', 'Same way'], ...DIRS!] }],
+    make: () => ({ do: 'go', to: null, dir: '' }),
+    *run(s, g) {
+      const to = s.to as { map: number; x: number; y: number } | null; if (!to) return;
+      g.fade(true); yield { until: () => !g.fading }; g.go(to.map, to.x, to.y, (s.dir ?? '') as Dir); g.fade(false); yield { until: () => !g.fading };
+    },
+  },
+  walk: {
+    label: 'Walk', words: 'move route path step',
+    fields: [{ key: 'who', kind: 'pick', label: 'Who', from: WHO }, { key: 'path', kind: 'path', label: 'Path' }],
+    make: () => ({ do: 'walk', who: 'this', path: '' }),
+    *run(s, g) {
+      const who = String(s.who);
+      for (const k of String(s.path ?? '')) {
+        const d = PATH[k]; if (!d) continue;
+        // Something in the way: try for a second, then carry on so the game never hangs.
+        let left = 1; yield { until: dt => g.walk(who, d) || (left -= dt) <= 0 }; yield { until: () => !g.walking(who) };
+      }
+    },
+  },
+  turn: {
+    label: 'Turn', words: 'face direction look at',
+    fields: [{ key: 'who', kind: 'pick', label: 'Who', from: WHO }, { key: 'dir', kind: 'pick', label: 'Facing', from: [...DIRS!, ['player', 'The player']] }],
+    make: () => ({ do: 'turn', who: 'this', dir: 'down' }),
+    *run(s, g) { g.turn(String(s.who), s.dir as Dir); },
+  },
+  wait: {
+    label: 'Wait', words: 'pause delay seconds',
+    fields: [{ key: 'time', kind: 'value', label: 'Seconds', min: 0, max: 60 }], make: () => ({ do: 'wait', time: 1 }),
+    *run(s, g) { yield pause(g.value(s.time)); },
+  },
+  repeat: {
+    label: 'Repeat', words: 'loop times again',
+    fields: [{ key: 'times', kind: 'value', label: 'Times', min: 1, max: 999 }, { key: 'steps', kind: 'steps', label: 'These steps' }], make: () => ({ do: 'repeat', times: 3, steps: [] }),
+    *run(s, g, all) { for (let n = Math.min(999, g.value(s.times)); n > 0; n--) if ((yield* all(list(s.steps))) === 'stop') return 'stop'; },
+  },
+  look: {
+    label: 'Change look', words: 'graphic sprite appearance disguise',
+    fields: [{ key: 'look', kind: 'look', label: 'Looks like' }], make: () => ({ do: 'look', look: 0 }), *run(s, g) { g.look(Number(s.look)); },
+  },
+  remove: { label: 'Remove this', words: 'erase delete hide vanish disappear', fields: [], make: () => ({ do: 'remove' }), *run(_, g) { g.remove(); } },
+  fade: {
+    label: 'Fade', words: 'screen black dark light', fields: [{ key: 'to', kind: 'pick', label: 'To', from: [['black', 'Black'], ['clear', 'Clear']] }], make: () => ({ do: 'fade', to: 'black' }),
+    *run(s, g) { g.fade(s.to === 'black'); yield { until: () => !g.fading }; },
+  },
+  shake: { label: 'Shake screen', words: 'earthquake rumble', fields: [{ key: 'time', kind: 'value', label: 'Seconds', min: 0, max: 20 }], make: () => ({ do: 'shake', time: 1 }), *run(s, g) { g.shake(g.value(s.time)); } },
+  stop: { label: 'Stop here', words: 'end exit event', fields: [], make: () => ({ do: 'stop' }), *run() { return 'stop'; } },
+  note: { label: 'Note', words: 'comment reminder', fields: [{ key: 'text', kind: 'long', label: 'Note to yourself' }], make: () => ({ do: 'note', text: '' }), *run() { /* only for the author */ } },
+};
+
+/** Visits every step, including the ones inside other steps. */
+export function visit(steps: Step[], fn: (s: Step) => void) {
+  for (const s of steps) {
+    fn(s);
+    for (const f of STEPS[s.do]?.fields ?? []) { if (f.kind === 'steps') visit(list(s[f.key]), fn); if (f.kind === 'options') for (const o of (s[f.key] ?? []) as Option[]) visit(o.steps, fn); }
+  }
+}
+/** Every place a switch or number is named, with a way to rename it there. */
+export function names(steps: Step[], when: Cond[], fn: (kind: 'switch' | 'number', name: string, put: (n: string) => void) => void) {
+  const cond = (c: Cond) => { if (c.test === 'first' || c.test === 'item') return; fn(c.test, c.name, n => { c.name = n; }); if (c.test === 'number' && typeof c.value === 'string') fn('number', c.value, n => { c.value = n; }); };
+  when.forEach(cond);
+  visit(steps, s => { for (const f of STEPS[s.do]?.fields ?? []) {
+    if (f.kind === 'switch' || f.kind === 'number') fn(f.kind, String(s[f.key] ?? ''), n => { s[f.key] = n; });
+    if (f.kind === 'value' && typeof s[f.key] === 'string') fn('number', String(s[f.key]), n => { s[f.key] = n; });
+    if (f.kind === 'cond' && s[f.key]) cond(s[f.key] as Cond);
+    // Numbers can be shown in text by writing {gold}.
+    if (f.kind === 'long' || f.kind === 'options') for (const hit of (f.kind === 'long' ? String(s[f.key] ?? '') : ((s[f.key] ?? []) as Option[]).map(o => o.text).join('\n')).matchAll(/\{([^{}\n]+)\}/g)) {
+      const old = hit[1]; if (old === 'player') continue;
+      fn('number', old, n => { const swap = (t: string) => t.replaceAll(`{${old}}`, `{${n}}`); if (f.kind === 'long') s[f.key] = swap(String(s[f.key])); else (s[f.key] as Option[]).forEach(o => { o.text = swap(o.text); }); });
+    }
+  } });
+}

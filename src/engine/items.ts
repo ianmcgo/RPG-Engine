@@ -1,0 +1,87 @@
+/** Items, equipment and what the player is made of. */
+export const STATS = ['hp', 'mp', 'attack', 'defense', 'speed'] as const;
+export type Stat = typeof STATS[number];
+export type Stats = Record<Stat, number>;
+export const STAT_NAMES: Stats2 = { hp: 'HP', mp: 'MP', attack: 'Attack', defense: 'Defense', speed: 'Speed' };
+type Stats2 = Record<Stat, string>;
+export const SLOTS = ['weapon', 'shield', 'head', 'body', 'extra'] as const;
+export type Slot = typeof SLOTS[number];
+export const SLOT_NAMES: Record<Slot, string> = { weapon: 'Weapon', shield: 'Shield', head: 'Head', body: 'Body', extra: 'Extra' };
+export interface Item {
+  id: number; name: string; about: string; icon: number;
+  /** `use`: gone after it is used. `gear`: can be worn. `key`: only there to have. */
+  kind: 'use' | 'gear' | 'key';
+  slot: Slot;
+  /** What a used item gives back */
+  hp: number; mp: number;
+  /** What a worn item adds */
+  adds: Partial<Stats>;
+}
+export interface Kit { level: number; stats: Stats; /** Item id and how many */ has: [number, number][]; wears: number[] }
+export const newKit = (): Kit => ({ level: 1, stats: { hp: 30, mp: 10, attack: 6, defense: 5, speed: 5 }, has: [], wears: [] });
+export const newItem = (id: number, name: string, more: Partial<Item> = {}): Item => ({ id, name, about: '', icon: 0, kind: 'use', slot: 'weapon', hp: 0, mp: 0, adds: {}, ...more });
+export const MOST = 99, TOP = 99;
+/** Every level adds a tenth of what level 1 has, and at least 1. */
+export const grown = (base: number, level: number) => base + (level - 1) * Math.max(base > 0 ? 1 : 0, Math.round(base / 10));
+export const needed = (level: number) => 20 * level + 5 * level * level;
+
+const n = (v: unknown, low: number, high: number, or = 0) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.max(low, Math.min(high, x)) : or; };
+/** Items and stats from a file, made safe to use. */
+export function tidyItems(list: unknown): Item[] {
+  const out: Item[] = [];
+  for (const i of Array.isArray(list) ? list : []) if (i && Number.isInteger(i.id) && i.id > 0 && !out.some(o => o.id === i.id)) out.push({
+    id: i.id, name: String(i.name ?? 'Item').slice(0, 40), about: String(i.about ?? '').slice(0, 200), icon: n(i.icon, 0, 999), kind: ['use', 'gear', 'key'].includes(i.kind) ? i.kind : 'key', slot: SLOTS.includes(i.slot) ? i.slot : 'extra', hp: n(i.hp, 0, 9999), mp: n(i.mp, 0, 9999),
+    adds: Object.fromEntries(STATS.filter(s => i.adds?.[s]).map(s => [s, n(i.adds[s], -999, 999)])),
+  });
+  return out;
+}
+export function tidyKit(k: any): Kit {
+  const d = newKit(); if (!k || typeof k !== 'object') return d;
+  return { level: n(k.level, 1, TOP, 1), stats: Object.fromEntries(STATS.map(s => [s, n(k.stats?.[s], s === 'hp' ? 1 : 0, 9999, d.stats[s])])) as Stats, has: (Array.isArray(k.has) ? k.has : []).filter((h: unknown) => Array.isArray(h)).map((h: unknown[]) => [Number(h[0]), n(h[1], 1, MOST, 1)] as [number, number]), wears: (Array.isArray(k.wears) ? k.wears : []).map(Number) };
+}
+
+/** What the player has, wears and is, while a game runs. */
+export class Self {
+  bag = new Map<number, number>(); worn: Partial<Record<Slot, number>> = {}; level: number; xp = 0; hp: number; mp: number;
+  /** Goes up with every change */
+  marks = 0;
+  constructor(readonly items: Item[], readonly kit: Kit) {
+    for (const [id, c] of kit.has) if (this.item(id)) this.bag.set(id, Math.min(MOST, (this.bag.get(id) ?? 0) + c));
+    for (const id of kit.wears) { const i = this.item(id); if (i?.kind === 'gear') this.worn[i.slot] = id; }
+    this.level = kit.level; const t = this.stats(); this.hp = t.hp; this.mp = t.mp;
+  }
+  /** By number, or by name whatever the capitals */
+  item(who: unknown) { return this.items.find(i => i.id === who) ?? (typeof who === 'string' ? this.items.find(i => i.name.toLowerCase() === who.trim().toLowerCase()) : undefined); }
+  /** Worn things count too. */
+  count(id: number) { return (this.bag.get(id) ?? 0) + Object.values(this.worn).filter(w => w === id).length; }
+  stats(worn = this.worn): Stats {
+    const gear = Object.values(worn).map(id => this.item(id));
+    return Object.fromEntries(STATS.map(s => [s, Math.max(s === 'hp' ? 1 : 0, grown(this.kit.stats[s], this.level) + gear.reduce((t, i) => t + (i?.adds[s] ?? 0), 0))])) as Stats;
+  }
+  private settle() { const t = this.stats(); this.hp = Math.max(1, Math.min(t.hp, this.hp)); this.mp = Math.max(0, Math.min(t.mp, this.mp)); this.marks++; }
+  private put(id: number, c: number) { c = Math.min(MOST, c); if (c > 0) this.bag.set(id, c); else this.bag.delete(id); }
+  /** A negative count takes away, and takes worn things off once the bag is empty. */
+  give(id: number, c: number) {
+    if (!this.item(id)) return; const left = (this.bag.get(id) ?? 0) + Math.trunc(c); this.put(id, left);
+    if (left < 0) for (const s of SLOTS) if (this.worn[s] === id) { delete this.worn[s]; break; }
+    this.settle();
+  }
+  /** Health never goes under 1: losing is up to battles. */
+  heal(what: 'hp' | 'mp', c: number) { this[what] += Math.trunc(c); this.settle(); }
+  full() { Object.assign(this, { hp: this.stats().hp, mp: this.stats().mp }); this.marks++; }
+  useful(i: Item) { const t = this.stats(); return i.kind === 'use' && this.count(i.id) > 0 && (i.hp > 0 && this.hp < t.hp || i.mp > 0 && this.mp < t.mp); }
+  use(i: Item) { if (!this.useful(i)) return false; this.give(i.id, -1); if (i.hp) this.heal('hp', i.hp); if (i.mp) this.heal('mp', i.mp); return true; }
+  /** 0 takes off what is there. */
+  wear(slot: Slot, id: number) {
+    const i = this.item(id); if (id && (!i || i.kind !== 'gear' || i.slot !== slot || !this.bag.get(id))) return;
+    const was = this.worn[slot]; if (id) this.put(id, this.bag.get(id)! - 1); if (was) this.put(was, (this.bag.get(was) ?? 0) + 1);
+    if (id) this.worn[slot] = id; else delete this.worn[slot]; this.settle();
+  }
+  /** Gives experience and says how many levels it brought. Each new level heals. */
+  gain(c: number) { let up = 0; this.xp += Math.max(0, Math.trunc(c)); while (this.level < TOP && this.xp >= needed(this.level)) { this.xp -= needed(this.level); this.level++; up++; } if (this.level >= TOP) this.xp = 0; if (up) this.full(); this.marks++; return up; }
+  pack() { return { bag: [...this.bag], worn: { ...this.worn }, level: this.level, xp: this.xp, hp: this.hp, mp: this.mp }; }
+  unpack(s: ReturnType<Self['pack']>) {
+    this.bag = new Map(s.bag.filter(([id]) => this.item(id))); this.worn = {}; for (const k of SLOTS) { const i = this.item(s.worn[k]); if (i?.kind === 'gear' && i.slot === k) this.worn[k] = i.id; else if (i) this.put(i.id, (this.bag.get(i.id) ?? 0) + 1); }
+    this.level = s.level; this.xp = s.xp; this.hp = s.hp; this.mp = s.mp; this.settle();
+  }
+}

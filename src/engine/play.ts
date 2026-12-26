@@ -1,0 +1,371 @@
+import { Project, GameMap, GameEvent, Dir, Tileset, Trigger, flagSets, isSolid } from './project';
+import { Art, MapView } from './render';
+import { DIRS, Draw, Cmd, OpCall, Runner } from './plugins';
+import { Self } from './items';
+import { STEPS, compare, Step, Cond, Play, Run, Wait } from './steps';
+
+const STEP: Record<Dir, [number, number]> = { down: [0, 1], left: [-1, 0], right: [1, 0], up: [0, -1] };
+const KEYS: Record<string, Dir> = { ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up' };
+const BACK: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' };
+
+interface Actor { /** Names this event across the whole game */ key: string; ev: GameEvent | null; look: number; tile: number; x: number; y: number; dir: Dir; /** 0 to 1 progress into the current step */ t: number; moving: boolean; walked: number; wait: number; there: boolean }
+export interface Speech { name: string; text: string }
+export interface Choice { text: string; options: string[]; at: number }
+export interface Hooks { say(s: Speech | null): void; typed(): boolean; choose(c: Choice | null): void;
+  /** A short message that goes away by itself */
+  hint?(text: string): void; sound?(kind: unknown): void;
+  /** The buttons that plugins put on the screen have changed */
+  buttons?(list: { plugin: number; id: string; label: string }[]): void;
+  /** A plugin broke and was stopped. The game goes on without it. */
+  fault?(id: number, message: string): void;
+}
+/** `manual`: nothing moves until `frame` is called. Used to test plugins quickly. */
+export interface Options { manual?: boolean }
+interface Running { who: Actor; run: Run; wait: Wait | null; step: Step | null }
+export interface Start { map: number; x: number; y: number; dir?: Dir; saved?: Saved }
+/** A saved game: everything that changes while playing. */
+export interface Saved { v: 1; at: number; place: string; level: number; time: number; map: number; x: number; y: number; dir: Dir; switches: [string, boolean][]; numbers: [string, number][]; done: string[]; gone: string[]; looks: [string, number][]; armed: number[]; hero: number; self: ReturnType<Self['pack']> }
+
+/** The game itself. Knows nothing about the editor, so exported games can use it unchanged. */
+export class Game implements Play {
+  held: Dir[] = [];
+  running = true;
+  frames: number[] = [];
+  // ---- What the game remembers. The debugger shows and changes these.
+  switches = new Map<string, boolean>();
+  numbers = new Map<string, number>();
+  private done = new Set<string>(); private gone = new Set<string>(); private looks = new Map<string, number>();
+  // ---- Debugging
+  paused = false; ghost = false; log: string[] = [];
+  private once = false;
+
+  map!: GameMap;
+  hero: Actor; self: Self;
+  /** Stands still while the menu is open */
+  halted = false;
+  private people: Actor[] = []; private flags; private view!: MapView; private sets: Map<number, Tileset>;
+  private now: Running | null = null; private armed = new Set<number>();
+  private speech: Speech | null = null; private choice: Choice | null = null; private answer: number | null = null;
+  private dark = 0; private darkTo = 0; private quake = 0;
+  // ---- Plugins
+  runners: Runner[]; heldButtons: Record<string, boolean> = {}; time = 0;
+  private marks = { sw: 0, nu: 0, it: 0 }; private shownButtons = ''; private mask: HTMLCanvasElement | null = null; private view0 = { x: 0, y: 0, w: 176, h: 144 }; private screen0 = { w: 176, h: 144 };
+  private last = 0; private raf = 0; private off = new AbortController();
+
+  constructor(private p: Project, private art: Art, private cv: HTMLCanvasElement, private hooks: Hooks, start?: Start, private options: Options = {}) {
+    const h = p.hero, at = start ?? h;
+    this.hero = { key: '', ev: null, look: h.look, tile: 0, x: at.x, y: at.y, dir: start?.dir ?? h.dir, t: 0, moving: false, walked: 0, wait: 0, there: true };
+    this.flags = flagSets(p); this.sets = new Map(p.tilesets.map(t => [t.id, t]));
+    this.self = new Self(p.items, h.kit);
+    const s = start?.saved;
+    if (s) { this.switches = new Map(s.switches); this.numbers = new Map(s.numbers); this.done = new Set(s.done); this.gone = new Set(s.gone); this.looks = new Map(s.looks); this.time = s.time; this.hero.look = s.hero; this.self.unpack(s.self); }
+    this.enter(at.map); if (s) this.armed = new Set(s.armed);
+    this.hero.x = Math.min(this.hero.x, this.map.w - 1); this.hero.y = Math.min(this.hero.y, this.map.h - 1);
+    this.runners = p.plugins.filter(g => g.on).map(g => new Runner(g.id, g.code, g.values, { cmd: (r, c) => this.command(r, c), fault: (r, m) => { this.note(`Plugin ${g.meta.name} stopped: ${m}`); hooks.fault?.(r.id, m); } }));
+    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, count: m.count(i.id) })), self: { level: m.level, hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
+    const o = { signal: this.off.signal };
+    if (options.manual) return;
+    addEventListener('keydown', e => {
+      if (this.halted) return;
+      const t = e.target as HTMLElement; if (/INPUT|TEXTAREA|SELECT/.test(t.tagName ?? '')) return;
+      const d = KEYS[e.code];
+      if (d) { e.preventDefault(); if (!e.repeat) this.press(d); }
+      else if (['Space', 'Enter', 'KeyE', 'KeyZ'].includes(e.code) && !t.closest?.('button')) { e.preventDefault(); if (!e.repeat) this.act(); }
+      else if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.key(e.key.toLowerCase(), true);
+    }, o);
+    addEventListener('keyup', e => { this.key(e.key.toLowerCase(), false); const d = KEYS[e.code]; if (d) this.release(d); }, o);
+    addEventListener('blur', () => { this.held = []; }, o);
+    this.raf = requestAnimationFrame(this.loop);
+  }
+  stop() { this.running = false; for (const r of this.runners) r.stop(); cancelAnimationFrame(this.raf); this.off.abort(); }
+  press(d: Dir) {
+    if (this.choice) { const c = this.choice, n = c.options.length; if (d === 'up' || d === 'down') { c.at = (c.at + (d === 'up' ? n - 1 : 1)) % n; this.hooks.choose(c); } return; }
+    this.held = this.held.filter(h => h !== d); this.held.push(d);
+  }
+  release(d: Dir) { this.held = this.held.filter(h => h !== d); }
+  get where() { return { map: this.map.id, x: this.hero.x, y: this.hero.y, dir: this.hero.dir, talking: !!this.speech, busy: !!this.now }; }
+  /** What is running, for the debugger. */
+  get current() { return this.now && { event: this.now.who.ev!, step: this.now.step }; }
+
+  private enter(id: number) {
+    this.map = this.p.maps.find(m => m.id === id) ?? this.p.maps[0]; this.view = new MapView(this.p, this.map, this.art); this.armed.clear();
+    this.people = this.map.events.map(ev => { const k = `${this.map.id}:${ev.id}`; return { key: k, ev, look: this.looks.get(k) ?? ev.look, tile: this.looks.has(k) ? 0 : ev.tile ?? 0, x: ev.x, y: ev.y, dir: ev.dir, t: 0, moving: false, walked: 0, wait: 1 + Math.random() * 2, there: true }; });
+    this.appear();
+  }
+  private appear() { for (const a of this.people) a.there = !this.gone.has(a.key) && a.ev!.when.every(c => this.test(c)); }
+
+  // ---- Player input
+  /** Talk to whoever is in front, or move the conversation on. */
+  act() {
+    if (this.choice) { this.pick(this.choice.at); return; }
+    if (this.speech) { if (this.hooks.typed()) { this.speech = null; this.hooks.say(null); } return; }
+    if (this.hero.moving || this.now || this.frozen) return;
+    const [dx, dy] = STEP[this.hero.dir], here = (x: number, y: number) => this.people.find(a => a.there && a.ev!.trigger === 'act' && a.ev!.steps.length && this.at(a, x, y));
+    const who = here(this.hero.x + dx, this.hero.y + dy) ?? here(this.hero.x, this.hero.y);
+    if (!who) return;
+    if (who.look >= 0 && !who.tile) who.dir = BACK[this.hero.dir];
+    this.begin(who);
+  }
+  pick(n: number) { if (!this.choice) return; this.answer = n; this.note(`Answered “${this.choice.options[n]}”`); this.choice = null; this.hooks.choose(null); }
+
+  // ---- Running events
+  private begin(who: Actor) { if (this.now) return; this.note(`${who.ev!.name || 'Event'} started`); this.now = { who, run: this.all(who.ev!.steps), wait: null, step: null }; }
+  /** Runs an event that is not on any map, for tests. */
+  trial(ev: GameEvent) { this.begin({ key: 'trial', ev, look: -1, tile: 0, x: ev.x, y: ev.y, dir: ev.dir, t: 0, moving: false, walked: 0, wait: 0, there: false }); }
+  private touch(x: number, y: number, trigger: Trigger = 'touch') { const a = this.people.find(q => q.there && q.ev!.trigger === trigger && q.x === x && q.y === y); if (a) this.begin(a); return !!a; }
+  private all = function* (this: Game, steps: Step[]): Run {
+    for (const s of steps) {
+      yield { at: s };
+      const def = STEPS[s.do]; if (!def) { this.note(`Skipped an unknown step “${s.do}”`); continue; }
+      if ((yield* def.run(s, this, this.all)) === 'stop') return 'stop';
+    }
+  }.bind(this) as (steps: Step[]) => Run;
+  private advance(dt: number) {
+    const n = this.now; if (!n) return;
+    for (let k = 0; k < 2000; k++) {
+      if (n.wait) { if (!n.wait.until(dt)) return; n.wait = null; dt = 0; }
+      // Paused: hold just before the step that is marked, until Step is pressed.
+      if (this.paused && n.step && !this.once) return;
+      this.once = false;
+      let r: IteratorResult<Wait | { at: Step }, unknown>;
+      try { r = n.run.next(); } catch (e) { this.note(`Stopped by an error: ${(e as Error).message}`); r = { done: true, value: null }; }
+      if (r.done) { this.done.add(n.who.key); n.who.wait = 1.5; this.now = null; this.appear(); return; }
+      if ('at' in r.value) { n.step = r.value.at; if (this.paused) return; } else n.wait = r.value;
+    }
+  }
+  /** Debugger: do the marked step and hold at the next one. */
+  stepOnce() { this.once = true; }
+  note(s: string) { this.log.push(s); if (this.log.length > 60) this.log.shift(); }
+
+  // ---- Plugins
+  private get frozen() { return this.runners.some(r => r.frozen); }
+  private key(k: string, down: boolean) { for (const r of this.runners) for (const [id, b] of Object.entries(r.buttons)) if (b.key && b.key === k) this.button(r.id, id, down); }
+  /** A plugin's button was pressed or let go. */
+  button(plugin: number, id: string, down: boolean) {
+    const r = this.runners.find(q => q.id === plugin), k = `${plugin}.${id}`; if (!r || down === !!this.heldButtons[k]) return;
+    this.heldButtons[k] = down; if (down && !this.now && !this.paused) r.press(id);
+  }
+  private someone(who: unknown) { return who === 'player' ? this.hero : who === 'this' ? this.now?.who : this.people.find(a => a.ev!.id === who || a.ev!.name === who); }
+  private command(r: Runner, [c, a, b]: Cmd) {
+    switch (c) {
+      case 'switch': this.setSwitch(String(a), !!b); break;
+      case 'number': this.setNumber(String(a), Number(b)); break;
+      case 'add': this.setNumber(String(a), (this.numbers.get(String(a)) ?? 0) + Number(b)); break;
+      case 'give': { const i = this.self.item(a); if (i) this.give(i.id, Number(b)); else this.note(`There is no item called ${String(a)}`); break; }
+      case 'heal': this.heal(b === 'mp' ? 'mp' : 'hp', Number(a)); break;
+      case 'xp': this.gain(Number(a)); break;
+      case 'speed': r.speed = Math.max(0.1, Math.min(4, Number(a))); break;
+      case 'freeze': r.frozen = !!a; break;
+      case 'shake': this.shake(Math.min(10, Number(a))); break;
+      case 'tint': r.tint = Number(b) > 0 ? [String(a), Math.min(1, Number(b))] : null; break;
+      case 'sound': this.hooks.sound?.(a); break;
+      case 'hint': this.hooks.hint?.(String(a).slice(0, 140)); break;
+      case 'turn': { const q = this.someone(a); if (q && DIRS.includes(b as Dir) && !q.moving) q.dir = b as Dir; break; }
+      case 'look': { const q = this.someone(a); if (q) { q.look = Number(b); q.tile = 0; if (q.ev) this.looks.set(q.key, q.look); } break; }
+      case 'hide': { const q = this.someone(a); if (q?.ev) { if (b) this.gone.add(q.key); else this.gone.delete(q.key); this.appear(); } break; }
+      case 'button': { const t = r.buttons[String(a)], v = b as { shown?: boolean; label?: string }; if (t) { if (v.shown !== undefined) t.shown = !!v.shown; if (v.label !== undefined) t.label = String(v.label).slice(0, 14); } break; }
+      case 'event': { const q = this.someone(a); if (q?.ev && q.there && !this.now) this.begin(q); break; }
+    }
+  }
+  /** Does what a plugin's scene asks for, one thing after another, until the scene ends. */
+  private *scene(r: Runner, call: string, all: (steps: Step[]) => Run): Run {
+    for (;;) {
+      let ask: OpCall | 'done' | 'stop' | undefined; yield { until: () => !!r.dead || (ask = r.asks.get(call)) !== undefined };
+      if (r.dead || !ask) return;
+      if (typeof ask === 'string') { r.asks.delete(call); return ask === 'stop' ? 'stop' : undefined; }
+      r.asks.delete(call); let answer: unknown = null; const [a, b, c, d] = ask.args;
+      if (ask.op === 'say') yield* STEPS.say.run({ do: 'say', text: a, who: b }, this, all);
+      if (ask.op === 'ask') { const list = (b as string[]).slice(0, 12); if (!list.length) list.push('OK'); this.ask(this.text(String(a)), list.map(t => this.text(t))); let n: number | null = null; yield { until: () => (n = this.takeAnswer()) !== null }; answer = n; }
+      if (ask.op === 'wait') yield* STEPS.wait.run({ do: 'wait', time: Math.min(600, Number(a)) }, this, all);
+      if (ask.op === 'fade') yield* STEPS.fade.run({ do: 'fade', to: a }, this, all);
+      if (ask.op === 'go') { const m = this.p.maps.find(q => q.id === a || q.name === a); if (m) yield* STEPS.go.run({ do: 'go', to: { map: m.id, x: Math.max(0, Math.floor(Number(b))), y: Math.max(0, Math.floor(Number(c))) }, dir: d }, this, all); else this.note(`There is no map called ${String(a)}`); }
+      if (ask.op === 'walk') { const q = this.someone(a); if (q && DIRS.includes(b as Dir)) for (let n = Math.min(99, Number(c)); n > 0; n--) { let left = 1; yield { until: dt => q.moving || this.start(q, b as Dir) || (left -= dt) <= 0 }; yield { until: () => !q.moving }; } }
+      if (ask.op === 'steps' && (yield* all(a as Step[])) === 'stop') return 'stop';
+      r.reply(call, answer);
+    }
+  }
+  *plugin(id: number, key: string, s: Step, all: (steps: Step[]) => Run): Run {
+    const r = this.runners.find(q => q.id === id); if (!r || r.dead) { this.note('Skipped a step from a plugin that is off'); return; }
+    return yield* this.scene(r, r.step(key, JSON.parse(JSON.stringify(s))), all);
+  }
+  private runPlugins(dt: number) {
+    if (!this.runners.length) return;
+    const at = (a: Actor) => { const [dx, dy] = a.moving ? STEP[a.dir] : [0, 0]; return { x: a.x, y: a.y, px: (a.x + dx * a.t) * 16, py: (a.y + dy * a.t) * 16, dir: a.dir, moving: a.moving, look: a.tile ? -1 : a.look }; };
+    const s = { time: this.time, busy: !!this.now, player: { ...at(this.hero), name: this.p.hero.name }, people: this.people.filter(a => a.there).map(a => ({ id: a.ev!.id, name: a.ev!.name, ...at(a) })), map: { id: this.map.id, name: this.map.name, w: this.map.w, h: this.map.h }, maps: this.p.maps.map(m => ({ id: m.id, name: m.name })), view: this.view0, screen: this.screen0 };
+    const solid = () => { const o = new Uint8Array(this.map.w * this.map.h); for (let i = 0; i < o.length; i++) o[i] = +isSolid(this.map, this.flags, i % this.map.w, Math.floor(i / this.map.w)); return o; };
+    for (const r of this.runners) {
+      const held = Object.fromEntries(Object.keys(r.buttons).map(id => [id, !!this.heldButtons[`${r.id}.${id}`]]));
+      r.frame(dt, { ...s, held }, this.map.id, solid);
+      if (!this.now && r.scenes.length) {
+        const call = r.scenes.shift()!, name = this.p.plugins.find(g => g.id === r.id)?.meta.name ?? 'Plugin';
+        // A scene belongs to nobody on the map, so it gets a stand-in event of its own.
+        const ev: GameEvent = { id: -1, name, look: -1, x: this.hero.x, y: this.hero.y, dir: 'down', wander: false, trigger: 'act', when: [], steps: [] };
+        const who: Actor = { key: `plugin${r.id}`, ev, look: -1, tile: 0, x: ev.x, y: ev.y, dir: 'down', t: 0, moving: false, walked: 0, wait: 0, there: false };
+        r.reply(call, undefined); this.now = { who, run: this.scene(r, call, this.all), wait: null, step: null };
+      }
+    }
+    const list = this.runners.flatMap(r => Object.entries(r.buttons).filter(([, b]) => b.shown).map(([id, b]) => ({ plugin: r.id, id, label: b.label }))), now = JSON.stringify(list);
+    if (now !== this.shownButtons) { this.shownButtons = now; this.hooks.buttons?.(list); }
+  }
+  /** Draws what a plugin asked for. `s` is how many screen pixels one art pixel takes. */
+  private paint(ctx: CanvasRenderingContext2D, list: Draw[], ox: number, oy: number, s: number) {
+    const X = (v: unknown) => Math.round(ox + Number(v) * s), Y = (v: unknown) => Math.round(oy + Number(v) * s), N = (v: unknown) => Number(v) * s;
+    for (const [k, ...a] of list) {
+      const o = (a[a.length - 1] ?? {}) as Record<string, unknown>; ctx.globalAlpha = typeof o === 'object' && o.alpha !== undefined ? Math.max(0, Math.min(1, Number(o.alpha))) : 1;
+      if (k === 'rect') { ctx.fillStyle = String(a[4]); ctx.beginPath(); ctx.roundRect(X(a[0]), Y(a[1]), Math.max(0, N(a[2])), Math.max(0, N(a[3])), Math.max(0, N(o.round ?? 0))); ctx.fill(); if (o.outline) { ctx.strokeStyle = String(o.outline); ctx.lineWidth = Math.max(1, s); ctx.stroke(); } }
+      if (k === 'bar') { const [x, y, w, h] = [X(a[0]), Y(a[1]), N(a[2]), N(a[3])]; ctx.fillStyle = String(a[6]); ctx.fillRect(x - s, y - s, w + 2 * s, h + 2 * s); ctx.fillStyle = String(a[5]); ctx.fillRect(x, y, Math.round(w * Number(a[4])), h); }
+      if (k === 'circle') { ctx.fillStyle = String(a[3]); ctx.beginPath(); ctx.arc(X(a[0]), Y(a[1]), Math.max(0, N(a[2])), 0, 7); ctx.fill(); }
+      if (k === 'line') { ctx.strokeStyle = String(a[4]); ctx.lineWidth = Math.max(1, N(a[5])); ctx.beginPath(); ctx.moveTo(X(a[0]), Y(a[1])); ctx.lineTo(X(a[2]), Y(a[3])); ctx.stroke(); }
+      if (k === 'text') {
+        const size = N(Math.max(4, Math.min(64, Number(o.size ?? 9)))), lines = String(a[0]).split('\n'); ctx.letterSpacing = '0.1px'; ctx.font = `400 ${size * 1.12}px "Jersey 15", system-ui, sans-serif`; ctx.textAlign = (['left', 'center', 'right'].includes(String(o.align)) ? o.align : 'left') as CanvasTextAlign; ctx.textBaseline = 'top';
+        if (o.back) { const w = Math.max(...lines.map(l => ctx.measureText(l).width)), p = 3 * s, x = X(a[1]) - (ctx.textAlign === 'center' ? w / 2 : ctx.textAlign === 'right' ? w : 0); ctx.fillStyle = String(o.back); ctx.beginPath(); ctx.roundRect(x - p, Y(a[2]) - p, w + 2 * p, size * 1.2 * lines.length + 2 * p, 3 * s); ctx.fill(); }
+        lines.forEach((l, i) => { const y = Y(a[2]) + i * size * 1.2; if (!o.back) { ctx.strokeStyle = String(o.outline ?? '#1c1433'); ctx.lineWidth = Math.max(2, s * 1.6); ctx.lineJoin = 'round'; ctx.strokeText(l, X(a[1]), y); } ctx.fillStyle = String(o.color ?? '#fff'); ctx.fillText(l, X(a[1]), y); });
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  /** Darkens or colours the whole view, with holes where there are lights. */
+  private tints(ctx: CanvasRenderingContext2D, w: number, h: number, camX: number, camY: number, s: number) {
+    const lights = this.runners.flatMap(r => r.world.filter(d => d[0] === 'light'));
+    for (const r of this.runners) {
+      if (!r.tint) continue; const [color, much] = r.tint;
+      if (!lights.length) { ctx.globalAlpha = much; ctx.fillStyle = color; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1; continue; }
+      // Drawn small and stretched, because soft edges need no detail.
+      const k = 8, c = this.mask ??= document.createElement('canvas'), mw = Math.ceil(w / k), mh = Math.ceil(h / k); if (c.width !== mw || c.height !== mh) { c.width = mw; c.height = mh; }
+      const x = c.getContext('2d')!; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, mw, mh); x.fillStyle = color; x.fillRect(0, 0, mw, mh); x.globalCompositeOperation = 'destination-out';
+      for (const [, a, b, q] of lights) { const lx = (Number(a) * s - camX) / k, ly = (Number(b) * s - camY) / k, rad = Math.max(0.1, Number(q) * s / k), g = x.createRadialGradient(lx, ly, 0, lx, ly, rad); g.addColorStop(0, '#000'); g.addColorStop(0.45, 'rgba(0,0,0,.8)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(lx - rad, ly - rad, rad * 2, rad * 2); }
+      ctx.save(); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = much; ctx.drawImage(c, 0, 0, mw * k, mh * k); ctx.restore();
+    }
+  }
+
+  // ---- Menu and saving
+  /** The menu may open now: nobody is talking and nothing is running. */
+  get calm() { return !this.now && !this.speech && !this.choice && !this.fading && !this.halted; }
+  halt() { this.halted = true; this.held = []; }
+  get name() { return this.p.hero.name; }
+  /** The game's money, if it keeps any under a usual name */
+  money(): [string, number] | null { const hit = [...this.numbers].find(([n]) => /^(coins?|gold|money|cash|gil)$/i.test(n)); return hit ? [hit[0][0].toUpperCase() + hit[0].slice(1), hit[1]] : null; }
+  snapshot(): Saved {
+    const h = this.hero; return { v: 1, at: Date.now(), place: this.map.name, level: this.self.level, time: this.time, map: this.map.id, x: h.x, y: h.y, dir: h.dir, switches: [...this.switches], numbers: [...this.numbers], done: [...this.done], gone: [...this.gone], looks: [...this.looks], armed: [...this.armed], hero: h.look, self: this.self.pack() };
+  }
+
+  // ---- What steps can do
+  give(id: number, n: number) { const i = this.self.item(id); if (!i) { this.note('That item no longer exists'); return ''; } this.self.give(i.id, n); this.note(`${i.name}: ${this.self.count(i.id)}`); if (n > 0) this.hooks.sound?.('coin'); this.appear(); return i.name; }
+  heal(what: 'hp' | 'mp' | 'full', n: number) { if (what === 'full') this.self.full(); else this.self.heal(what, n); if (n < 0 && what === 'hp') { this.shake(0.25); this.hooks.sound?.('hit'); } else this.hooks.sound?.('good'); this.note(`HP ${this.self.hp}, MP ${this.self.mp}`); }
+  gain(n: number) { const up = this.self.gain(n); this.note(`${n} experience`); if (up) { this.hooks.sound?.('good'); this.hooks.hint?.(`Level ${this.self.level}!`); } return up; }
+  get level() { return this.self.level; }
+  text(s: string) { return s.replace(/\{([^{}\n]+)\}/g, (_, n) => n === 'player' ? this.p.hero.name : String(this.numbers.get(n) ?? 0)); }
+  value(v: unknown) { return typeof v === 'number' ? v : this.numbers.get(String(v)) ?? 0; }
+  test(c: Cond): boolean {
+    if (c.test === 'first') return !!this.now && !this.done.has(this.now.who.key);
+    if (c.test === 'item') return this.self.count(c.item) >= c.count;
+    if (c.test === 'switch') return this.getSwitch(c.name) === c.is;
+    return compare(this.value(c.name), c.op, this.value(c.value));
+  }
+  getSwitch(n: string) { return this.switches.get(n) ?? false; }
+  setSwitch(n: string, on: boolean) { if (this.switches.get(n) === on) return; this.switches.set(n, on); this.marks.sw++; this.note(`${n} is ${on ? 'on' : 'off'}`); this.appear(); }
+  setNumber(n: string, v: number) { if (this.numbers.get(n) === v) return; this.numbers.set(n, v); this.marks.nu++; this.note(`${n} is ${v}`); this.appear(); }
+  get me() { const a = this.now?.who; return a && a.look >= 0 && !a.tile ? a.ev!.name : ''; }
+  speak(name: string, text: string) { this.speech = { name, text }; this.hooks.say(this.speech); }
+  get speaking() { return !!this.speech; }
+  ask(text: string, options: string[]) { this.held = []; this.answer = null; this.choice = { text, options, at: 0 }; this.hooks.choose(this.choice); }
+  takeAnswer() { const a = this.answer; this.answer = null; return a; }
+  go(map: number, x: number, y: number, dir: Dir | '') {
+    if (!this.p.maps.some(m => m.id === map)) { this.note('That map no longer exists, so the player stayed here'); return; }
+    if (map !== this.map.id) { if (this.now) this.done.add(this.now.who.key); this.enter(map); }
+    Object.assign(this.hero, { x: Math.min(x, this.map.w - 1), y: Math.min(y, this.map.h - 1), moving: false, t: 0 }); if (dir) this.hero.dir = dir;
+    this.note(`Went to ${this.map.name}`);
+  }
+  fade(dark: boolean) { this.darkTo = dark ? 1 : 0; }
+  get fading() { return this.dark !== this.darkTo; }
+  private who(w: string) { return w === 'player' ? this.hero : this.now!.who; }
+  walk(who: string, d: Dir) { const a = this.who(who); return a.moving || this.start(a, d); }
+  walking(who: string) { return this.who(who).moving; }
+  turn(who: string, d: Dir | 'player') {
+    const a = this.who(who), dx = this.hero.x - a.x, dy = this.hero.y - a.y;
+    a.dir = d === 'player' ? Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down' : d;
+  }
+  look(n: number) { const a = this.now!.who; a.look = n; a.tile = 0; this.looks.set(a.key, n); }
+  remove() { const a = this.now!.who; this.gone.add(a.key); a.there = false; }
+  shake(sec: number) { this.quake = sec; }
+
+  // ---- Moving
+  /** An actor holds the square it stands on and the one it is stepping to. */
+  private at(a: Actor, x: number, y: number) { const [dx, dy] = STEP[a.dir]; return (a.x === x && a.y === y) || (a.moving && a.x + dx === x && a.y + dy === y); }
+  private free(x: number, y: number, me: Actor) {
+    if (me === this.hero && this.ghost) return x >= 0 && y >= 0 && x < this.map.w && y < this.map.h;
+    const on = this.people.filter(a => a !== me && a.there && this.at(a, x, y));
+    // A door can sit on a wall tile: the player may always step onto something that reacts to being stepped on.
+    if (me === this.hero && on.some(a => a.ev!.trigger === 'touch')) return true;
+    return !isSolid(this.map, this.flags, x, y) && !(me !== this.hero && this.at(this.hero, x, y)) && !on.some(a => a.ev!.trigger !== 'touch' && (a.look >= 0 || a.tile));
+  }
+  private start(a: Actor, d: Dir) { a.dir = d; const [dx, dy] = STEP[d]; if (this.free(a.x + dx, a.y + dy, a)) { a.moving = true; return true; } return false; }
+  private move(a: Actor, dt: number, speed: number) {
+    if (!a.moving) return false;
+    a.t += dt * speed; a.walked += dt * speed;
+    if (a.t < 1) return false;
+    const [dx, dy] = STEP[a.dir]; a.x += dx; a.y += dy; a.t -= 1; a.moving = false; return true;
+  }
+  private update(dt: number) {
+    const h = this.hero, busy = !!this.now;
+    this.dark = this.darkTo > this.dark ? Math.min(this.darkTo, this.dark + dt * 5) : Math.max(this.darkTo, this.dark - dt * 5);
+    this.quake = Math.max(0, this.quake - dt);
+    if (this.move(h, dt, busy ? 4 : 5.5 * this.runners.reduce((n, r) => n * r.speed, 1)) && !busy) this.touch(h.x, h.y);
+    if (!h.moving) {
+      const want = !this.now && !this.paused && !this.frozen && this.held.length ? this.held[this.held.length - 1] : null;
+      if (!want || !this.start(h, want)) { h.t = 0; if (!want) h.walked = 0; }
+    }
+    for (const a of this.people) {
+      if (!a.there) continue;
+      this.move(a, dt, this.now?.who === a ? 4 : 2.5);
+      if (a.moving) continue;
+      a.t = 0; a.walked = 0;
+      if (!a.ev!.wander || this.paused || this.now?.who === a || (a.wait -= dt) > 0) continue;
+      a.wait = 0.8 + Math.random() * 2.2;
+      const d = (['down', 'left', 'right', 'up'] as Dir[])[Math.floor(Math.random() * 4)], [dx, dy] = STEP[d];
+      if (Math.abs(a.x + dx - a.ev!.x) <= 3 && Math.abs(a.y + dy - a.ev!.y) <= 3) this.start(a, d);
+    }
+    // Events that start by themselves run once each time they become possible.
+    if (!this.now) for (const a of this.people) if (a.ev!.trigger === 'start') { const id = a.ev!.id; if (!a.there) this.armed.delete(id); else if (!this.armed.has(id)) { this.armed.add(id); this.begin(a); break; } }
+    this.advance(dt);
+  }
+  /** One picture's worth of game. */
+  frame(dt: number) { if (!this.paused) { this.time += dt; this.runPlugins(dt); } this.update(dt); if (!this.options.manual || !(this.count++ % 10)) this.draw(); }
+  private count = 0;
+  private loop = (now: number) => {
+    if (!this.running) return;
+    const dt = Math.min(0.05, (now - (this.last || now)) / 1000); this.last = now;
+    if (!this.halted) this.frame(dt); else this.draw();
+    this.frames.push(performance.now() - now); if (this.frames.length > 600) this.frames.shift();
+    this.raf = requestAnimationFrame(this.loop);
+  };
+  private draw() {
+    const { cv, map: m } = this, dpr = devicePixelRatio || 1, w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const ctx = cv.getContext('2d', { alpha: false })!;
+    const cell = Math.max(16, Math.round(Math.min(w / 11, h / 9) / 16) * 16);
+    const spot = (a: Actor): [number, number] => { const [dx, dy] = a.moving ? STEP[a.dir] : [0, 0]; return [(a.x + dx * a.t) * cell, (a.y + dy * a.t) * cell]; };
+    const [hx, hy] = spot(this.hero), follow = (at: number, view: number, map: number) => map <= view ? (map - view) / 2 : Math.max(0, Math.min(map - view, at + cell / 2 - view / 2));
+    const jolt = this.quake ? Math.round(Math.sin(performance.now() / 18) * cell / 16) * 2 : 0;
+    const camX = Math.round(follow(hx, w, m.w * cell)) + jolt, camY = Math.round(follow(hy, h, m.h * cell));
+    const s = cell / 16, top = Math.round(60 * dpr); this.view0 = { x: camX / s, y: camY / s, w: w / s, h: h / s }; this.screen0 = { w: w / s - 16, h: Math.max(16, (h - top) / s - 8) };
+    ctx.fillStyle = '#120d1f'; ctx.fillRect(0, 0, w, h);
+    this.view.draw(ctx, w, h, camX, camY, cell, () => {
+      // People that plugins draw stand among the others, so whoever is lower on the map is in front.
+      const extra = this.runners.flatMap(r => r.world.filter(d => d[0] === 'person')).map(([, look, x, y, dir, walking]) => ({ a: { look: Number(look), dir: DIRS.includes(dir as Dir) ? dir : 'down', tile: 0, walked: walking ? 0.01 + this.time * 4 : 0 } as Actor, s: [Number(x) * s, Number(y) * s] as [number, number] }));
+      const all = [this.hero, ...this.people.filter(a => a.there && (a.look >= 0 || a.tile))].map(a => ({ a, s: spot(a) })).concat(extra).sort((p, n) => p.s[1] - n.s[1]);
+      for (const { a, s: [x, y] } of all) {
+        if (x < camX - cell || y < camY - cell || x > camX + w || y > camY + h + cell) continue;
+        if (a.tile) { this.art.tile(ctx, this.sets, a.tile, x - camX, y - camY, cell); continue; }
+        ctx.fillStyle = 'rgba(43,29,56,.28)'; ctx.beginPath(); ctx.ellipse(x - camX + cell / 2, y - camY + cell * 0.84, cell * 0.36, cell * 0.13, 0, 0, 7); ctx.fill();
+        const f = a.walked ? [1, 0, 1, 2][Math.floor(a.walked * 2) % 4] : 1;
+        this.art.person(ctx, a.look, a.dir, f, x - camX, y - camY, cell);
+      }
+    }, 100);
+    for (const r of this.runners) this.paint(ctx, r.world, -camX, -camY, s);
+    this.tints(ctx, w, h, camX, camY, s);
+    // The display starts below the Edit button and a little in from the side.
+    for (const r of this.runners) this.paint(ctx, r.hud, 8 * s, top, s);
+    if (this.dark) { ctx.fillStyle = `rgba(10,6,20,${this.dark})`; ctx.fillRect(0, 0, w, h); }
+  }
+}

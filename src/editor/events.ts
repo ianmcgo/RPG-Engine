@@ -1,0 +1,161 @@
+import type { Project, GameMap, GameEvent, Hero, Trigger } from '../engine/project';
+import { STEPS, OPS, Step, Cond, Field, Option, names } from '../engine/steps';
+import { LOOKS } from '../starter/art';
+import { el, iconButton } from './dom';
+
+/** What the event editor needs from the rest of the app. */
+export interface Host {
+  p(): Project; map(): GameMap;
+  /** Makes a change that can be undone. Changes with the same `merge` key are undone together. */
+  edit(fn: () => void, merge?: string): void;
+  redraw(): void; say(s: string): void; people: HTMLCanvasElement;
+  tileCanvas(v: number): HTMLCanvasElement; pickedTile(): number;
+  pickPlace(at: { map: number; x: number; y: number } | null, done: (to: { map: number; x: number; y: number }) => void): void;
+  makeRoom(ev: GameEvent, step: Step): void; wayBack(ev: GameEvent, to: { map: number; x: number; y: number }): void;
+  /** The stats and belongings part of the player's panel */
+  kit(): HTMLElement[];
+  itemIcon(n: number): HTMLElement; /** Makes an item, opens it, and gives its number */ newItem(): number;
+  remove(ev: GameEvent): void; copy(ev: GameEvent): void;
+}
+const ARROWS: [string, string, string][] = [['l', 'Left', 'M19 12H5M11 6l-6 6 6 6'], ['u', 'Up', 'M12 19V5M6 11l6-6 6 6'], ['d', 'Down', 'M12 5v14M6 13l6 6 6-6'], ['r', 'Right', 'M5 12h14M13 6l6 6-6 6']];
+const UP = 'M12 19V5M6 11l6-6 6 6', DOWN = 'M12 5v14M6 13l6 6 6-6', COPY = 'M9 9h11v11H9zM5 15H4V4h11v1', BIN = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', PASTE = 'M8 5H5v16h14V5h-3M8 3h8v4H8z';
+let clip: Step[] = [], seq = 0;
+
+/** Every switch or number used anywhere in the project. Nothing has to be set up first. */
+export function used(p: Project, kind: 'switch' | 'number') {
+  const count = new Map<string, number>();
+  for (const m of p.maps) for (const e of m.events) names(e.steps, e.when, (k, n) => { if (k === kind && n) count.set(n, (count.get(n) ?? 0) + 1); });
+  return new Map([...count].sort((a, b) => a[0].localeCompare(b[0])));
+}
+export function rename(p: Project, kind: 'switch' | 'number', from: string, to: string) { for (const m of p.maps) for (const e of m.events) names(e.steps, e.when, (k, n, put) => { if (k === kind && n === from) put(to); }); }
+
+export function eventEditor(host: Host) {
+  let who: GameEvent | Hero | null = null, open: Step | null = null, pane: HTMLElement;
+  const key = (extra: string) => `ev${(who as GameEvent)?.id ?? 'hero'}-${host.map().id}-${extra}`;
+  /** Draws the whole panel again after steps are added, moved or removed, keeping the place. */
+  const again = (focus?: Step) => { const top = pane.scrollTop; draw(pane, who); pane.scrollTop = top; if (focus) { const c = pane.querySelector<HTMLElement>(`[data-step="${ids.get(focus)}"]`); c?.scrollIntoView({ block: 'nearest' }); (c?.querySelector<HTMLElement>('textarea,input,select') ?? c)?.focus(); } };
+  const ids = new WeakMap<Step, number>(), idOf = (s: Step) => { let n = ids.get(s); if (!n) ids.set(s, n = ++seq); return n; };
+  const change = (fn: () => void) => { host.edit(fn); };
+
+  const suggest = (kind: 'switch' | 'number') => { const id = 'list-' + kind; pane.querySelector('#' + id) ?? pane.append(el('datalist', { id }, ...[...used(host.p(), kind).keys()].map(n => el('option', { value: n })))); return id; };
+  const nameBox = (kind: 'switch' | 'number', value: string, put: (v: string) => void, merge: string, label: string) => {
+    const box = el('input', { type: 'text', value, placeholder: kind === 'switch' ? 'Name, like: met the king' : 'Name, like: gold', maxLength: 40, 'aria-label': label, 'list': suggest(kind) });
+    // Names are typed the same way they are shown in text, so braces are left out.
+    box.oninput = () => { const v = box.value.replace(/[{}]/g, ''); host.edit(() => put(v), merge); }; return box;
+  };
+  const picker = (from: [string | boolean, string][], value: unknown, put: (v: string) => void, label: string) => { const s = el('select', { 'aria-label': label }, ...from.map(([v, t]) => el('option', { value: String(v), textContent: t, selected: String(v) === String(value) }))); s.onchange = () => put(s.value); return s; };
+  /** A plain number, or the name of one of the game's numbers. */
+  const valueBox = (value: unknown, put: (v: number | string) => void, merge: string, label: string, min?: number, max?: number) => {
+    const box = el('input', { type: 'text', value: String(value ?? 0), inputMode: 'text', 'aria-label': label, 'list': suggest('number'), className: 'short' });
+    box.oninput = () => { const v = box.value.trim(), n = Number(v); host.edit(() => put(v === '' ? 0 : Number.isFinite(n) ? Math.max(min ?? -1e9, Math.min(max ?? 1e9, n)) : v.replace(/[{}]/g, '')), merge); }; return box;
+  };
+  /** One of the project's items, or a new one. */
+  const itemBox = (value: number, put: (n: number) => void, done: () => void) => {
+    const list = host.p().items, now = list.find(i => i.id === value), s = el('select', { 'aria-label': 'Item' }, ...(now ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted item' : 'Pick an item' })]), ...list.map(i => el('option', { value: String(i.id), textContent: i.name, selected: i === now })), el('option', { value: 'new', textContent: 'Make a new item…' }));
+    s.onchange = () => { if (s.value === 'new') { const id = host.newItem(); change(() => put(id)); } else change(() => put(Number(s.value))); done(); };
+    return el('div', { className: 'pickitem' }, ...(now ? [host.itemIcon(now.icon)] : []), s);
+  };
+  function looks(value: number, put: (n: number) => void, more: HTMLElement[] = []) {
+    const row = el('div', { className: 'looks' }, ...more);
+    LOOKS.forEach((l, i) => { const cv = el('canvas', { width: 16, height: 24 }); cv.getContext('2d')!.drawImage(host.people, 16, i * 24, 16, 24, 0, 0, 16, 24); row.append(el('button', { type: 'button', 'aria-label': l.name, title: l.name, 'aria-pressed': value === i, onclick: () => put(i) }, cv)); });
+    return row;
+  }
+  function condition(c: Cond, put: (c: Cond) => void, merge: string, first: boolean, drop?: () => void) {
+    const row = el('div', { className: 'cond' });
+    const kinds: [string, string][] = [['switch', 'Switch'], ['number', 'Number'], ['item', 'Has item'], ...(first ? [['first', 'First time only'] as [string, string]] : [])];
+    row.append(picker(kinds, c.test, v => { change(() => put(v === 'switch' ? { test: 'switch', name: '', is: true } : v === 'number' ? { test: 'number', name: '', op: '≥', value: 1 } : v === 'item' ? { test: 'item', item: 0, count: 1 } : { test: 'first' })); again(); }, 'Kind of check'));
+    if (c.test === 'switch') row.append(nameBox('switch', c.name, v => { c.name = v; }, merge + 'n', 'Switch name'), picker([['true', 'is on'], ['false', 'is off']], c.is, v => change(() => { c.is = v === 'true'; }), 'On or off'));
+    if (c.test === 'number') row.append(nameBox('number', c.name, v => { c.name = v; }, merge + 'n', 'Number name'), picker(OPS.map(o => [o, o]), c.op, v => change(() => { c.op = v as typeof c.op; }), 'Compare'), valueBox(c.value, v => { c.value = v; }, merge + 'v', 'Compare with'));
+    if (c.test === 'item') { const n = el('input', { type: 'number', className: 'short', min: '1', max: '99', value: String(c.count), 'aria-label': 'At least this many' }); n.oninput = () => { const v = Math.round(Number(n.value)); if (v >= 1) host.edit(() => { c.count = Math.min(99, v); }, merge + 'c'); }; row.append(itemBox(c.item, v => { c.item = v; }, () => again()), n); }
+    if (drop) row.append(iconButton('Remove this condition', 'M6 6l12 12M18 6L6 18', drop));
+    return row;
+  }
+
+  function field(s: Step, f: Field): Node[] {
+    const merge = key(idOf(s) + f.key), put = (v: unknown) => { s[f.key] = v; }, lab = (n: Node) => [el('label', {}, f.label, n)];
+    switch (f.kind) {
+      case 'long': { const t = el('textarea', { value: s[f.key] ?? '', rows: 2, placeholder: f.label, 'aria-label': f.label }); t.oninput = () => { host.edit(() => put(t.value), merge); grow(t); }; requestAnimationFrame(() => grow(t)); return [t]; }
+      case 'text': { const ev = who as GameEvent; if (f.optional && s[f.key] === undefined) return [el('button', { type: 'button', className: 'link', textContent: `${f.label}: ${ev.look >= 0 && !ev.tile ? ev.name : 'nobody'}`, onclick: () => { change(() => put(ev.look >= 0 ? ev.name : '')); again(s); } })];
+        const i = el('input', { type: 'text', value: s[f.key] ?? '', maxLength: 40 }); i.oninput = () => host.edit(() => put(i.value), merge); return lab(i); }
+      case 'switch': case 'number': return [nameBox(f.kind, String(s[f.key] ?? ''), put, merge, f.label)];
+      case 'value': return lab(valueBox(s[f.key], put, merge, f.label, f.min, f.max));
+      case 'pick': return [picker(f.from!, s[f.key], v => change(() => put(v)), f.label)];
+      case 'look': return [looks(Number(s[f.key]), n => { change(() => put(n)); again(); })];
+      case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
+      case 'cond': return [condition(s[f.key] as Cond, c => put(c), merge, true)];
+      case 'path': {
+        const show = el('span', { className: 'path' }), paint = () => { show.textContent = String(s[f.key]).replace(/[dlur]/g, k => ({ d: '↓', l: '←', u: '↑', r: '→' })[k]!) || 'Tap the arrows'; }; paint();
+        return [el('div', { className: 'arrows' }, ...ARROWS.map(([k, n, d]) => iconButton(n, d, () => { change(() => put(String(s[f.key]) + k)); paint(); })), iconButton('Remove last', 'M21 5H9l-6 7 6 7h12zM12 9l6 6M18 9l-6 6', () => { change(() => put(String(s[f.key]).slice(0, -1))); paint(); })), show];
+      }
+      case 'place': {
+        const to = s[f.key] as { map: number; x: number; y: number } | null, m = to && host.p().maps.find(q => q.id === to.map), ev = who as GameEvent;
+        const out: Node[] = [el('button', { type: 'button', className: 'soft wide', textContent: m ? `${m.name} (${to!.x + 1}, ${to!.y + 1})` : to ? 'That map was deleted. Pick again' : 'Pick the spot', onclick: () => host.pickPlace(m ? to : null, v => { change(() => put(v)); again(s); }) })];
+        if (!m) out.push(el('button', { type: 'button', className: 'soft wide', textContent: 'Make a new room for it', onclick: () => host.makeRoom(ev, s) }));
+        else if (!m.events.some(e => e.steps.some(q => q.do === 'go' && (q.to as { map: number } | null)?.map === host.map().id))) out.push(el('button', { type: 'button', className: 'soft wide', textContent: 'Add the way back', onclick: () => host.wayBack(ev, to!) }));
+        return out;
+      }
+      case 'steps': return [el('div', { className: 'branch' }, el('b', { textContent: f.label }), stepList(s[f.key] as Step[]))];
+      case 'options': {
+        const list = s[f.key] as Option[];
+        return [...list.map((o, i) => { const t = el('input', { type: 'text', value: o.text, maxLength: 80, 'aria-label': `Answer ${i + 1}` }); t.oninput = () => host.edit(() => { o.text = t.value; }, merge + i);
+          return el('div', { className: 'branch' }, el('div', { className: 'answer' }, t, ...(list.length > 1 ? [iconButton('Remove this answer', 'M6 6l12 12M18 6L6 18', () => { change(() => { list.splice(i, 1); }); again(); })] : [])), stepList(o.steps)); }),
+          ...(list.length < 6 ? [el('button', { type: 'button', className: 'link', textContent: 'Add an answer', onclick: () => { change(() => { list.push({ text: 'Maybe', steps: [] }); }); again(); } })] : [])];
+      }
+    }
+  }
+  const grow = (t: HTMLTextAreaElement) => { t.style.height = 'auto'; t.style.height = Math.min(260, t.scrollHeight + 2) + 'px'; };
+
+  function stepList(list: Step[]): HTMLElement {
+    const box = el('div', { className: 'steps' });
+    list.forEach((s, i) => {
+      const def = STEPS[s.do], on = open === s;
+      const head = el('div', { className: 'head' }, el('button', { type: 'button', className: 'title', textContent: def?.label ?? `Unknown: ${s.do}`, 'aria-expanded': on, title: 'Move, copy or remove', onclick: () => { open = on ? null : s; again(); } }));
+      if (on) head.append(
+        iconButton('Move up', UP, () => { if (i) { change(() => { list.splice(i - 1, 0, ...list.splice(i, 1)); }); again(); } }), iconButton('Move down', DOWN, () => { if (i < list.length - 1) { change(() => { list.splice(i + 1, 0, ...list.splice(i, 1)); }); again(); } }),
+        iconButton('Copy', COPY, () => { clip = [structuredClone(s)]; host.say('Step copied. Paste it in any event.'); again(); }), iconButton('Remove', BIN, () => { change(() => { list.splice(i, 1); }); open = null; again(); }));
+      box.append(el('div', { className: 'step', 'data-step': idOf(s), 'data-do': s.do, tabIndex: -1 }, head, ...(def?.fields ?? []).flatMap(f => field(s, f))));
+    });
+    box.append(adder(list)); return box;
+  }
+  /** Type to add: a command name adds that step, anything else becomes something said. */
+  function adder(list: Step[]) {
+    const box = el('input', { type: 'text', placeholder: 'Type a line, or a step like “if” or “walk”', 'aria-label': 'Add a step', autocomplete: 'off' }), menu = el('div', { className: 'menu', hidden: true });
+    let at = 0, hits: [string, () => Step][] = [];
+    const find = () => {
+      const q = box.value.trim().toLowerCase(), all = Object.entries(STEPS).filter(([, d]) => !d.off);
+      const good = (label: string, words: string) => label.toLowerCase().startsWith(q) ? 2 : q.length > 1 && words.split(' ').some(w => w.startsWith(q)) ? 1 : 0;
+      hits = all.map(([k, d]) => [good(d.label, d.words), k, d] as const).filter(h => h[0] && !(q && h[1] === 'say')).sort((a, b) => b[0] - a[0]).map(([, , d]) => [d.label, d.make] as [string, () => Step]);
+      if (q) hits.push([`Say “${box.value.trim()}”`, () => ({ do: 'say', text: box.value.trim() })]);
+      at = Math.min(at, hits.length - 1); show();
+    };
+    const add = (make: () => Step) => { const s = make(); change(() => { list.push(s); }); open = null; again(s); if (s.do === 'say' && s.text) { const c = pane.querySelector<HTMLElement>(`[data-step="${ids.get(s)}"]`)?.parentElement?.querySelector<HTMLInputElement>(':scope>.add input'); c?.focus({ preventScroll: true }); c?.scrollIntoView({ block: 'nearest' }); } };
+    const show = () => { menu.hidden = !hits.length; menu.replaceChildren(...hits.map(([t, make], i) => el('button', { type: 'button', textContent: t, className: i === at ? 'at' : '', onpointerdown: (e: Event) => e.preventDefault(), onclick: () => add(make) }))); };
+    box.oninput = () => { at = 0; find(); }; box.onfocus = () => { at = 0; find(); if (innerWidth < 701) box.scrollIntoView({ block: 'start' }); }; box.onblur = () => { menu.hidden = true; };
+    box.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowUp' ? hits.length - 1 : 1)) % Math.max(1, hits.length); show(); } if (e.key === 'Enter' && hits[at] && box.value.trim()) { e.preventDefault(); add(hits[at][1]); } if (e.key === 'Escape') box.blur(); };
+    return el('div', { className: 'add' }, el('div', { className: 'answer' }, box, ...(clip.length ? [iconButton('Paste step', PASTE, () => { const c = structuredClone(clip); change(() => { list.push(...c); }); again(c[0]); })] : [])), menu);
+  }
+
+  function draw(into: HTMLElement, target: GameEvent | Hero | null) {
+    if (target !== who) open = null; who = target; pane = into;
+    if (!who) { pane.replaceChildren(el('p', { className: 'help', textContent: 'Tap someone or something on the map to edit it. Tap an empty square to add a person, sign, chest or door there.' })); return; }
+    pane.replaceChildren();
+    const title = el('input', { id: 'pname', type: 'text', value: who.name, maxLength: 40 }); title.oninput = () => host.edit(() => { who!.name = title.value; }, key('name'));
+    if (!('steps' in who)) {
+      const h = who;
+      pane.append(el('label', {}, 'Player name', title), looks(h.look, n => { change(() => { h.look = n; }); again(); }), el('p', { className: 'help flat', textContent: 'This is the player. The game starts where they stand. Drag them, or go to another map and use Start here.' }), ...host.kit()); return;
+    }
+    const ev = who;
+    const tile = host.pickedTile(), extra = [el('button', { type: 'button', 'aria-pressed': ev.look < 0 && !ev.tile, textContent: 'Nothing', onclick: () => { change(() => { ev.look = -1; delete ev.tile; }); again(); } })];
+    if (ev.tile) extra.push(el('button', { type: 'button', 'aria-pressed': true, 'aria-label': 'Current tile' }, host.tileCanvas(ev.tile)));
+    if (tile && tile !== ev.tile) extra.push(el('button', { type: 'button', 'aria-label': 'Use the tile picked in Paint', title: 'Use the tile picked in Paint', 'aria-pressed': false, onclick: () => { change(() => { ev.tile = tile; ev.look = -1; }); again(); } }, host.tileCanvas(tile)));
+    const starts = picker([['act', 'The player presses Talk'], ['touch', 'The player steps on it'], ['start', 'By itself']], ev.trigger, v => { change(() => { ev.trigger = v as Trigger; }); again(); }, 'Starts when');
+    const wander = el('input', { type: 'checkbox', id: 'pwander', checked: ev.wander, onchange: () => change(() => { ev.wander = wander.checked; }) });
+    const when = el('div', { className: 'whens' }, ...ev.when.map((c, i) => condition(c, n => { ev.when[i] = n; }, key('when' + i), false, () => { change(() => { ev.when.splice(i, 1); }); again(); })),
+      el('button', { type: 'button', className: 'link', textContent: ev.when.length ? 'And another condition' : 'Only there when…', onclick: () => { change(() => { ev.when.push({ test: 'switch', name: '', is: true }); }); again(); } }));
+    pane.append(el('div', { className: 'answer' }, el('label', {}, 'Name', title), iconButton('Copy this', COPY, () => host.copy(ev)), iconButton('Remove this', BIN, () => host.remove(ev), 'icon bad')),
+      looks(ev.tile ? -2 : ev.look, n => { change(() => { ev.look = n; delete ev.tile; }); again(); }, extra), el('label', {}, 'Starts when', starts),
+      ...(ev.look >= 0 && !ev.tile ? [el('label', { className: 'check' }, wander, 'Wander around')] : []), when,
+      el('h3', { textContent: 'What happens' }), stepList(ev.steps));
+  }
+  return { draw, copied: () => clip.length };
+}
