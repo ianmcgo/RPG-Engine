@@ -5,6 +5,7 @@ import { DIRS, Draw, Cmd, OpCall, Runner } from './plugins';
 import { Self } from './items';
 import { PARTY, Party, PackedParty } from './party';
 import { Battle, Result } from './battle';
+import { listed, lower } from './effects';
 import { BEAST, Scene } from './foes';
 import type { Bout } from './fight';
 import type { Visit } from './shop';
@@ -59,7 +60,7 @@ export class Game implements Play {
   /** The squares the player walked over last, newest first, for the ones who walk behind */
   private trail: [number, number][] = [];
   /** The fight that is on, which covers the map */
-  fighting: Bout | null = null; private steps = 0;
+  fighting: Bout | null = null; private steps = 0; private paces = 0; private sting = 0;
   /** The shop that is open */
   shopping: Visit | null = null;
   /** Stands still while the menu is open */
@@ -83,7 +84,7 @@ export class Game implements Play {
     this.enter(at.map); if (s) this.armed = new Set(s.armed);
     this.hero.x = Math.min(this.hero.x, this.map.w - 1); this.hero.y = Math.min(this.hero.y, this.map.h - 1);
     this.runners = p.plugins.filter(g => g.on).map(g => new Runner(g.id, g.code, g.values, { cmd: (r, c) => this.command(r, c), fault: (r, m) => { this.note(`Plugin ${g.meta.name} stopped: ${m}`); hooks.fault?.(r.id, m); } }));
-    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m.count(i.id) })), party: this.party.all.map(q => { const t = q.stats(); return { id: q.id, name: q.name, look: q.look, level: q.level, hp: q.hp, mp: q.mp, maxHp: t.hp, maxMp: t.mp }; }), friends: p.friends.map(f => ({ id: f.id, name: f.name })), self: { level: m.level, hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
+    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m.count(i.id) })), party: this.party.all.map(q => { const t = q.stats(); return { id: q.id, name: q.name, look: q.look, level: q.level, hp: q.hp, mp: q.mp, maxHp: t.hp, maxMp: t.mp, effects: q.state.map(e => e.name) }; }), friends: p.friends.map(f => ({ id: f.id, name: f.name })), effects: p.effects.map(e => ({ id: e.id, name: e.name })), self: { level: m.level, hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, effects: m.state.map(e => e.name), attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
     const o = { signal: this.off.signal };
     if (options.manual) return;
     addEventListener('keydown', e => {
@@ -183,6 +184,7 @@ export class Game implements Play {
       case 'heal': this.heal(b === 'mp' ? 'mp' : 'hp', Number(a)); break;
       case 'xp': { const told = this.gain(Number(a)); if (told.length) this.hooks.hint?.(told[0]); break; }
       case 'party': { const f = this.party.friend(a); if (f) this.member(f.id, !!b); else this.note(`There is nobody called ${String(a)} who could join`); break; }
+      case 'effect': { const [who, on] = b as [unknown, boolean], e = this.p.effects.find(q => q.id === a || typeof a === 'string' && q.name.toLowerCase() === a.trim().toLowerCase()), to = who === null || who === undefined ? -1 : who === 'player' ? 0 : typeof who === 'number' ? who : this.party.friend(who)?.id ?? -2; if (a !== null && !e || to === -2) this.note(`There is no ${to === -2 ? 'one' : 'effect'} called ${String(to === -2 ? who : a)}`); else this.afflict(e?.id ?? 0, to, on); break; }
       case 'speed': r.speed = Math.max(0.1, Math.min(4, Number(a))); break;
       case 'freeze': r.frozen = !!a; break;
       case 'shake': this.shake(Math.min(10, Number(a))); break;
@@ -299,10 +301,10 @@ export class Game implements Play {
     const bout: Bout = {
       battle: start(), scene: this.setting, floor: v ? floor : null, over, close: () => { this.fighting = null; }, retry: () => { this.party.unpack(before, had); this.party.full(); return start(); },
       reward: () => {
-        const w = bout.battle.spoils(), out: string[] = [], purse = this.purse(); this.party.rise(); const ups = this.party.gain(w.xp); if (w.coins) this.setNumber(purse, (this.numbers.get(purse) ?? 0) + w.coins);
+        const w = bout.battle.spoils(), out: string[] = [], purse = this.purse(); this.party.rise(); const still = this.party.all.filter(q => q.state.length), ups = this.party.gain(w.xp); if (w.coins) this.setNumber(purse, (this.numbers.get(purse) ?? 0) + w.coins);
         const got = [w.xp && `${w.xp} experience`, w.coins && `${w.coins} ${purse}`].filter(Boolean).join(' and '); if (got) out.push(`Got ${got}.`);
         for (const id of w.items) { const i = this.self.item(id); if (i) { this.self.give(id, 1); out.push(`Found ${i.name}.`); } }
-        out.push(...ups); this.appear(); return out;
+        out.push(...ups, ...still.map(q => `${this.party.all.length > 1 ? `${q.name} is` : 'You are'} still ${listed(q.state.map(lower))}.`)); this.appear(); return out;
       },
     };
     this.fighting = bout; this.note(`Battle: ${foes.map(m => m.name).join(', ')}`); this.hooks.battle(bout); yield { until: () => !this.fighting };
@@ -323,6 +325,18 @@ export class Game implements Play {
   private member(id: number, on: boolean) { if (on === this.party.has(id)) return false; if (on) this.party.join(id); else this.party.leave(id); this.appear(); return true; }
   company(id: number, on: boolean) { const f = this.p.friends.find(q => q.id === id); if (!f) { this.note('That person no longer exists'); return ''; } if (!this.member(id, on)) { this.note(`${f.name} is ${on ? 'already' : 'not'} in the party`); return ''; } this.note(`${f.name} ${on ? 'joined' : 'left'}`); this.hooks.sound?.(on ? 'good' : 'step'); return f.name; }
 
+  afflict(id: number, who: number, on: boolean) {
+    const e = this.p.effects.find(q => q.id === id), all = who === -1 ? this.party.all : this.party.all.filter(q => q.id === who); if (!e && (id || on)) { this.note('That effect no longer exists'); return ''; } if (!all.length) { this.note('Whoever that was for is not in the party'); return ''; }
+    const did = all.filter(q => { if (on) return q.catch(e!); if (!(e ? q.ails.has(e.id) : q.ails.size)) return false; q.lose(e ? [e.id] : [...q.ails.keys()]); return true; }); if (!did.length) { this.note(on ? 'Something kept the effect off' : 'There was nothing to cure'); return ''; }
+    const names = this.party.all.length > 1 ? `${listed(did.map(q => q.name))} ${did.length > 1 ? 'are' : 'is'}` : 'You are', told = on ? `${names} ${lower(e!)}!` : e ? `${names} no longer ${lower(e)}.` : `${names} well again.`;
+    this.hooks.sound?.(on && (e!.hp < 0 || e!.still || e!.quiet || e!.miss) ? 'bad' : 'good'); this.note(told); this.appear(); return told;
+  }
+  /** Every fourth step, what is still on someone from a fight does a quarter of its work. Nobody falls from it here. */
+  private fester() {
+    if (++this.paces % 4) return; let hurt = false;
+    for (const q of this.party.all) for (const e of q.state) if (e.stays && e.hp) { const was = q.hp; q.heal('hp', Math.sign(e.hp) * Math.max(1, Math.round(q.stats().hp * Math.abs(e.hp) / 400))); if (q.hp < was) hurt = true; } if (hurt) this.sting = 1;
+  }
+
   *finish(title: string, text: string): Generator<Wait, void, void> {
     this.note('The game ended'); if (!this.hooks.end) return;
     this.held = []; this.fade(true); yield { until: () => !this.fading }; this.hooks.end({ title, text }); yield { until: () => false };
@@ -337,6 +351,7 @@ export class Game implements Play {
   test(c: Cond): boolean {
     if (c.test === 'first') return !!this.now && !this.done.has(this.now.who.key);
     if (c.test === 'party') return this.party.has(c.who) === c.is;
+    if (c.test === 'effect') return this.party.all.some(q => c.effect ? q.ails.has(c.effect) : q.ails.size > 0) === c.is;
     if (c.test === 'item') return this.self.count(c.item) >= c.count;
     if (c.test === 'switch') return this.getSwitch(c.name) === c.is;
     return compare(this.value(c.name), c.op, this.value(c.value));
@@ -390,7 +405,8 @@ export class Game implements Play {
     const h = this.hero, busy = !!this.now;
     this.dark = this.darkTo > this.dark ? Math.min(this.darkTo, this.dark + dt * 5) : Math.max(this.darkTo, this.dark - dt * 5);
     this.quake = Math.max(0, this.quake - dt);
-    if (this.move(h, dt, busy ? 4 : 5.5 * this.runners.reduce((n, r) => n * r.speed, 1)) && !busy && !this.touch(h.x, h.y)) this.prowl();
+    this.sting = Math.max(0, this.sting - dt * 4);
+    if (this.move(h, dt, busy ? 4 : 5.5 * this.runners.reduce((n, r) => n * r.speed, 1)) && !busy) { this.fester(); if (!this.touch(h.x, h.y)) this.prowl(); }
     if (!h.moving) {
       const want = !this.now && !this.paused && !this.frozen && this.held.length ? this.held[this.held.length - 1] : null;
       if (!want || !this.start(h, want)) { h.t = 0; if (!want) h.walked = 0; }
@@ -456,6 +472,7 @@ export class Game implements Play {
     this.tints(ctx, w, h, camX, camY, s);
     // The display starts below the Edit button and a little in from the side.
     for (const r of this.runners) this.paint(ctx, r.hud, 8 * s, top, s);
+    if (this.sting) { ctx.fillStyle = `rgba(130,40,170,${this.sting * .3})`; ctx.fillRect(0, 0, w, h); }
     if (this.dark) { ctx.fillStyle = `rgba(10,6,20,${this.dark})`; ctx.fillRect(0, 0, w, h); }
   }
 }

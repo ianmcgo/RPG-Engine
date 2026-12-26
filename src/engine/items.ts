@@ -1,4 +1,5 @@
 import type { Skill } from './foes';
+import { Effect, Lays, tidyLays } from './effects';
 
 /** Items, equipment and what the player is made of. */
 export const STATS = ['hp', 'mp', 'attack', 'defense', 'speed'] as const;
@@ -9,7 +10,8 @@ type Stats2 = Record<Stat, string>;
 export const SLOTS = ['weapon', 'shield', 'head', 'body', 'extra'] as const;
 export type Slot = typeof SLOTS[number];
 export const SLOT_NAMES: Record<Slot, string> = { weapon: 'Weapon', shield: 'Shield', head: 'Head', body: 'Body', extra: 'Extra' };
-export interface Item {
+/** Something used can end effects. Something worn can keep them off, and a worn weapon can lay one on whoever it hits. */
+export interface Item extends Lays {
   id: number; name: string; about: string; icon: number;
   /** `use`: gone after it is used. `gear`: can be worn. `key`: only there to have. */
   kind: 'use' | 'gear' | 'key';
@@ -42,7 +44,7 @@ export function tidyItems(list: unknown): Item[] {
   const out: Item[] = [];
   for (const i of Array.isArray(list) ? list : []) if (i && Number.isInteger(i.id) && i.id > 0 && !out.some(o => o.id === i.id)) out.push({
     id: i.id, name: String(i.name ?? 'Item').slice(0, 40), about: String(i.about ?? '').slice(0, 200), icon: n(i.icon, 0, 999), kind: ['use', 'gear', 'key'].includes(i.kind) ? i.kind : 'key', slot: SLOTS.includes(i.slot) ? i.slot : 'extra', hp: n(i.hp, 0, 9999), mp: n(i.mp, 0, 9999),
-    adds: Object.fromEntries(STATS.filter(s => i.adds?.[s]).map(s => [s, n(i.adds[s], -999, 999)])), price: 0, ...(i.raises === true ? { raises: true } : {}),
+    adds: Object.fromEntries(STATS.filter(s => i.adds?.[s]).map(s => [s, n(i.adds[s], -999, 999)])), price: 0, ...(i.raises === true ? { raises: true } : {}), ...tidyLays(i),
   }) && (out[out.length - 1].price = i.price === undefined ? worth(out[out.length - 1]) : n(i.price, 0, 999999));
   return out;
 }
@@ -52,7 +54,7 @@ export function tidyKit(k: any): Kit {
 }
 
 /** What everyone in a party shares */
-export interface Pool { bag: Map<number, number>; /** Everyone who travels along, the player first */ all: Self[]; /** Goes up with every change */ marks: number }
+export interface Pool { bag: Map<number, number>; /** Everyone who travels along, the player first */ all: Self[]; /** Goes up with every change */ marks: number; /** The effects there are in this project */ effects: Effect[] }
 export interface Who { id: number; name: string; look: number; /** Skills by level. Left out, each skill's own level counts. */ learns?: [number, number][] }
 /** What someone in the party has, wears and is, while a game runs. */
 export class Self {
@@ -62,11 +64,13 @@ export class Self {
   readonly pool: Pool; readonly id: number; name: string; look: number; private learns?: [number, number][];
   /** Fell in a battle: does nothing until someone helps, or the battle ends */
   down = false;
+  /** What has come over them: effect id, and how many more rounds. 0 is until it is cured. */
+  ails = new Map<number, number>();
   get bag() { return this.pool.bag; }
   get marks() { return this.pool.marks; } set marks(n) { this.pool.marks = n; }
   /** Without a pool this is the player, who brings the bag. */
   constructor(readonly items: Item[], readonly kit: Kit, readonly skills: Skill[] = [], who: Who = { id: 0, name: 'You', look: 0 }, pool?: Pool) {
-    this.id = who.id; this.name = who.name; this.look = who.look; this.learns = who.learns; this.pool = pool ?? { bag: new Map(), all: [this], marks: 0 };
+    this.id = who.id; this.name = who.name; this.look = who.look; this.learns = who.learns; this.pool = pool ?? { bag: new Map(), all: [this], marks: 0, effects: [] };
     if (!pool) for (const [id, c] of kit.has) if (this.item(id)) this.bag.set(id, Math.min(MOST, (this.bag.get(id) ?? 0) + c));
     for (const id of kit.wears) { const i = this.item(id); if (i?.kind === 'gear') this.worn[i.slot] = id; }
     this.level = kit.level; const t = this.stats(); this.hp = t.hp; this.mp = t.mp;
@@ -91,33 +95,43 @@ export class Self {
   get known() { return this.skills.filter(s => (this.learns ? this.learns.some(([id, at]) => id === s.id && at <= this.level) : s.level > 0 && s.level <= this.level) || this.taught.has(s.id)); }
   /** How much a spell or a healing skill does. It grows the way stats do. */
   amount(s: Skill) { return s.kind === 'hit' ? s.power : grown(s.power, this.level); }
-  /** Healing works outside battles too. */
-  curable(s: Skill, who: Self[] = [this]) { return s.kind === 'heal' && this.mp >= s.mp && who.some(q => q.down ? s.raises : q.hp < q.stats().hp); }
-  cure(s: Skill, who: Self[] = [this]) { if (!this.curable(s, who)) return false; this.mp -= s.mp; for (const q of who) if (q.down ? s.raises : true) q.mend(this.amount(s)); this.settle(); return true; }
+  /** Healing works outside battles too, but what gives someone an effect is only good for a fight. */
+  curable(s: Skill, who: Self[] = [this], fighting = false) { return s.kind === 'heal' && this.mp >= s.mp && who.some(q => q.down ? s.raises : s.power > 0 && q.hp < q.stats().hp || q.has(s.cures) || fighting && !!s.effect); }
+  cure(s: Skill, who: Self[] = [this]) { if (!this.curable(s, who)) return false; this.mp -= s.mp; for (const q of who) if (q.down ? s.raises : true) { if (s.power || q.down) q.mend(this.amount(s)); q.lose(s.cures); } this.settle(); return true; }
+  /** Has one of these effects, or with nothing given any at all */
+  has(ids: number[] | undefined) { return !!ids?.some(id => this.ails.has(id)); }
+  lose(ids: number[] | undefined) { for (const id of ids ?? []) this.ails.delete(id); this.marks++; }
+  /** Something they wear keeps it off. */
+  keeps(id: number) { return Object.values(this.worn).some(w => this.item(w)?.cures?.includes(id)); }
+  /** Gets an effect, unless something keeps it off. */
+  catch(e: Effect, turns = e.turns[1]) { if (this.down || this.keeps(e.id)) return false; this.ails.set(e.id, turns); this.marks++; return true; }
+  /** The effects that are on them now */
+  get state() { return this.pool.effects.filter(e => this.ails.has(e.id)); }
   /** Healing that also gets someone up */
   mend(c: number) { if (this.down) this.raise(c); else this.heal('hp', c); }
   raise(c: number) { this.down = false; this.hp = Math.max(1, Math.round(c)); this.settle(); }
   /** Damage in a battle, which can go all the way to 0. */
-  hurt(c: number) { this.hp = Math.max(0, this.hp - c); this.down = !this.hp; this.marks++; }
+  hurt(c: number) { this.hp = Math.max(0, this.hp - c); this.down = !this.hp; if (this.down) this.ails.clear(); this.marks++; }
   /** Health never goes under 1 here: losing is up to battles. */
   heal(what: 'hp' | 'mp', c: number) { this[what] += Math.trunc(c); this.settle(); }
-  full() { this.down = false; Object.assign(this, { hp: this.stats().hp, mp: this.stats().mp }); this.marks++; }
-  useful(i: Item) { const t = this.stats(); return i.kind === 'use' && this.count(i.id) > 0 && (this.down ? !!i.raises : i.hp > 0 && this.hp < t.hp || i.mp > 0 && this.mp < t.mp); }
-  use(i: Item) { if (!this.useful(i)) return false; this.give(i.id, -1); if (this.down) this.raise(i.hp || 1); else if (i.hp) this.heal('hp', i.hp); if (i.mp) this.heal('mp', i.mp); return true; }
+  full() { this.ails.clear(); this.fresh(); }
+  private fresh() { this.down = false; Object.assign(this, { hp: this.stats().hp, mp: this.stats().mp }); this.marks++; }
+  useful(i: Item) { const t = this.stats(); return i.kind === 'use' && this.count(i.id) > 0 && (this.down ? !!i.raises : i.hp > 0 && this.hp < t.hp || i.mp > 0 && this.mp < t.mp || this.has(i.cures)); }
+  use(i: Item) { if (!this.useful(i)) return false; this.give(i.id, -1); if (this.down) this.raise(i.hp || 1); else if (i.hp) this.heal('hp', i.hp); if (i.mp) this.heal('mp', i.mp); this.lose(i.cures); return true; }
   /** 0 takes off what is there. */
   wear(slot: Slot, id: number) {
     const i = this.item(id); if (id && (!i || i.kind !== 'gear' || i.slot !== slot || !this.bag.get(id))) return;
     const was = this.worn[slot]; if (id) this.put(id, this.bag.get(id)! - 1); if (was) this.put(was, (this.bag.get(was) ?? 0) + 1);
-    if (id) this.worn[slot] = id; else delete this.worn[slot]; this.settle();
+    if (id) { this.worn[slot] = id; this.lose(i!.cures); } else delete this.worn[slot]; this.settle();
   }
   /** Everything worn goes back in the bag. */
   strip() { for (const s of SLOTS) this.wear(s, 0); }
   /** Gives experience and says how many levels it brought. Each new level heals. */
-  gain(c: number) { let up = 0; this.xp += Math.max(0, Math.trunc(c)); while (this.level < TOP && this.xp >= needed(this.level)) { this.xp -= needed(this.level); this.level++; up++; } if (this.level >= TOP) this.xp = 0; if (up) this.full(); this.marks++; return up; }
-  pack() { return { bag: [...this.bag], worn: { ...this.worn }, level: this.level, xp: this.xp, hp: this.hp, mp: this.mp, taught: [...this.taught] }; }
-  /** Games saved before there were skills have no `taught`. */
-  unpack(s: Omit<ReturnType<Self['pack']>, 'taught'> & { taught?: number[] }, bag?: [number, number][]) {
-    this.taught = new Set(s.taught);
+  gain(c: number) { let up = 0; this.xp += Math.max(0, Math.trunc(c)); while (this.level < TOP && this.xp >= needed(this.level)) { this.xp -= needed(this.level); this.level++; up++; } if (this.level >= TOP) this.xp = 0; if (up) this.fresh(); this.marks++; return up; }
+  pack() { return { bag: [...this.bag], worn: { ...this.worn }, level: this.level, xp: this.xp, hp: this.hp, mp: this.mp, taught: [...this.taught], ails: [...this.ails] }; }
+  /** Games saved before there were skills or effects lack those. */
+  unpack(s: Omit<ReturnType<Self['pack']>, 'taught' | 'ails'> & { taught?: number[]; ails?: [number, number][] }, bag?: [number, number][]) {
+    this.taught = new Set(s.taught); this.ails = new Map((s.ails ?? []).filter(([id]) => this.pool.effects.some(e => e.id === id)));
     if (!this.id) bag ??= s.bag; if (bag) this.pool.bag = new Map(bag.filter(([id]) => this.item(id))); this.down = false; this.worn = {}; for (const k of SLOTS) { const i = this.item(s.worn[k]); if (i?.kind === 'gear' && i.slot === k) this.worn[k] = i.id; else if (i) this.put(i.id, (this.bag.get(i.id) ?? 0) + 1); }
     this.level = s.level; this.xp = s.xp; this.hp = s.hp; this.mp = s.mp; this.settle();
   }

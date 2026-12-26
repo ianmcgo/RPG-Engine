@@ -10,7 +10,7 @@ export type Draw = [string, ...unknown[]];
 export type Cmd = [string, ...unknown[]];
 export interface OpCall { op: string; args: unknown[] }
 
-const KINDS: FieldKind[] = ['long', 'text', 'switch', 'number', 'value', 'pick', 'place', 'look', 'steps', 'options', 'item', 'foes', 'skill', 'goods', 'friend'];
+const KINDS: FieldKind[] = ['long', 'text', 'switch', 'number', 'value', 'pick', 'place', 'look', 'steps', 'options', 'item', 'foes', 'skill', 'goods', 'friend', 'effect'];
 const text = (v: unknown, max: number) => String(v ?? '').slice(0, max);
 const record = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, any>;
 const pairs = (v: unknown): [string, string][] => (Array.isArray(v) ? v : []).slice(0, 40).map(o => Array.isArray(o) ? [text(o[0], 60), text(o[1] ?? o[0], 60)] : [text(o, 60), text(o, 60)]);

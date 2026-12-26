@@ -1,7 +1,7 @@
 import { newItem } from '../engine/items';
 import { newFriend } from '../engine/party';
 import { starterItems, starterKit } from './items';
-import { starterMonsters, starterSkills } from './monsters';
+import { starterEffects, starterMonsters, starterSkills } from './monsters';
 import { BEAST } from '../engine/foes';
 import { ICON_NAMES } from './icons';
 import { Project, GameMap, GameEvent, Layer, Tileset, pack, newKey } from '../engine/project';
@@ -68,11 +68,11 @@ export const CHEST = pack(1, at(4, 6)), CHEST_OPEN = pack(1, at(10, 7));
 
 export function blankProject(w: number, h: number, name = 'My RPG'): Project {
   const t = starterTileset(), tilesets = [t, ...starterJoins(2, t)];
-  return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), vars: [], friends: [], title: newTitle(), key: newKey(), maps: [newMap(1, 'First map', w, h, 'grass', tilesets)], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
+  return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), effects: starterEffects(), vars: [], friends: [], title: newTitle(), key: newKey(), maps: [newMap(1, 'First map', w, h, 'grass', tilesets)], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
 }
 
 /** A healer who can join in the wood. */
-export const wren = () => newFriend(1, 'Wren', { look: 5, kit: { level: 1, stats: { hp: 22, mp: 18, attack: 4, defense: 4, speed: 7 }, has: [[11, 1]], wears: [12] }, learns: [[3, 1], [12, 3], [4, 4], [5, 6], [11, 8]] });
+export const wren = () => newFriend(1, 'Wren', { look: 5, kit: { level: 1, stats: { hp: 22, mp: 18, attack: 4, defense: 4, speed: 7 }, has: [[11, 1]], wears: [12] }, learns: [[3, 1], [12, 3], [4, 4], [5, 6], [11, 8], [14, 2], [15, 6]] });
 
 const give = (item: number, more: Record<string, unknown> = {}): Step => ({ do: 'item', op: 'give', item, count: 1, tell: true, ...more });
 const say = (text: string): Step => ({ do: 'say', text }), go = (map: number, x: number, y: number, dir = ''): Step => ({ do: 'go', to: { map, x, y }, dir });
@@ -134,7 +134,7 @@ export function sampleProject(): Project {
   const b = inside(3, 'Blue house', 9, 8, [19, 9]);
   b.lay(COUNTER, 1, 4, 5, 1, 'object'); b.put('object', 14, 4, 1, 2, 2, 2); b.put('object', 8, 4, 7, 3); b.put('object', 9, 5, 7, 4); b.put('ground', 13, 6, 5, 1); b.join();
   b.r.events.push(newEvent(2, 'Merchant', 6, 4, { look: 3, dir: 'down', steps: [
-    say('Potions, steel and yesterday’s bread. {coins} coins will get you something, I’m sure.'), { do: 'shop', goods: [1, 2, 3, 11, 5, 6, 7, 8, 9], sell: true, percent: 100 }] }));
+    say('Potions, steel and yesterday’s bread. {coins} coins will get you something, I’m sure.'), { do: 'shop', goods: [1, 2, 3, 13, 11, 5, 6, 7, 8, 9], sell: true, percent: 100 }] }));
   wood(p, tools); cave(p, tools); return p;
 }
 type Tools = (m: GameMap) => { put(l: Layer, c: number, r: number, x: number, y: number, w?: number, h?: number): void; lay(set: number, x: number, y: number, w: number, h: number, l?: Layer): void; join(): void };

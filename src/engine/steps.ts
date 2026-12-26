@@ -2,15 +2,15 @@ import type { Dir } from './project';
 
 /** What an event does, one step after another. Adding an entry to STEPS adds a step to the engine and to the editor. */
 export interface Step { do: string; [key: string]: unknown }
-export type Cond = { test: 'switch'; name: string; is: boolean } | { test: 'number'; name: string; op: Op; value: number | string } | { test: 'item'; item: number; count: number } | { test: 'party'; who: number; is: boolean } | { test: 'first' };
+export type Cond = { test: 'switch'; name: string; is: boolean } | { test: 'number'; name: string; op: Op; value: number | string } | { test: 'item'; item: number; count: number } | { test: 'party'; who: number; is: boolean } | { test: 'effect'; effect: number; is: boolean } | { test: 'first' };
 export type Op = '=' | '≠' | '>' | '≥' | '<' | '≤';
 export const OPS: Op[] = ['≥', '=', '≠', '>', '<', '≤'];
 export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : op === '≠' ? a !== b : op === '>' ? a > b : op === '≥' ? a >= b : op === '<' ? a < b : a <= b;
 export interface Option { text: string; steps: Step[] }
 
 /** How the editor shows one value of a step. */
-export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'goods' | 'friend';
-export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean }
+export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'goods' | 'friend' | 'effect';
+export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** And so can everyone at once, as -1 */ all?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean }
 
 /** What a step may ask the running game to do. */
 export interface Play {
@@ -32,6 +32,8 @@ export interface Play {
   teach(skill: number, who: number): [string, string] | null;
   /** Gives back their name, or nothing if that changed nothing. */
   company(who: number, join: boolean): string;
+  /** Lays an effect on someone in the party, or ends it. 0 ends every effect, and -1 means everyone. Gives back what to tell the player. */
+  afflict(effect: number, who: number, on: boolean): string;
   readonly me: string;
   /** Runs a step that a plugin added */
   plugin(id: number, key: string, s: Step, all: (steps: Step[]) => Run): Run;
@@ -94,6 +96,12 @@ export const STEPS: Record<string, StepDef> = {
     fields: [{ key: 'op', kind: 'pick', label: 'What', from: [['full', 'Heal everything'], ['hp', 'Give HP'], ['-hp', 'Take HP'], ['mp', 'Give MP'], ['-mp', 'Take MP']] }, { key: 'value', kind: 'value', label: 'How much', min: 0, max: 9999 }],
     make: () => ({ do: 'heal', op: 'full', value: 10 }),
     *run(s, g) { const op = String(s.op), n = g.value(s.value); if (op === 'full') g.heal('full', 0); else g.heal(op.endsWith('mp') ? 'mp' : 'hp', op[0] === '-' ? -n : n); },
+  },
+  effect: {
+    label: 'Effect', words: 'poison sleep status ailment cure condition curse buff heal blind silence',
+    fields: [{ key: 'op', kind: 'pick', label: 'What', from: [['give', 'Someone gets'], ['cure', 'Someone is cured of']] }, { key: 'effect', kind: 'effect', label: 'Effect' }, { key: 'who', kind: 'friend', label: 'Who', hero: true, all: true }, { key: 'tell', kind: 'pick', label: 'Message', from: [[true, 'Say so'], [false, 'Say nothing']] }],
+    make: () => ({ do: 'effect', op: 'give', effect: 0, who: 0, tell: true }),
+    *run(s, g) { const told = g.afflict(Number(s.effect), Number(s.who ?? 0), s.op !== 'cure'); if (told && String(s.tell) !== 'false') { g.speak('', told); yield { until: () => !g.speaking }; } },
   },
   xp: {
     label: 'Give experience', words: 'xp level up exp reward', fields: [{ key: 'value', kind: 'value', label: 'How much', min: 0, max: 99999 }], make: () => ({ do: 'xp', value: 10 }),
@@ -188,7 +196,7 @@ export function visit(steps: Step[], fn: (s: Step) => void) {
 }
 /** Every place a switch or number is named, with a way to rename it there. */
 export function names(steps: Step[], when: Cond[], fn: (kind: 'switch' | 'number', name: string, put: (n: string) => void) => void) {
-  const cond = (c: Cond) => { if (c.test === 'first' || c.test === 'item' || c.test === 'party') return; fn(c.test, c.name, n => { c.name = n; }); if (c.test === 'number' && typeof c.value === 'string') fn('number', c.value, n => { c.value = n; }); };
+  const cond = (c: Cond) => { if (c.test === 'first' || c.test === 'item' || c.test === 'party' || c.test === 'effect') return; fn(c.test, c.name, n => { c.name = n; }); if (c.test === 'number' && typeof c.value === 'string') fn('number', c.value, n => { c.value = n; }); };
   when.forEach(cond);
   visit(steps, s => { for (const f of STEPS[s.do]?.fields ?? []) {
     if (f.kind === 'switch' || f.kind === 'number') fn(f.kind, String(s[f.key] ?? ''), n => { s[f.key] = n; });

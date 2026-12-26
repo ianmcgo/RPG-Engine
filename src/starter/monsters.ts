@@ -1,3 +1,4 @@
+import { Effect, newEffect } from '../engine/effects';
 import { Paint, INK } from './art';
 import { Monster, Skill, newMonster, newSkill } from '../engine/foes';
 
@@ -110,6 +111,15 @@ export const drawMonster = (n: number): Paint => { const [, w, h, fn] = DRAWN[n]
 
 const pic = (n: string) => MONSTER_NAMES.indexOf(n);
 /** What a new project starts with. Everything can be changed or removed in the editor. */
+export const starterEffects = (): Effect[] => [
+  newEffect(1, 'Poisoned', { mark: 0, hp: -8, turns: [4, 6], stays: true }),
+  newEffect(2, 'Asleep', { mark: 1, still: true, turns: [2, 3], wakes: true }),
+  newEffect(3, 'Blinded', { mark: 2, miss: 50, turns: [3, 4] }),
+  newEffect(4, 'Silenced', { mark: 3, quiet: true, turns: [3, 4] }),
+  newEffect(5, 'Slowed', { mark: 4, adds: { speed: -50 }, turns: [3, 5] }),
+  newEffect(6, 'Mending', { mark: 5, hp: 8, turns: [4, 4] }),
+  newEffect(7, 'Brave', { mark: 6, adds: { attack: 30 }, turns: [4, 4] }),
+];
 export const starterSkills = (): Skill[] => [
   newSkill(1, 'Fire', { about: 'A small flame, thrown hard.', kind: 'magic', power: 11, element: 'fire', mp: 4, level: 1 }),
   newSkill(2, 'Power slash', { about: 'One heavy swing.', kind: 'hit', power: 170, mp: 3, level: 2 }),
@@ -118,20 +128,24 @@ export const starterSkills = (): Skill[] => [
   newSkill(5, 'Lightning', { about: 'Loud, bright and hard to dodge.', kind: 'magic', power: 19, element: 'bolt', mp: 7, level: 7 }),
   newSkill(6, 'Whirlwind', { about: 'A swing at everyone.', kind: 'hit', power: 90, all: true, mp: 5, level: 9 }),
   newSkill(7, 'Bite', { about: 'For monsters.', kind: 'hit', power: 140, mp: 0, level: 0 }),
-  newSkill(8, 'Spores', { about: 'For monsters. Ignores defense.', kind: 'magic', power: 6, mp: 0, level: 0 }),
+  newSkill(8, 'Spores', { about: 'For monsters. Ignores defense, and can poison.', kind: 'magic', power: 6, mp: 0, level: 0, effect: 1, odds: 45 }),
   newSkill(9, 'Chill', { about: 'For monsters. Ignores defense.', kind: 'magic', power: 9, element: 'ice', mp: 0, level: 0 }),
   newSkill(10, 'Dragon fire', { about: 'For monsters. Ignores defense, and hits everyone.', kind: 'magic', power: 24, element: 'fire', all: true, mp: 0, level: 0 }),
   newSkill(11, 'Wake up', { about: 'Gets a friend back on their feet.', kind: 'heal', power: 14, raises: true, mp: 9, level: 0 }),
   newSkill(12, 'Soft rain', { about: 'Heals everyone a little.', kind: 'heal', power: 9, all: true, mp: 8, level: 0 }),
+  newSkill(13, 'Lullaby', { about: 'Puts one of them to sleep, if it listens.', kind: 'magic', power: 0, mp: 5, level: 4, effect: 2, odds: 65 }),
+  newSkill(14, 'Cleanse', { about: 'Ends everything bad. Works outside battles too.', kind: 'heal', power: 0, mp: 4, level: 0, cures: [1, 2, 3, 4, 5] }),
+  newSkill(15, 'Battle cry', { about: 'Makes everyone brave for a while.', kind: 'heal', power: 0, all: true, mp: 6, level: 8, effect: 7, odds: 100 }),
+  newSkill(16, 'Dust', { about: 'For monsters. Straight in the eyes.', kind: 'hit', power: 60, mp: 0, level: 0, effect: 3, odds: 60 }),
 ];
 export const starterMonsters = (): Monster[] => [
   newMonster(1, 'Slime', { art: pic('Slime'), hp: 18, attack: 7, defense: 3, speed: 3, xp: 7, coins: 3, drop: 3, chance: 15, weak: 'fire' }),
   newMonster(2, 'Bat', { art: pic('Bat'), hp: 14, attack: 8, defense: 2, speed: 8, xp: 8, coins: 3, weak: 'bolt', skills: [7] }),
   newMonster(3, 'Mushroom', { art: pic('Mushroom'), hp: 26, attack: 7, defense: 6, speed: 2, xp: 12, coins: 5, drop: 1, chance: 20, weak: 'fire', skills: [8] }),
   newMonster(4, 'Boar', { art: pic('Boar'), hp: 38, attack: 11, defense: 5, speed: 5, xp: 22, coins: 8, drop: 3, chance: 30, weak: 'ice', heavy: true }),
-  newMonster(5, 'Ghost', { art: pic('Ghost'), hp: 34, attack: 11, defense: 14, speed: 7, xp: 28, coins: 12, drop: 2, chance: 20, weak: 'fire', skills: [9] }),
-  newMonster(6, 'Skeleton', { art: pic('Skeleton'), hp: 48, attack: 15, defense: 8, speed: 6, xp: 38, coins: 16, drop: 1, chance: 25, weak: 'holy' }),
-  newMonster(7, 'Golem', { art: pic('Golem'), hp: 120, attack: 20, defense: 26, speed: 2, xp: 80, coins: 40, drop: 9, chance: 10, weak: 'bolt', heavy: true }),
-  newMonster(8, 'Dragon', { art: pic('Dragon'), hp: 230, attack: 30, defense: 20, speed: 9, xp: 400, coins: 200, weak: 'ice', heavy: true, skills: [10, 7] }),
-  newMonster(9, 'The Duck', { art: pic('Duck'), hp: 82, attack: 14, defense: 8, speed: 6, xp: 120, coins: 60, drop: 9, chance: 100, weak: 'bolt', heavy: true, skills: [7] }),
+  newMonster(5, 'Ghost', { art: pic('Ghost'), hp: 34, attack: 11, defense: 14, speed: 7, xp: 28, coins: 12, drop: 2, chance: 20, weak: 'fire', skills: [9, 13] }),
+  newMonster(6, 'Skeleton', { art: pic('Skeleton'), hp: 48, attack: 15, defense: 8, speed: 6, xp: 38, coins: 16, drop: 1, chance: 25, weak: 'holy', skills: [16], safe: [1] }),
+  newMonster(7, 'Golem', { art: pic('Golem'), hp: 120, attack: 20, defense: 26, speed: 2, xp: 80, coins: 40, drop: 9, chance: 10, weak: 'bolt', heavy: true, safe: [1, 3] }),
+  newMonster(8, 'Dragon', { art: pic('Dragon'), hp: 230, attack: 30, defense: 20, speed: 9, xp: 400, coins: 200, weak: 'ice', heavy: true, skills: [10, 7], safe: [1, 2] }),
+  newMonster(9, 'The Duck', { art: pic('Duck'), hp: 82, attack: 14, defense: 8, speed: 6, xp: 120, coins: 60, drop: 9, chance: 100, weak: 'bolt', heavy: true, skills: [7], safe: [2] }),
 ];

@@ -1,3 +1,4 @@
+import { explain, listed, mark } from './effects';
 import type { Game, Saved } from './play';
 import { roam } from './keys';
 import { does } from './shop';
@@ -24,7 +25,10 @@ export function gameMenu(host: MenuHost) {
   const button = (cls: string, fn: () => void, ...kids: (Node | string)[]) => { const b = make('button', cls, ...kids); b.type = 'button'; b.onclick = fn; return b; };
   const bar = (name: string, now: number, most: number, cls: string) => { const fill = make('i'); fill.style.width = `${most ? Math.max(0, Math.min(100, now / most * 100)) : 0}%`; return make('div', 'bar ' + cls, span('', name), make('div', 'track', fill), span('num', `${now}/${most}`)); };
   const signed = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n);
-  const about = (i: Item, ...more: Node[]) => make('div', 'about', make('p', '', i.about || i.name), ...(does(i) ? [make('p', 'does', does(i))] : []), ...more);
+  const words = (i: Item) => does(i, host.game()?.self.pool.effects);
+  /** Little pictures of what is on someone */
+  const marks = (q: Self) => q.state.length ? [make('span', 'marks', ...q.state.map(e => mark(e)))] : [];
+  const about = (i: Item, ...more: Node[]) => make('div', 'about', make('p', '', i.about || i.name), ...(words(i) ? [make('p', 'does', words(i))] : []), ...more);
   const row = (i: Item | undefined, name: string, end: string, fn: () => void, on = false) => { const b = button('row' + (on ? ' on' : ''), fn, i ? host.icon(i.icon) : make('span', 'noicon'), span('name', name), span('num', end)); return b; };
 
   function draw(focus?: string) {
@@ -32,7 +36,7 @@ export function gameMenu(host: MenuHost) {
     cmds.replaceChildren(...TABS.filter(([k]) => k !== 'party' || folk.length > 2).map(([k, n]) => { const b = button(tab === k ? 'on' : '', () => go(k), n); b.dataset.k = 'tab-' + k; return b; }), button('', close, 'Close'));
     const money = g.money();
     side.classList.toggle('many', folk.length > 1);
-    side.replaceChildren(...(folk.length > 1 ? [make('div', 'all', ...folk.slice(0, PARTY).map(q => { const n = q.stats(); return make('div', '', make('div', 'title', make('b', '', q.name), span('', `Lv ${q.level}`)), bar('HP', q.hp, n.hp, 'hp'), bar('MP', q.mp, n.mp, 'mp')); }))] : [make('div', 'who', host.face(g.hero.look), make('div', '', make('b', '', g.name), span('', `Level ${me.level}`))), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp')]),
+    side.replaceChildren(...(folk.length > 1 ? [make('div', 'all', ...folk.slice(0, PARTY).map(q => { const n = q.stats(); return make('div', '', make('div', 'title', make('b', '', q.name), ...marks(q), span('', `Lv ${q.level}`)), bar('HP', q.hp, n.hp, 'hp'), bar('MP', q.mp, n.mp, 'mp')); }))] : [make('div', 'who', host.face(g.hero.look), make('div', '', make('b', '', g.name), span('', `Level ${me.level}`), ...marks(me))), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp')]),
       make('dl', '', ...([...(money ? [[money[0], String(money[1])]] : []), ['Place', g.map.name], ['Time', clock(g.time)]] as [string, string][]).flatMap(([a, b]) => [make('dt', '', a), make('dd', '', b)])));
     body.replaceChildren(...({ items: drawItems, equip: drawEquip, status: drawStatus, party: drawParty, save: drawSave })[tab](g)); body.scrollTop = top;
     if (focus) (host.root.querySelector<HTMLElement>(`:is(${focus}):not(:disabled)`) ?? body.querySelector<HTMLElement>('.row.on') ?? body.querySelector<HTMLElement>('button') ?? cmds.querySelector<HTMLElement>('.on'))?.focus({ preventScroll: true });
@@ -49,7 +53,7 @@ export function gameMenu(host: MenuHost) {
     const rows = list.map(([i, n]) => { const b = row(i, i.name, `×${n}`, () => { picked = i.id; draw(i.kind === 'key' ? `[data-k="i${i.id}"]` : '.act'); }, i.id === picked); b.dataset.k = 'i' + i.id; return b; });
     const act = now && now.kind !== 'key' ? button('act', () => { if (now.kind === 'gear') { me.wear(now.slot, now.id); host.sound('blip'); picked = null; draw('.row'); } else if (me.use(now)) { host.sound('good'); draw('.act'); } else { host.sound('bad'); } }, now.kind === 'gear' ? 'Wear it' : me.useful(now) ? 'Use it' : 'No need now') : null;
     if (act && now!.kind === 'use') act.disabled = !me.useful(now!);
-    const folk = g.party.all, health = (q: Self) => { const t = q.stats(); return !now!.hp && now!.mp ? `${q.mp}/${t.mp} MP` : `${q.hp}/${t.hp} HP`; };
+    const folk = g.party.all, health = (q: Self) => { const t = q.stats(); const ill = q.state.filter(e => now!.cures?.includes(e.id)); return ill.length ? listed(ill.map(e => e.name)) : !now!.hp && now!.mp ? `${q.mp}/${t.mp} MP` : `${q.hp}/${t.hp} HP`; };
     const all = folk.length > 1 && act ? now!.kind === 'gear' ? forWhom(folk, () => true, q => { q.wear(now!.slot, now!.id); host.sound('blip'); told = `${q.name} wears it now.`; picked = null; draw('.row'); }, q => STATS.filter(s => q.stats({ ...q.worn, [now!.slot]: now!.id })[s] !== q.stats()[s]).map(s => `${STAT_NAMES[s]} ${signed(q.stats({ ...q.worn, [now!.slot]: now!.id })[s] - q.stats()[s])}`).join(', ') || 'No change') : forWhom(folk, q => q.useful(now!), q => { const k = `[data-k="w${folk.indexOf(q)}"]`; if (q.use(now!)) { host.sound('good'); draw(k + ',.act'); } }, health) : null;
     return [make('div', 'list', ...rows), now ? about(now, ...(all ? [make('p', 'does', now.kind === 'gear' ? 'Who wears it?' : 'Who gets it?'), all] : act ? [act] : [])) : make('div', 'about', make('p', 'does', 'Pick something to see what it does.'))];
   }
@@ -70,6 +74,7 @@ export function gameMenu(host: MenuHost) {
   function drawStatus(g: Game) {
     const folk = g.party.all, me = folk[at], t = me.stats(), need = needed(me.level);
     return [...people(g), make('div', 'portrait', host.face(me.look), make('div', '', make('h3', '', me.name), make('p', '', `Level ${me.level}`), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp'), me.level >= TOP ? make('p', 'does', 'Highest level') : bar('XP', me.xp, need, 'xp'))),
+      ...(me.ails.size ? [make('div', 'ails', ...me.state.map(e => make('p', '', mark(e), span('name', e.name), span('num', explain(e)))))] : []),
       make('div', 'stats', ...STATS.slice(2).map(s => { const plain = t[s] - Object.values(me.worn).reduce((n, id) => n + (me.item(id)?.adds[s] ?? 0), 0); return make('div', '', span('', STAT_NAMES[s]), make('b', '', String(t[s])), span('same', t[s] === plain ? '' : `${plain} ${signed(t[s] - plain)}`)); })),
       ...(me.known.length ? [make('div', 'skills', make('h3', '', 'Skills'), ...me.known.map(k => {
         const kids = () => [span('name', k.name), span('note', k.about), span('num', `${k.mp} MP`)]; if (k.kind !== 'heal') return make('div', 'row', ...kids());

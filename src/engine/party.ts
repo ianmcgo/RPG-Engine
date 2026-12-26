@@ -1,5 +1,6 @@
 import { Item, Kit, Self, TOP, newKit, tidyKit } from './items';
 import type { Skill } from './foes';
+import type { Effect } from './effects';
 
 /** Someone who can travel with the player. The player is number 0 and is kept in `hero`, not here. */
 export interface Friend {
@@ -27,8 +28,8 @@ export type PackedParty = { bag: [number, number][]; /** Who travels along, in o
 /** Everyone who travels together, and the one bag they share. */
 export class Party {
   readonly lead: Self; private met = new Map<number, Self>();
-  constructor(private p: { items: Item[]; skills: Skill[]; friends: Friend[]; hero: { name: string; look: number; kit: Kit } }) {
-    this.lead = new Self(p.items, p.hero.kit, p.skills, { id: 0, name: p.hero.name, look: p.hero.look }); for (const f of p.friends) if (f.start) this.join(f.id);
+  constructor(private p: { items: Item[]; skills: Skill[]; effects?: Effect[]; friends: Friend[]; hero: { name: string; look: number; kit: Kit } }) {
+    this.lead = new Self(p.items, p.hero.kit, p.skills, { id: 0, name: p.hero.name, look: p.hero.look }); this.lead.pool.effects = p.effects ?? []; for (const f of p.friends) if (f.start) this.join(f.id);
   }
   get all() { return this.lead.pool.all; }
   /** The ones who fight */
@@ -46,12 +47,12 @@ export class Party {
   leave(id: number) { const i = this.all.findIndex(s => s.id === id); if (i < 1) return; this.all[i].strip(); this.all.splice(i, 1); this.lead.marks++; }
   swap(a: number, b: number) { const l = this.all; if (a < 1 || b < 1 || !l[a] || !l[b]) return; [l[a], l[b]] = [l[b], l[a]]; this.lead.marks++; }
   full() { for (const s of this.all) s.full(); }
-  /** Whoever fell gets up again, just. */
-  rise() { for (const s of this.all) if (s.down) s.raise(1); }
+  /** After a fight: whoever fell gets up again, just, and what does not last goes away. */
+  rise() { for (const s of this.all) { if (s.down) s.raise(1); s.lose(s.state.filter(e => !e.stays).map(e => e.id)); } }
   /** Everyone gets all of it, the ones who wait too. Gives back what to tell. */
   gain(n: number) {
     const out: string[] = [];
-    for (const s of this.all) { 
+    for (const s of this.all) {
       const knew = new Set(s.known), up = s.gain(n), fresh = s.known.filter(k => !knew.has(k)).map(k => k.name); if (!up && !fresh.length) continue;
       // Alone each thing gets its own line. With more people that would be a long list, so everyone gets one.
       if (this.all.length === 1) out.push(...(up ? [`You are level ${s.level} now!`] : []), ...fresh.map(k => `Learned ${k}.`)); else out.push(`${s.name}${up ? ` is level ${s.level} now` : ''}${fresh.length ? `${up ? ', and' : ''} learned ${fresh.join(' and ')}` : ''}!`);
