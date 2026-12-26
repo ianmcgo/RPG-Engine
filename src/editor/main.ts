@@ -23,6 +23,7 @@ import { starterItems, starterKit } from '../starter/items';
 import { titleSheet } from './titles';
 import { musicScreens } from './music';
 import { scoreMaps } from '../engine/music';
+import { shareSheet } from './share';
 import { debugPanel } from './debug';
 import { store } from './store';
 import { updater, settingsSheet } from './updates';
@@ -536,13 +537,15 @@ addEventListener('paste', e => { const f = [...e.clipboardData?.files ?? []].fin
 // ---- Project ------------------------------------------------------------------------------------
 async function openFile(f: File) { try { await use(load(await f.text())); close(); say(`Opened ${p.name}.`); } catch (e) { close(); say((e as Error).message.includes('JSON') ? 'That is not a project file.' : (e as Error).message); } }
 $<HTMLInputElement>('open').onchange = function () { const i = this as HTMLInputElement; if (i.files?.[0]) openFile(i.files[0]); i.value = ''; };
-async function saveFile() {
-  const filename = (p.name.replace(/[^\w -]+/g, '').trim() || 'project') + '.json', data = save(p), c = (window as unknown as { claude?: { use(n: string): Promise<{ save(o: object): Promise<void> } | null> } }).claude;
+async function saveFile() { say(await giveFile((p.name.replace(/[^\w -]+/g, '').trim() || 'project') + '.json', save(p), 'application/json') ? 'Saved.' : 'The file was not saved.'); }
+/** Hands a file to the person: as a download, or through Claude when the page is open there. */
+async function giveFile(filename: string, data: string, type: string) {
+  const c = (window as unknown as { claude?: { use(n: string): Promise<{ save(o: object): Promise<void> } | null> } }).claude;
   try {
-    if (c) { const d = await c.use('downloads'); if (!d) { say('Saving to a file is not available in this view. Your work is still kept in this browser.'); return; } await d.save({ filename, data }); }
-    else { const a = el('a', { href: URL.createObjectURL(new Blob([data], { type: 'application/json' })), download: filename }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
-    say('Saved.');
-  } catch { say('The file was not saved.'); }
+    if (c) { const d = await c.use('downloads'); if (!d) return false; await d.save({ filename, data }); }
+    else { const a = el('a', { href: URL.createObjectURL(new Blob([data], { type })), download: filename }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+    return true;
+  } catch { return false; }
 }
 function resize(w: number, h: number) {
   const q = m, grab = () => ({ w: q.w, h: q.h, ...Object.fromEntries(LAYERS.map(l => [l, q[l]])) as Record<Layer, Uint32Array> }), old = grab(), fresh = newMap(0, '', w, h, q.ground.some((v, i) => i < 400 && setOf(v) === 1 && tileOf(v) < 3) ? 'grass' : 'empty', p.tilesets);
@@ -585,10 +588,11 @@ function projectSheet() {
     el('h2', { textContent: 'Monsters and battles' }), el('p', { className: 'help flat', textContent: p.monsters.length ? `${p.monsters.slice(0, 6).map(q => q.name).join(', ')}${p.monsters.length > 6 ? ` and ${p.monsters.length - 6} more` : ''}.` : 'What the player can fight, and what everyone can do in a fight.' }), el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Edit monsters', onclick: monsters.list }), el('button', { className: 'soft', textContent: 'Edit skills', onclick: monsters.skills }), el('button', { className: 'soft', textContent: 'Edit effects', onclick: effects.list })),
     el('h2', { textContent: 'Plugins' }), ...(p.plugins.length || plugins.busy() ? [el('div', { className: 'maps' }, ...plugins.list())] : [el('p', { className: 'help flat', textContent: 'Tell Claude what your game should do, like weather, fishing or a pet, and it writes that for you.' })]), el('button', { className: 'soft', textContent: 'New plugin', onclick: plugins.fresh }),
     el('h2', { textContent: 'Variables' }), el('p', { className: 'help flat', textContent: vars.length ? `${vars.slice(0, 6).map(v => v.name).join(', ')}${vars.length > 6 ? ` and ${vars.length - 6} more` : ''}.` : 'Numbers and switches the game remembers, like coins or whether a door is open.' }), el('button', { className: 'soft', textContent: 'Edit variables', onclick: variables.list }),
+    el('h2', { textContent: 'Share your game' }), el('p', { className: 'help flat', textContent: 'Make a file that anyone can play, without this editor.' }), el('button', { className: 'soft', textContent: 'Make a game to share', onclick: () => { finishStroke(); shareSheet({ p: () => p, dlg, back: projectSheet, file: giveFile }); } }),
     el('h2', { textContent: 'Project' }), el('label', {}, 'Name', name),
     el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Save to file', onclick: saveFile }), el('button', { className: 'soft', textContent: 'Open file', onclick: () => $('open').click() }),
       ...([['New project', () => blankProject(30, 24)], ['Load sample village', sampleProject]] as [string, () => Project][]).map(([t, make]) => el('button', { className: 'soft', textContent: t, onclick(this: HTMLButtonElement) { if (!sure) { sure = true; this.textContent = 'Replace this project?'; this.onclick = () => { use(make()); close(); }; } } }))),
-    el('p', { className: 'help flat', textContent: 'Your work is kept in this browser as you go. Save to file to keep a copy or move it to another device.' }),
+    el('p', { className: 'help flat', textContent: 'Your work is kept in this browser as you go. Save to file to keep a copy you can go on editing, here or on another device.' }),
     el('div', { className: 'end' }, el('button', { className: 'go', textContent: 'Done', onclick: close }))));
 }
 function mapSheet() {
@@ -627,7 +631,7 @@ function comeBack(d: unknown) {
 let broke = '', trying: (() => void) | null = null;
 const debug = debugPanel($('debug'), () => shell.game);
 const shell = gameShell({
-  p: () => p, art, saves: { get: (key, n) => store.getGame<Saved>(key, n), put: (key, n, s) => store.putGame(key, n, s) },
+  p: () => p, art, saves: store.saves,
   began: g => { (window as unknown as { game: Game }).game = g; debug.start(); }, ended: () => debug.stop(),
   left: () => { if (broke) say(broke); broke = ''; dirty = true; update.offer(); const back = trying; trying = null; back?.(); },
   fault: (id, why) => broke = `${plugins.broke(id, why)} broke and was switched off. Open Plugins to have it fixed.`,

@@ -44,6 +44,6 @@ const c = await b.newContext(), g = await c.newPage(); g.on('pageerror', e => er
 await g.addInitScript(() => { window.claude = { use: async () => null, hot: { ready: f => f(JSON.parse(sessionStorage.hot ?? 'null')), snapshot: f => { window.grab = () => { sessionStorage.hot = JSON.stringify(f()); }; } } }; });
 let asked = 0; g.on('request', r => { if (r.url().includes('version.json')) asked++; });
 await g.goto(home + 'dist/'); await g.waitForFunction(() => window.grab); await g.click('#play'); await g.evaluate(() => { window.game.give(1, 9); window.game.setSwitch('kept', true); window.grab(); });
-const had = await g.evaluate(() => window.game.self.bag.get(1)); await g.reload(); await g.waitForFunction(() => window.game); assert.equal(await g.evaluate(() => window.game.self.bag.get(1)), had); assert.equal(await g.evaluate(() => window.game.getSwitch('kept')), true);
+const had = await g.evaluate(() => window.game.self.bag.get(1)); await g.reload(); await g.waitForFunction(() => window.game?.self); assert.equal(await g.evaluate(() => window.game.self.bag.get(1)), had); assert.equal(await g.evaluate(() => window.game.getSwitch('kept')), true);
 await g.click('#stop'); await g.click('#settings'); assert.equal(await g.locator('text=Check for updates').count(), 0); assert.equal(asked, 0);
 await b.close(); server.close(); assert.deepEqual(errors, []); console.log('updates: ok');
