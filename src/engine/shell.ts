@@ -1,0 +1,87 @@
+import type { Project } from './project';
+import type { Art } from './render';
+import { Game, Start, Choice, Saved } from './play';
+import { gameMenu } from './menu';
+import { fightScreen } from './fight';
+import { shopScreen } from './shop';
+import { sound } from './sound';
+
+/** What the play screen needs from the page around it: the editor, or an exported game. */
+export interface ShellHost {
+  p(): Project; art: Art;
+  saves: { get(key: string, slot: number): Promise<Saved | null>; put(key: string, slot: number, s: Saved): Promise<boolean> };
+  /** A game has started */
+  began?(g: Game): void;
+  /** The last game has stopped, though another may start at once */
+  ended?(): void;
+  /** The play screen has closed */
+  left?(): void;
+  /** A plugin broke. Gives back what to tell the player. */
+  fault?(id: number, why: string): string;
+}
+const $ = (id: string) => document.getElementById(id)!;
+const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
+
+/** Everything on the play screen: the game with its text boxes, menu, fights and touch buttons. Knows nothing about the editor, so exported games use it unchanged. */
+export function gameShell(host: ShellHost) {
+  const { art } = host; let game: Game | null = null;
+
+  // ---- Talking and choosing
+  let typing = 0, full = '';
+  function speech(s: { name: string; text: string } | null) {
+    const box = $('speech'), out = box.querySelector('p')!; clearInterval(typing); box.hidden = !s; if (!s) return;
+    box.querySelector('strong')!.textContent = s.name; full = s.text; let n = 0; box.classList.remove('done'); out.textContent = '';
+    const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const tick = () => { n = quick ? full.length : n + 1; out.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(typing); box.classList.add('done'); } };
+    tick(); typing = window.setInterval(tick, 24);
+  }
+  function typed() { const box = $('speech'); if (box.classList.contains('done')) return true; clearInterval(typing); box.querySelector('p')!.textContent = full; box.classList.add('done'); return false; }
+  function choice(c: Choice | null) {
+    const box = $('choices'); if (!c) { box.hidden = true; box.replaceChildren(); return; }
+    box.hidden = false; box.replaceChildren(...(c.text ? [make('p', '', c.text)] : []), ...c.options.map((o, i) => { const b = make('button', i === c.at ? 'at' : '', o); b.type = 'button'; b.onclick = () => game?.pick(i); return b; }));
+  }
+  let hinting = 0;
+  function hint(s: string) { const h = $('note'); h.textContent = s; h.hidden = !s; clearTimeout(hinting); if (s) hinting = window.setTimeout(() => { h.hidden = true; }, 2200 + s.length * 45); }
+  /** Buttons that plugins add, beside Talk. */
+  function buttons(list: { plugin: number; id: string; label: string }[]) {
+    $('extra').replaceChildren(...list.map(b => { const k = make('button', '', b.label), up = () => game?.button(b.plugin, b.id, false); k.type = 'button'; k.tabIndex = -1; k.onpointerdown = e => { e.preventDefault(); k.setPointerCapture(e.pointerId); game?.button(b.plugin, b.id, true); }; k.onpointerup = k.onpointercancel = up; return k; }));
+  }
+
+  // ---- Menu and fights
+  const cut = (cls: string, img: HTMLCanvasElement, x: number, y: number, w: number, h: number) => { const c = make('canvas', cls); c.width = w; c.height = h; c.ariaHidden = 'true'; c.getContext('2d')!.drawImage(img, x, y, w, h, 0, 0, w, h); return c; };
+  const icon = (n: number) => cut('pic', art.icons, n * 16, 0, 16, 16), face = (look: number) => cut('face', art.people, 16, Math.min(look, art.people.height / 24 - 1) * 24, 16, 24);
+  const saves = () => Promise.all([0, 1, 2].map(n => host.saves.get(host.p().key, n)));
+  const fight = fightScreen({ root: $('battle'), icon, face, sound, pic: q => art.pic(q), saves, load: s => load(s), restart: () => play() });
+  const blur = () => { (document.activeElement as HTMLElement)?.blur(); }, shop = shopScreen({ root: $('shop'), icon, face, sound, closed: blur });
+  const menu = gameMenu({ root: $('menu'), game: () => game, icon, face, sound, closed: blur, saves, save: (n, s) => host.saves.put(host.p().key, n, s), load: s => load(s) });
+  const openMenu = () => { if (game && !menu.show()) hint('The menu opens once this is over.'); };
+
+  // ---- Starting and stopping
+  /** Takes the running game off the screen. */
+  function clear() { menu.close(); fight.close(); shop.close(); if (!game) return; game.stop(); game = null; speech(null); hint(''); buttons([]); choice(null); host.ended?.(); }
+  function play(start?: Start) {
+    clear(); $('game').hidden = false;
+    game = new Game(host.p(), art, $('screen') as HTMLCanvasElement, { say: speech, typed, battle: b => { hint(''); fight.show(b); }, shop: v => { hint(''); shop.show(v); }, choose: choice, sound, hint, buttons, fault: (id, why) => hint(host.fault?.(id, why) ?? '') }, start);
+    (document.activeElement as HTMLElement)?.blur(); host.began?.(game); return game;
+  }
+  function stop() { clear(); $('game').hidden = true; host.left?.(); }
+  function load(s: Saved) { const p = host.p(), known = p.maps.some(q => q.id === s.map); play(known ? { map: s.map, x: s.x, y: s.y, dir: s.dir, saved: s } : { map: p.hero.map, x: p.hero.x, y: p.hero.y, saved: s }); if (!known) hint('That map is gone, so you are back at the start.'); }
+
+  // ---- Touch and keys
+  $('menuBtn').onclick = openMenu;
+  $('talk').onpointerdown = e => { e.preventDefault(); game?.act(); };
+  $('speech').onclick = () => game?.act();
+  const pad = $('pad'); let thumb: string | null = null;
+  const steer = (e: PointerEvent) => { const b = pad.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2, d = Math.hypot(x, y) < 14 ? null : Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down'; if (d === thumb) return; if (thumb) game?.release(thumb as never); if (d) game?.press(d as never); thumb = d; for (const k of pad.children) k.classList.toggle('on', (k as HTMLElement).dataset.d === d); };
+  pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); steer(e); }); pad.addEventListener('pointermove', e => { if (pad.hasPointerCapture(e.pointerId)) steer(e); });
+  for (const n of ['pointerup', 'pointercancel']) pad.addEventListener(n, () => { if (thumb) game?.release(thumb as never); thumb = null; for (const k of pad.children) k.classList.remove('on'); });
+  $('game').addEventListener('contextmenu', e => e.preventDefault());
+  /** Goes first with every key press. True means that the play screen is up, so nobody else should use it. */
+  function key(e: KeyboardEvent) {
+    if ($('game').hidden) return false;
+    if (fight.open) fight.key(e); else if (shop.open) shop.key(e); else if (menu.open) menu.key(e);
+    else if ((e.key === 'Escape' || e.code === 'KeyX' && !e.ctrlKey && !e.metaKey && !e.altKey) && !e.repeat && !/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName ?? '')) { e.preventDefault(); openMenu(); }
+    return true;
+  }
+  return { play, stop, load, hint, key, get game() { return game; }, /** The play screen is up, whatever is on it */ get open() { return !$('game').hidden; } };
+}
