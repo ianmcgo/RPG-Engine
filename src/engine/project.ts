@@ -54,7 +54,7 @@ export interface GameEvent {
 }
 export const LAYERS = ['ground', 'detail', 'object', 'above'] as const;
 export type Layer = typeof LAYERS[number];
-export interface GameMap { id: number; name: string; w: number; h: number; ground: Uint32Array; detail: Uint32Array; object: Uint32Array; above: Uint32Array; events: GameEvent[]; /** A song, '' for silence, or nothing to leave on what was playing */ music?: string; /** Monsters that turn up while walking here */ wild?: Wild }
+export interface GameMap { id: number; name: string; w: number; h: number; ground: Uint32Array; detail: Uint32Array; object: Uint32Array; above: Uint32Array; events: GameEvent[]; /** A song, '' for silence, or nothing to leave on what was playing */ music?: string; /** Monsters that turn up while walking here */ wild?: Wild; /** 1 on the squares where they turn up. With none marked they turn up everywhere. */ zone: Uint32Array }
 export interface Hero { name: string; look: number; map: number; x: number; y: number; dir: Dir; kit: Kit }
 export interface Project {
   name: string; hero: Hero; maps: GameMap[]; tilesets: Tileset[]; plugins: Plugin[]; items: Item[]; monsters: Monster[]; skills: Skill[]; vars: Variable[];
@@ -124,7 +124,7 @@ function cells(lines: unknown, w: number, h: number): Uint32Array {
 export const save = (p: Project) => JSON.stringify({
   version: VERSION, ...p, old: undefined, bare: undefined, tame: undefined, mute: undefined, sober: undefined,
   // An empty layer is left out.
-  maps: p.maps.map(m => ({ ...m, ...Object.fromEntries(LAYERS.map(l => [l, m[l].some(v => v) ? rows(m[l], m.w, m.h) : undefined])) })),
+  maps: p.maps.map(m => ({ ...m, ...Object.fromEntries(LAYERS.map(l => [l, m[l].some(v => v) ? rows(m[l], m.w, m.h) : undefined])), zone: m.zone.some(v => v) ? rows(m.zone, m.w, m.h) : undefined })),
 }, null, 1);
 
 /** Version 1 had one map with `people` who held a list of dialogue boxes. */
@@ -148,6 +148,6 @@ export function load(text: string, films?: Map<string, string>): Project {
     name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), friends: tidyFriends(d.friends), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows); return good?.length ? { ...rest, moves: good } : rest; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
     title: tidyTitle(d.title),
     music: tidyScore(d.music), clips: tidyClips(d.clips), films: tidyFilms(films && Array.isArray(d.films) ? d.films.map((f: { data?: unknown }) => ({ ...f, data: films.get(String(f?.data).replace(/^kept:/, '')) ?? f?.data })) : d.films), ...(d.music ? {} : { mute: true }),
-    maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), events: m.events ?? [], ...(typeof m.music === 'string' ? { music: m.music } : {}), ...(m.wild ? { wild: tidyWild(m.wild) } : {}) })),
+    maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), zone: cells(m.zone, m.w, m.h).map(v => v ? 1 : 0), events: m.events ?? [], ...(typeof m.music === 'string' ? { music: m.music } : {}), ...(m.wild ? { wild: tidyWild(m.wild) } : {}) })),
   };
 }

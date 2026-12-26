@@ -244,3 +244,5 @@ claude-share{flex:none}
 .reel .skip{position:absolute;right:16px;bottom:16px;animation:reelskip .3s 1s both}@keyframes reelskip{from{opacity:0}}
 .filming>:is(#pad,#talk,#extra,#note),.filming #menuBtn{display:none!important}
 .filmrow{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;align-items:center}.filmrow>:is(img,video){width:112px;height:84px;object-fit:contain;background:#120d1f;border-radius:8px}.filmrow>div{display:grid;gap:4px;min-width:0}
+
+.zone{display:grid;gap:10px;align-content:start;padding:14px;overflow:auto}.zone h2{margin:0}.zone button:disabled{opacity:.5}
