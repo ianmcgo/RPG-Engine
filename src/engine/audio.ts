@@ -5,7 +5,10 @@ const KEPT = 'tile-rpg-maker-volume';
 export const volume: Record<Bus, number> = { music: 7, sound: 7 };
 try { const v = JSON.parse(localStorage.getItem(KEPT) ?? '{}'); for (const b of ['music', 'sound'] as Bus[]) if (v[b] >= 0 && v[b] <= 10) volume[b] = v[b]; } catch { /* storage is blocked, so the usual loudness it is */ }
 let ctx: AudioContext | null = null; const buses = {} as Record<Bus, GainNode>;
-const loud = (b: Bus) => (volume[b] / 7) ** 2;
+let ducked = false;
+const loud = (b: Bus) => b === 'music' && ducked ? 0 : (volume[b] / 7) ** 2;
+/** Keeps the music quiet while something else is to be heard. */
+export function duck(on: boolean) { if (ducked === on) return; ducked = on; if (ctx) buses.music.gain.setTargetAtTime(loud('music'), ctx.currentTime, .12); }
 /** Browsers only allow sound once the page has been touched, so before that this may be asleep. */
 export function audio() {
   if (!ctx) {

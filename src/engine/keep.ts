@@ -5,5 +5,6 @@ export function keep(name: string, box: string) {
   const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => { const d = await db(); try { return await new Promise<T>((ok, no) => { const t = d.transaction(box, mode), r = fn(t.objectStore(box)); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } };
   const put = async (key: string, v: unknown) => { try { await run('readwrite', s => s.put(v, key)); return true; } catch { return false; } };
   const get = async <T>(key: string): Promise<T | undefined> => { try { return await run('readonly', s => s.get(key)); } catch { return undefined; } };
-  return { put, get, /** Saved games, by project and slot */ saves: { put: (key: string, slot: number, v: Saved) => put(`game-${key}-${slot}`, v), get: async (key: string, slot: number) => await get<Saved>(`game-${key}-${slot}`) ?? null } };
+  const drop = async (key: string) => { try { await run('readwrite', s => s.delete(key)); } catch { /* it stays, and does no harm */ } };
+  return { put, get, drop, /** Saved games, by project and slot */ saves: { put: (key: string, slot: number, v: Saved) => put(`game-${key}-${slot}`, v), get: async (key: string, slot: number) => await get<Saved>(`game-${key}-${slot}`) ?? null } };
 }

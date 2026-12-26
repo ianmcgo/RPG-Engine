@@ -9,6 +9,7 @@ import { listed, lower } from './effects';
 import { BEAST, Scene } from './foes';
 import type { Bout } from './fight';
 import type { Visit } from './shop';
+import { PLACES, Place, Reel, Showing } from './films';
 import { STEPS, compare, names, Step, Cond, Play, Run, Wait } from './steps';
 
 const STEP: Record<Dir, [number, number]> = { down: [0, 1], left: [-1, 0], right: [1, 0], up: [0, -1] };
@@ -29,6 +30,8 @@ export interface Hooks { say(s: Speech | null): void; typed(): boolean; choose(c
   end?(e: { title: string; text: string }): void;
   /** Shows a shop until it calls `close`. Without this shops are skipped. */
   shop?(v: Visit): void;
+  /** Puts a GIF or video on the screen. Without this they are skipped. */
+  film?(s: Showing): Reel;
   /** The buttons that plugins put on the screen have changed */
   buttons?(list: { plugin: number; id: string; label: string }[]): void;
   /** A plugin broke and was stopped. The game goes on without it. */
@@ -39,8 +42,10 @@ export interface Options { manual?: boolean }
 interface Running { who: Actor; run: Run; wait: Wait | null; step: Step | null }
 export interface Start { map: number; x: number; y: number; dir?: Dir; saved?: Saved }
 /** A saved game: everything that changes while playing. */
-export interface Saved { v: 1; at: number; place: string; level: number; time: number; map: number; x: number; y: number; dir: Dir; switches: [string, boolean][]; numbers: [string, number][]; done: string[]; gone: string[]; looks: [string, number][]; armed: number[]; hero: number; self: ReturnType<Self['pack']>; party?: PackedParty; song?: string; /** What plugins keep, by their number */ plugins?: Record<number, string> }
+export interface Saved { v: 1; at: number; place: string; level: number; time: number; map: number; x: number; y: number; dir: Dir; switches: [string, boolean][]; numbers: [string, number][]; done: string[]; gone: string[]; looks: [string, number][]; armed: number[]; hero: number; self: ReturnType<Self['pack']>; party?: PackedParty; song?: string; /** Films that stay until they are hidden */ films?: Screening[]; /** What plugins keep, by their number */ plugins?: Record<number, string> }
 
+/** A film as it is asked for, which is also how one that stays is kept in a saved game */
+interface Screening { film: number; where: Place; wide: number; sound: Showing['sound']; time: 'once' | 'secs' | 'stay'; /** Whose place on the map it has */ key: string }
 /** Names under which people keep money */
 const MONEY = /^(coins?|gold|money|cash|gil)$/i;
 
@@ -67,6 +72,8 @@ export class Game implements Play {
   fighting: Bout | null = null; private steps = 0; private paces = 0; private sting = 0;
   /** The shop that is open */
   shopping: Visit | null = null;
+  /** What is on the screen, one for each place */
+  private films = new Map<string, Screening & { reel: Reel; age: number; left: number; skip: boolean }>(); private watching = '';
   /** Stands still while the menu is open */
   halted = false;
   private people: Actor[] = []; private flags; private view!: MapView; private sets: Map<number, Tileset>;
@@ -85,7 +92,7 @@ export class Game implements Play {
     this.party = new Party(p); this.self = this.party.lead;
     const s = start?.saved, first = starts(p); this.switches = new Map(first.switches); this.numbers = new Map(first.numbers);
     if (s) { /* Variables added since the game was saved keep their start. */ for (const [n, on] of s.switches) this.switches.set(n, on); for (const [n, v] of s.numbers) this.numbers.set(n, v); this.done = new Set(s.done); this.gone = new Set(s.gone); this.looks = new Map(s.looks); this.time = s.time; this.hero.look = s.hero; this.party.unpack(s.self, s.party); }
-    this.enter(at.map); if (s?.song !== undefined && s.song !== this.song) { this.song = s.song; hooks.music?.(s.song); } if (s) this.armed = new Set(s.armed);
+    this.enter(at.map); if (s?.song !== undefined && s.song !== this.song) { this.song = s.song; hooks.music?.(s.song); } if (s) this.armed = new Set(s.armed); for (const f of Array.isArray(s?.films) ? s.films : []) if (PLACES.includes(f?.where)) this.screen({ ...f, time: 'stay' }, false, false, 0);
     this.hero.x = Math.min(this.hero.x, this.map.w - 1); this.hero.y = Math.min(this.hero.y, this.map.h - 1);
     this.runners = p.plugins.filter(g => g.on).map(g => new Runner(g.id, g.code, g.values, { cmd: (r, c) => this.command(r, c), fault: (r, m) => { this.note(`Plugin ${g.meta.name} stopped: ${m}`); hooks.fault?.(r.id, m); } }));
     this.kept = { ...s?.plugins }; for (const r of this.runners) r.saved = this.kept[r.id] ?? '';
@@ -104,7 +111,7 @@ export class Game implements Play {
     addEventListener('blur', () => { this.held = []; }, o);
     this.raf = requestAnimationFrame(this.loop);
   }
-  stop() { this.running = false; for (const r of this.runners) r.stop(); cancelAnimationFrame(this.raf); this.off.abort(); }
+  stop() { this.running = false; this.unscreen(() => true); for (const r of this.runners) r.stop(); cancelAnimationFrame(this.raf); this.off.abort(); }
   press(d: Dir) {
     if (this.choice) { const c = this.choice, n = c.options.length; if (d === 'up' || d === 'down') { c.at = (c.at + (d === 'up' ? n - 1 : 1)) % n; this.hooks.choose(c); } return; }
     this.held = this.held.filter(h => h !== d); this.held.push(d);
@@ -115,6 +122,7 @@ export class Game implements Play {
   get current() { return this.now && { event: this.now.who.ev!, step: this.now.step }; }
 
   private enter(id: number) {
+    this.unscreen(f => f.where === 'this');
     this.map = this.p.maps.find(m => m.id === id) ?? this.p.maps[0]; this.view = new MapView(this.p, this.map, this.art); this.armed.clear(); this.pace(); if (this.map.music !== undefined && this.map.music !== this.song) this.tune(this.map.music);
     this.people = this.map.events.map(ev => { const k = `${this.map.id}:${ev.id}`; return { key: k, ev, look: this.looks.get(k) ?? ev.look, tile: this.looks.has(k) ? 0 : ev.tile ?? 0, x: ev.x, y: ev.y, dir: ev.dir, t: 0, moving: false, walked: 0, wait: 1 + Math.random() * 2, there: true }; });
     this.appear();
@@ -126,6 +134,7 @@ export class Game implements Play {
   act() {
     if (this.choice) { this.pick(this.choice.at); return; }
     if (this.speech) { if (this.hooks.typed()) { this.speech = null; this.hooks.say(null); } return; }
+    if (this.skip()) return;
     if (this.hero.moving || this.now || this.frozen) return;
     const [dx, dy] = STEP[this.hero.dir], here = (x: number, y: number) => this.people.find(a => a.there && a.ev!.trigger === 'act' && a.ev!.steps.length && this.at(a, x, y));
     const who = here(this.hero.x + dx, this.hero.y + dy) ?? here(this.hero.x, this.hero.y);
@@ -133,6 +142,8 @@ export class Game implements Play {
     if (who.look >= 0 && !who.tile) who.dir = BACK[this.hero.dir];
     this.begin(who);
   }
+  /** Ends the film that the game waits for, if that is allowed. False when there is none. */
+  skip() { const f = this.films.get(this.watching); if (!f) return false; if (f.skip && f.age > .5) { this.unscreen(q => q === f); this.note('Skipped the rest of it'); } return true; }
   pick(n: number) { if (!this.choice) return; this.answer = n; this.note(`Answered “${this.choice.options[n]}”`); this.choice = null; this.hooks.choose(null); }
 
   // ---- Running events
@@ -203,6 +214,7 @@ export class Game implements Play {
       case 'hint': this.hooks.hint?.(String(a).slice(0, 140)); break;
       case 'turn': { const q = this.someone(a); if (q && DIRS.includes(b as Dir) && !q.moving) q.dir = b as Dir; break; }
       case 'look': { const q = this.someone(a); if (q) { q.look = Number(b); q.tile = 0; if (q.ev) this.looks.set(q.key, q.look); } break; }
+      case 'film': { const f = a === null ? null : this.filmOf(a); if (f !== undefined) this.unscreen(q => !f || q.film === f.id); break; }
       case 'hide': { const q = this.someone(a); if (q?.ev) { if (b) this.gone.add(q.key); else this.gone.delete(q.key); this.appear(); } break; }
       case 'button': { const t = r.buttons[String(a)], v = b as { shown?: boolean; label?: string }; if (t) { if (v.shown !== undefined) t.shown = !!v.shown; if (v.label !== undefined) t.label = String(v.label).slice(0, 14); } break; }
       case 'event': { const q = this.someone(a); if (q?.ev && q.there && !this.now) this.begin(q); break; }
@@ -223,6 +235,7 @@ export class Game implements Play {
       if (ask.op === 'battle') { const o = (b ?? {}) as { run?: boolean; over?: boolean }, ids = (Array.isArray(a) ? a : [a]).map(w => { const m = this.p.monsters.find(m => m.id === w || typeof w === 'string' && m.name.toLowerCase() === w.trim().toLowerCase()); if (!m) this.note(`There is no monster called ${String(w)}`); return m?.id ?? 0; }); answer = yield* this.fight(ids, o.run !== false, o.over !== false); }
       if (ask.op === 'shop') { const o = (b ?? {}) as { sell?: boolean; percent?: number }, ids = (Array.isArray(a) ? a : [a]).map(w => { const i = this.self.item(w); if (!i) this.note(`There is no item called ${String(w)}`); return i?.id ?? 0; }); answer = yield* this.shop(ids, o.sell !== false, Math.max(0, Number(o.percent ?? 100) || 0)); }
       if (ask.op === 'walk') { const q = this.someone(a); if (q && DIRS.includes(b as Dir)) for (let n = Math.min(99, Number(c)); n > 0; n--) { let left = 1; yield { until: dt => q.moving || this.start(q, b as Dir) || (left -= dt) <= 0 }; yield { until: () => !q.moving }; } }
+      if (ask.op === 'film') answer = yield* this.showFilm(a, (b ?? {}) as Record<string, unknown>);
       if (ask.op === 'steps' && (yield* all(a as Step[])) === 'stop') return 'stop';
       r.reply(call, answer);
     }
@@ -234,7 +247,7 @@ export class Game implements Play {
   private runPlugins(dt: number) {
     if (!this.runners.length) return;
     const at = (a: Actor) => { const [dx, dy] = a.moving ? STEP[a.dir] : [0, 0]; return { x: a.x, y: a.y, px: (a.x + dx * a.t) * 16, py: (a.y + dy * a.t) * 16, dir: a.dir, moving: a.moving, look: a.tile ? -1 : a.look }; };
-    const s = { time: this.time, busy: !!this.now, player: { ...at(this.hero), name: this.p.hero.name }, people: this.people.filter(a => a.there).map(a => ({ id: a.ev!.id, name: a.ev!.name, ...at(a) })), map: { id: this.map.id, name: this.map.name, w: this.map.w, h: this.map.h }, maps: this.p.maps.map(m => ({ id: m.id, name: m.name })), monsters: this.p.monsters.map(m => ({ id: m.id, name: m.name })), view: this.view0, screen: this.screen0 };
+    const s = { time: this.time, busy: !!this.now, player: { ...at(this.hero), name: this.p.hero.name }, people: this.people.filter(a => a.there).map(a => ({ id: a.ev!.id, name: a.ev!.name, ...at(a) })), map: { id: this.map.id, name: this.map.name, w: this.map.w, h: this.map.h }, maps: this.p.maps.map(m => ({ id: m.id, name: m.name })), monsters: this.p.monsters.map(m => ({ id: m.id, name: m.name })), films: this.p.films.map(f => ({ id: f.id, name: f.name })), view: this.view0, screen: this.screen0 };
     const solid = () => { const o = new Uint8Array(this.map.w * this.map.h); for (let i = 0; i < o.length; i++) o[i] = +isSolid(this.map, this.flags, i % this.map.w, Math.floor(i / this.map.w)); return o; };
     for (const r of this.runners) {
       const held = Object.fromEntries(Object.keys(r.buttons).map(id => [id, !!this.heldButtons[`${r.id}.${id}`]]));
@@ -288,7 +301,7 @@ export class Game implements Play {
   /** The game's money, if it keeps any under a usual name */
   money(): [string, number] | null { const hit = [...this.numbers].find(([n]) => MONEY.test(n)); return hit ? [hit[0][0].toUpperCase() + hit[0].slice(1), hit[1]] : null; }
   snapshot(): Saved {
-    const h = this.hero; return { v: 1, at: Date.now(), place: this.map.name, level: this.self.level, time: this.time, map: this.map.id, x: h.x, y: h.y, dir: h.dir, switches: [...this.switches], numbers: [...this.numbers], done: [...this.done], gone: [...this.gone], looks: [...this.looks], armed: [...this.armed], hero: h.look, self: this.self.pack(), party: this.party.pack(), song: this.song, plugins: { ...this.kept, ...Object.fromEntries(this.runners.filter(r => r.saved).map(r => [r.id, r.saved])) } };
+    const h = this.hero; return { v: 1, at: Date.now(), place: this.map.name, level: this.self.level, time: this.time, map: this.map.id, x: h.x, y: h.y, dir: h.dir, switches: [...this.switches], numbers: [...this.numbers], done: [...this.done], gone: [...this.gone], looks: [...this.looks], armed: [...this.armed], hero: h.look, self: this.self.pack(), party: this.party.pack(), song: this.song, films: [...this.films.values()].filter(f => f.time === 'stay').map(({ film, where, wide, sound, time, key }) => ({ film, where, wide, sound, time, key })), plugins: { ...this.kept, ...Object.fromEntries(this.runners.filter(r => r.saved).map(r => [r.id, r.saved])) } };
   }
 
   // ---- Battles
@@ -316,7 +329,7 @@ export class Game implements Play {
         out.push(...ups, ...still.map(q => `${this.party.all.length > 1 ? `${q.name} is` : 'You are'} still ${listed(q.state.map(lower))}.`)); this.appear(); return out;
       },
     };
-    this.fighting = bout; this.note(`Battle: ${foes.map(m => m.name).join(', ')}`); this.hooks.battle(bout); yield { until: () => !this.fighting };
+    this.fighting = bout; for (const f of this.films.values()) f.reel.hold(true); this.note(`Battle: ${foes.map(m => m.name).join(', ')}`); this.hooks.battle(bout); yield { until: () => !this.fighting }; for (const f of this.films.values()) f.reel.hold(false);
     const how = bout.battle.result ?? 'won'; this.party.rise(); this.note(`Battle ${how}`); this.hooks.music?.(this.song, true); this.fade(false); yield { until: () => !this.fading }; return how;
   }
   *shop(ids: number[], sells: boolean, percent: number): Generator<Wait, number, void> {
@@ -345,6 +358,26 @@ export class Game implements Play {
     if (++this.paces % 4) return; let hurt = false;
     for (const q of this.party.all) for (const e of q.state) if (e.stays && e.hp) { const was = q.hp; q.heal('hp', Math.sign(e.hp) * Math.max(1, Math.round(q.stats().hp * Math.abs(e.hp) / 400))); if (q.hp < was) hurt = true; } if (hurt) this.sting = 1;
   }
+
+  // ---- GIFs and videos
+  private filmOf(who: unknown) { const f = this.p.films.find(q => q.id === who || typeof who === 'string' && q.name.toLowerCase() === who.trim().toLowerCase()); if (!f) this.note(who ? `There is no GIF or video called ${String(who)}` : 'Skipped a GIF or video, because none is picked'); return f; }
+  private unscreen(which: (f: Screening) => boolean) { for (const [k, f] of this.films) if (which(f)) { this.films.delete(k); f.reel.end(); } }
+  private screen(s: Screening, waits: boolean, skip: boolean, seconds: number) {
+    const film = this.p.films.find(q => q.id === s.film); if (!film || !this.hooks.film) return null;
+    // Each place has room for one, so a new one takes over from the old.
+    const place = s.where === 'this' ? s.key : s.where; this.unscreen(f => this.films.get(place) === f);
+    this.films.set(place, { ...s, reel: this.hooks.film({ film, where: s.where, wide: s.wide, once: s.time === 'once', sound: s.sound, skip, waits }), age: 0, left: s.time === 'secs' ? seconds : Infinity, skip }); return place;
+  }
+  /** Shows a film, and waits for it if that is asked for. False when the player skipped it or it could not be shown. */
+  private *showFilm(who: unknown, o: Record<string, unknown>): Generator<Wait, boolean, void> {
+    const film = this.filmOf(who); if (!film) return false;
+    const a = this.now?.who, time = o.time === 'secs' || o.time === 'stay' ? o.time : 'once', asked = PLACES.includes(o.where as Place) ? o.where as Place : 'mid', where = asked === 'this' && (!a || a.stand) ? 'player' : asked, map = where === 'this' || where === 'player', waits = o.wait !== false && time !== 'stay';
+    const wide = Math.max(map ? .25 : 5, Math.min(map ? 40 : 100, Number(o.width ?? (map ? 2 : 80)) || 1)), place = this.screen({ film: film.id, where, wide, sound: o.sound === 'mix' || o.sound === 'no' ? o.sound : 'alone', time, key: where === 'this' ? a!.key : '' }, waits, o.skip !== false, Math.max(.1, Math.min(600, Number(o.seconds) || 0)));
+    if (!place) return false; this.note(`Showing ${film.name}`); if (!waits) return true;
+    const mine = this.films.get(place)!; this.held = []; this.watching = place; yield { until: () => this.films.get(place) !== mine }; this.watching = ''; return mine.reel.over || mine.left <= 0;
+  }
+  /** Takes films off once they are over. */
+  private reels(dt: number) { for (const f of this.films.values()) { f.age += dt; f.left -= dt; } this.unscreen(f => { const q = f as Screening & { reel: Reel; left: number }; return q.reel.over || q.left <= 0; }); }
 
   // ---- Music
   /** What plays on the map now */
@@ -450,6 +483,7 @@ export class Game implements Play {
     if (!this.running) return;
     const dt = Math.min(0.05, (now - (this.last || now)) / 1000); this.last = now;
     if (this.fighting) this.advance(dt); else if (this.shopping) { this.advance(dt); this.draw(); } else if (!this.halted) this.frame(dt); else this.draw();
+    if (this.films.size && !this.fighting && !this.paused) this.reels(dt);
     this.frames.push(performance.now() - now); if (this.frames.length > 600) this.frames.shift();
     this.raf = requestAnimationFrame(this.loop);
   };
@@ -484,6 +518,7 @@ export class Game implements Play {
         this.art.person(ctx, a.look, a.dir, f, x - camX, y - camY, cell);
       }
     }, 100);
+    for (const f of this.films.values()) if (f.where === 'this' || f.where === 'player') { const a = f.where === 'player' ? this.hero : this.people.find(q => q.key === f.key), [x, y] = a ? spot(a) : [0, 0]; f.reel.at((x - camX + cell / 2) / dpr, (y - camY + cell) / dpr, f.wide * cell / dpr, !!a?.there); }
     for (const r of this.runners) this.paint(ctx, r.world, -camX, -camY, s);
     this.tints(ctx, w, h, camX, camY, s);
     // The display starts below the Edit button and a little in from the side.
