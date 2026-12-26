@@ -1,0 +1,165 @@
+import type { Saved } from './play';
+import type { Item } from './items';
+import { Battle, Action, Beat, HERO } from './battle';
+import { Monster, Scene, Skill, ELEMENT_NAMES } from './foes';
+import { backdrop } from './backdrop';
+import { clock } from './menu';
+
+/** One fight, as the game hands it over. */
+export interface Bout {
+  battle: Battle; scene: Exclude<Scene, 'auto'>; floor: HTMLCanvasElement | null; name: string; look: number;
+  /** Losing ends the game, rather than letting the event carry on */
+  over: boolean;
+  /** Gives the player what was won, and says so */
+  reward(): string[];
+  /** Gives back what was used up, heals the player and starts the fight again */
+  retry(): Battle;
+  close(): void;
+}
+export interface FightHost { root: HTMLElement; icon(n: number): HTMLElement; face(look: number): HTMLElement; pic(m: Monster): HTMLCanvasElement; sound(kind: string): void; saves(): Promise<(Saved | null)[]>; load(s: Saved): void; restart(): void }
+
+const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
+const COLORS: Record<string, string[]> = { '': ['#ffffff', '#ffe9a0'], fire: ['#ff7a2c', '#ffcf5a', '#ffefb0'], ice: ['#8fe0ff', '#d8f6ff', '#5aa8f0'], bolt: ['#fff27a', '#ffffff', '#ffd23c'], holy: ['#fff6c8', '#ffffff', '#ffe08a'], dark: ['#9a5ad0', '#5a2a8a', '#d09aff'], heal: ['#8be67a', '#d8ffc8', '#ffffff'] };
+interface Spark { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }
+/** Art pixels. A bigger picture is shrunk to this height, and small ones keep their own size. */
+const TALLEST = 72, SHRUNK = 64;
+
+/** The battle screen. Knows nothing about the editor, so exported games can use it too. */
+export function fightScreen(host: FightHost) {
+  const cv = make('canvas'), marks = make('div', 'foes'), scene = make('div', 'scene', cv, marks), who = make('div', 'who'), body = make('div', 'body'), panel = make('div', 'panel2', who, body);
+  host.root.append(scene, panel); host.root.hidden = true;
+  let bout: Bout | null = null, raf = 0, last = 0, back: HTMLCanvasElement | null = null, backKey = '', s = 4, hurry: (() => void) | null = null, undo: (() => void) | null = null, turn = 0;
+  let shown = { hp: 0, mp: 0, foes: [] as number[], ready: [] as boolean[] }, sparks: Spark[] = [], jolt = 0, red = 0;
+  let poses: { x: number; feet: number; flash: number; push: number; step: number; gone: number; swing: number }[] = [];
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const button = (text: string, fn: () => void, note = '', pic?: Node) => { const b = make('button', '', ...(pic ? [pic] : []), make('span', 'name', text), ...(note ? [make('span', 'note', note)] : [])); b.type = 'button'; b.onclick = fn; return b; };
+  const focus = (e?: Element | null) => (e as HTMLElement)?.focus({ preventScroll: true });
+
+  // ---- The picture
+  const size = (m: Monster) => { const p = host.pic(m), k = p.height > TALLEST ? SHRUNK / p.height : 1; return { p, w: p.width * k, h: p.height * k, soft: k < 1 }; };
+  function place() {
+    if (!bout) return; const dpr = devicePixelRatio || 1, w = Math.round(scene.clientWidth * dpr), h = Math.round(scene.clientHeight * dpr); if (!w || !h) return;
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    const foes = bout.battle.foes, all = foes.map(f => size(f.m)), wide = all.reduce((n, q) => n + q.w + 8, 8), tall = Math.max(...all.map(q => q.h)) + 58;
+    s = Math.max(1, Math.floor(Math.min(w / Math.max(104, wide), h / Math.max(104, tall)))); const aw = Math.ceil(w / s), ah = Math.ceil(h / s), horizon = Math.round(ah * .55), key = [aw, ah, bout.scene, turn].join();
+    if (key !== backKey) { backKey = key; back = backdrop(aw, ah, horizon, bout.scene, bout.floor); }
+    const total = all.reduce((n, q) => n + q.w, 0), gap = Math.min(26, (aw - total) / (all.length + 1)), feet = Math.round(ah * (ah * s / dpr < 260 ? .76 : .8)); let x = (aw - total - gap * (all.length - 1)) / 2;
+    all.forEach((q, i) => { Object.assign(poses[i], { x: x + q.w / 2, feet: feet - (i % 2 ? 6 : 0) }); const b = marks.children[i] as HTMLElement, wideEnough = Math.max(q.w + gap, 40); if (b) { b.style.left = `${(x + q.w / 2 - wideEnough / 2) * s / dpr}px`; b.style.width = `${wideEnough * s / dpr}px`; b.style.top = `${(feet - (i % 2 ? 6 : 0) - q.h - 4) * s / dpr}px`; b.style.height = `${(q.h + 4 + (i % 2 ? 6 : 0)) * s / dpr + 48}px`; } x += q.w + gap; });
+  }
+  const white = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  const ghost = (p: HTMLCanvasElement) => { let c = white.get(p); if (!c) { c = make('canvas'); c.width = p.width; c.height = p.height; const x = c.getContext('2d')!; x.drawImage(p, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); white.set(p, c); } return c; };
+  function draw(now: number) {
+    if (!bout) return; raf = requestAnimationFrame(draw); const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; place(); if (!back) return;
+    const ctx = cv.getContext('2d', { alpha: false })!, still = calm(); jolt = Math.max(0, jolt - dt); red = Math.max(0, red - dt * 2.5);
+    const shake = jolt && !still ? Math.round(Math.sin(now / 16) * 3) * s : 0; ctx.imageSmoothingEnabled = false; ctx.fillStyle = '#120d1f'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(back, shake, 0, back.width * s, back.height * s);
+    bout.battle.foes.forEach((f, i) => {
+      const q = poses[i], z = size(f.m); q.flash = Math.max(0, q.flash - dt); q.push = Math.max(0, q.push - dt * 5); q.step = Math.max(0, q.step - dt * 3.2); q.swing = Math.max(0, q.swing - dt * 3.6);
+      if (shown.foes[i] <= 0) q.gone = Math.min(1, q.gone + dt * 1.8); if (q.gone >= 1) return;
+      const breathe = still || q.gone ? 0 : Math.sin(now / 420 + i * 1.7) * .5 + .5 > .5 ? 1 : 0, tremble = shown.ready[i] && !still ? Math.round(Math.sin(now / 28)) : 0;
+      // Breathing squashes a picture by one art pixel, so its feet stay where they are.
+      const x = Math.round((q.x - z.w / 2 + tremble + Math.sin(q.push * 20) * q.push * 4) * s) + shake, tall = Math.round(z.h - breathe) * s, y = Math.round((q.feet + Math.sin(q.step * Math.PI) * 9 + q.gone * 6) * s) - tall;
+      ctx.globalAlpha = 1 - q.gone; ctx.fillStyle = 'rgba(24,14,40,.34)'; ctx.beginPath(); ctx.ellipse(q.x * s + shake, (q.feet - .5) * s, z.w * .44 * s, Math.max(2.5, z.w * .1) * s, 0, 0, 7); ctx.fill();
+      ctx.imageSmoothingEnabled = z.soft; ctx.drawImage(z.p, x, y, z.w * s, tall); if (q.flash > 0 || shown.ready[i] && !still && Math.sin(now / 130) > .4) { ctx.globalAlpha *= q.flash > 0 ? .85 : .35; ctx.drawImage(ghost(z.p), x, y, z.w * s, tall); } ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
+      if (q.swing) { // a blade of light across it, thick in the middle
+        const t = 1 - q.swing, r = Math.min(30, z.h * .55), cx = q.x, cy = q.feet - z.h / 2; ctx.fillStyle = '#fff'; for (let k = -10; k <= 10; k++) { const a = k / 10; if (a > t * 3 - 1 || a < t * 3 - 2.2) continue; const d = Math.max(1, Math.round((1 - Math.abs(a)) * 4)); ctx.fillRect(Math.round(cx + a * r) * s, Math.round(cy + a * r * .8 - Math.cos(a * 1.5) * 5) * s, 3 * s, d * s); }
+      }
+    });
+    sparks = sparks.filter(k => (k.life -= dt) > 0); for (const k of sparks) { k.x += k.vx * dt; k.y += k.vy * dt; ctx.fillStyle = k.color; const d = k.life < .15 ? 1 : k.size; ctx.fillRect(Math.round(k.x) * s, Math.round(k.y) * s, d * s, d * s); }
+    if (red) { ctx.fillStyle = `rgba(214,40,70,${red * .4})`; ctx.fillRect(0, 0, cv.width, cv.height); }
+  }
+  function burst(i: number, kind: string, many = 26) {
+    const list = COLORS[kind] ?? COLORS[''], q = poses[i], z = i >= 0 ? size(bout!.battle.foes[i].m) : null, w = z?.w ?? cv.width / s * .8, h = z?.h ?? 20, x0 = q?.x ?? cv.width / s / 2, y0 = q?.feet ?? cv.height / s;
+    if (kind === 'bolt') { let x = x0; for (let y = 0; y < y0 - 4; y += 2) { x += Math.round(Math.random() * 6 - 3); if (Math.abs(x - x0) > 9) x = x0; for (let d = 0; d < 2; d++) sparks.push({ x: x + d, y: y + d, vx: 0, vy: 0, life: .22 + Math.random() * .1, color: list[d], size: 2 }); } }
+    for (let n = 0; n < many; n++) { const up = kind === 'fire' || kind === 'heal' || kind === 'holy'; sparks.push({ x: x0 + (Math.random() - .5) * w * .9, y: y0 - Math.random() * h, vx: (Math.random() - .5) * (up ? 14 : 70), vy: up ? -20 - Math.random() * 40 : (Math.random() - .6) * 60, life: .3 + Math.random() * .4, color: list[Math.floor(Math.random() * list.length)], size: Math.random() > .5 ? 2 : 1 }); }
+  }
+  function float(to: number, text: string, cls: string) {
+    const e = make('b', 'float ' + cls, text), dpr = devicePixelRatio || 1; const x = to >= 0 ? poses[to].x * s / dpr : scene.clientWidth / 2, y = to >= 0 ? (poses[to].feet - size(bout!.battle.foes[to].m).h * .7) * s / dpr : scene.clientHeight - 44;
+    e.style.left = `${x}px`; e.style.top = `${y}px`; scene.append(e); setTimeout(() => e.remove(), 1000);
+  }
+
+  // ---- Who is doing how
+  const bar = (name: string, now: number, most: number, cls: string) => { const fill = make('i'); fill.style.width = `${most ? Math.max(0, Math.min(100, now / most * 100)) : 0}%`; return make('div', 'bar ' + cls, make('span', '', name), make('div', 'track', fill), make('span', 'num', `${now}/${most}`)); };
+  function status() {
+    if (!bout) return; const me = bout.battle.self, t = me.stats(), low = shown.hp <= t.hp * .25;
+    const face = who.querySelector('.face') ?? host.face(bout.look); who.replaceChildren(face, make('div', 'bars', make('div', 'title', make('b', '', bout.name), make('span', '', `Level ${me.level}`)), bar('HP', shown.hp, t.hp, low ? 'hp low' : 'hp'), bar('MP', shown.mp, t.mp, 'mp')));
+    [...marks.children].forEach((b, i) => { const f = bout!.battle.foes[i], hp = Math.max(0, shown.foes[i]); (b as HTMLElement).hidden = hp <= 0; (b.querySelector('i') as HTMLElement).style.width = `${hp / f.m.hp * 100}%`; b.setAttribute('aria-label', `${f.name}, ${Math.ceil(hp / f.m.hp * 100)} percent health`); b.classList.toggle('ready', !!shown.ready[i]); });
+  }
+  const now = () => { const b = bout!.battle; shown = { hp: b.self.hp, mp: b.self.mp, foes: b.foes.map(f => f.hp), ready: b.foes.map(f => f.ready) }; status(); };
+  const pickable = (on: boolean) => { marks.classList.toggle('pick', on); for (const b of marks.children) (b as HTMLButtonElement).tabIndex = on ? 0 : -1; };
+
+  // ---- What the player can do
+  let tap: ((i: number) => void) | null = null;
+  function list(kind: string, ...kids: Node[]) { body.className = 'body ' + kind; body.replaceChildren(...kids); body.scrollTop = 0; }
+  function commands(at = 0) {
+    const b = bout!.battle, me = b.self; undo = null; pickable(false); tap = i => act({ do: 'attack', at: i });
+    const things = [...me.bag].map(([id, n]) => [me.item(id)!, n] as const).filter(([i]) => i?.kind === 'use'), known = me.known;
+    const run = button('Run', () => act({ do: 'run' }), b.canRun ? `${Math.round(b.odds * 100)}% chance` : 'No way out'); run.disabled = !b.canRun;
+    const skills = button('Skills', () => skillList(known), known.length ? '' : 'None yet'), items = button('Items', () => itemList(things), things.length ? '' : 'None'); skills.disabled = !known.length; items.disabled = !things.length;
+    list('cmds', button('Attack', () => target(i => ({ do: 'attack', at: i }), () => commands(0))), skills, items, button('Guard', () => act({ do: 'guard' }), 'Half damage'), run); focus(body.children[at]);
+  }
+  const amount = (k: Skill) => { const n = bout!.battle.self.amount(k); return [k.kind === 'heal' ? `Heals ${n}` : k.kind === 'magic' ? `${n} damage` : `${n}% attack`, k.element && ELEMENT_NAMES[k.element], k.all && k.kind !== 'heal' && 'everyone'].filter(Boolean).join(', '); };
+  function skillList(known: Skill[]) {
+    const b = bout!.battle; undo = () => commands(1); tap = null;
+    list('list', ...known.map(k => { const e = button(k.name, () => k.kind === 'heal' ? act({ do: 'skill', skill: k, at: 0 }) : k.all ? act({ do: 'skill', skill: k, at: 0 }) : target(i => ({ do: 'skill', skill: k, at: i }), () => skillList(known)), amount(k)); e.append(make('span', 'cost', `${k.mp} MP`)); e.disabled = k.mp > b.self.mp || k.kind === 'heal' && b.self.hp >= b.self.stats().hp; return e; }), button('Back', undo)); focus(body.querySelector('button:not(:disabled)'));
+  }
+  function itemList(things: (readonly [Item, number])[]) {
+    const me = bout!.battle.self; undo = () => commands(2); tap = null;
+    list('list', ...things.map(([i, n]) => { const e = button(i.name, () => act({ do: 'item', item: i }), [i.hp && `${i.hp} HP`, i.mp && `${i.mp} MP`].filter(Boolean).join(', '), host.icon(i.icon)); e.append(make('span', 'cost', `×${n}`)); e.disabled = !me.useful(i); return e; }), button('Back', undo)); focus(body.querySelector('button:not(:disabled)'));
+  }
+  function target(what: (i: number) => Action, from: () => void) {
+    const up = bout!.battle.standing; if (up.length === 1) { act(what(up[0])); return; }
+    undo = from; tap = i => act(what(i)); list('ask', make('p', '', 'Which one?'), button('Back', from)); pickable(true); focus(marks.children[up[0]]);
+  }
+
+  // ---- Showing a round
+  const wait = (ms: number) => { const mine = turn; return new Promise<void>((ok, no) => { const end = () => { clearTimeout(t); hurry = null; mine === turn && bout ? ok() : no(new Error('closed')); }, t = setTimeout(end, ms); hurry = end; }); };
+  const tell = (text: string) => list('say', make('p', '', text));
+  async function show(b: Beat) {
+    tell(b.text); if (b.by >= 0 && b.kind !== 'ready') { poses[b.by].step = 1; await wait(200); }
+    if (b.kind === 'ready') host.sound('charge'); if (b.kind === 'guard') host.sound('step'); if (b.kind === 'fail') host.sound('bad'); if (b.kind === 'run') host.sound('open');
+    if (b.kind === 'heal') host.sound('good'); if (b.kind === 'magic') host.sound(b.element === 'bolt' ? 'zap' : 'magic'); if (b.kind === 'hit') host.sound(b.hits.some(h => h.crit) ? 'boom' : 'slash');
+    for (const h of b.hits) {
+      if (h.to >= 0 && !h.good) { const q = poses[h.to]; if (b.kind === 'hit') q.swing = 1; else burst(h.to, b.element); q.flash = .12; q.push = 1; } else if (h.good) burst(h.to, 'heal', 16); else { red = 1; jolt = h.crit ? .4 : .2; if (b.kind === 'magic') burst(HERO, b.element, 34); }
+      float(h.to, h.good ? `+${h.n}` : String(h.n), h.good ? 'good' : h.crit || h.weak ? 'big' : ''); const more = h.weak ? 'Weak spot!' : h.crit && h.to >= 0 ? 'Critical!' : h.guarded ? 'Guarded' : ''; if (more) { const text = more; setTimeout(() => { if (bout) float(h.to, text, 'small'); }, 160); }
+    }
+    const fell = b.foes.some((n, i) => n <= 0 && shown.foes[i] > 0); shown = { hp: b.hp, mp: b.mp, foes: b.foes, ready: b.ready }; status(); if (fell) setTimeout(() => { if (bout) host.sound('fall'); }, 180);
+    await wait(b.hits.length || b.kind === 'ready' ? 820 : 600);
+  }
+  async function act(a: Action) {
+    if (!bout) return; undo = null; tap = null; pickable(false); const b = bout.battle;
+    try { for (const beat of b.round(a)) await show(beat); if (!b.result) { now(); commands(); } else await end(); } catch (e) { if ((e as Error).message !== 'closed') throw e; }
+  }
+  async function end() {
+    const q = bout!, how = q.battle.result!; if (how === 'ran') { close(true); return; }
+    if (how === 'won') { host.sound('win'); const lines = q.reward(); now(); list('end', make('p', '', 'You won!'), ...lines.map(t => make('p', 'does', t)), button('Carry on', () => close(true))); focus(body.querySelector('button')); return; }
+    host.sound('lose'); if (!q.over) { list('end', make('p', '', 'You were beaten.'), button('Carry on', () => close(true))); focus(body.querySelector('button')); return; }
+    beaten();
+  }
+  function beaten() {
+    const again = button('Try again', () => { const q = bout!; q.battle = q.retry(); begin(q); }, 'With full health'), fresh = button('Start over', host.restart, 'From the beginning');
+    list('list end', make('p', '', 'You were beaten.'), again, fresh); focus(again); undo = null; const mine = turn;
+    host.saves().then(all => { const had = all.filter(Boolean) as Saved[]; if (mine !== turn || !had.length || !again.isConnected) return; again.after(button('Load a save', () => { undo = beaten; list('list end', ...had.map(v => button(v.place, () => host.load(v), `Level ${v.level}, ${clock(v.time)} played`)), button('Back', beaten)); focus(body.querySelector('button')); })); });
+  }
+
+  function begin(q: Bout) {
+    turn++; bout = q; sparks = []; jolt = red = 0; const b = q.battle; poses = b.foes.map(() => ({ x: 0, feet: 0, flash: 0, push: 0, step: 0, gone: 0, swing: 0 }));
+    who.replaceChildren(); marks.replaceChildren(...b.foes.map((f, i) => { const e = make('button', '', make('span', '', f.name), make('div', 'track', make('i'))); e.type = 'button'; e.tabIndex = -1; e.onclick = () => tap?.(i); return e; }));
+    host.root.hidden = false; host.root.parentElement?.classList.add('fighting'); now(); place(); cancelAnimationFrame(raf); last = 0; raf = requestAnimationFrame(draw); undo = null; tap = null; pickable(false);
+    const names = b.foes.map(f => f.m.name), one = names.length === 1; tell(one ? `${names[0]} is in the way!` : `${names.length} monsters are in the way!`); wait(900).then(() => commands(), () => { /* closed meanwhile */ });
+  }
+  function close(done = false) { if (!bout) return; const q = bout; bout = null; turn++; hurry?.(); cancelAnimationFrame(raf); host.root.hidden = true; host.root.parentElement?.classList.remove('fighting'); list(''); if (done) q.close(); }
+  host.root.addEventListener('pointerdown', e => { if (hurry && !(e.target as HTMLElement).closest('.end')) hurry(); });
+
+  function key(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; const at = document.activeElement as HTMLElement | null;
+    if (['Escape', 'KeyX', 'Backspace'].includes(e.code)) { e.preventDefault(); if (undo && !e.repeat) { host.sound('step'); undo(); } return; }
+    if (['Enter', 'Space', 'KeyE', 'KeyZ'].includes(e.code)) { e.preventDefault(); if (e.repeat) return; if (hurry) hurry(); else if (at && host.root.contains(at) && at.matches('button')) { host.sound('blip'); at.click(); } return; }
+    const k = ({ KeyW: 'ArrowUp', KeyS: 'ArrowDown', KeyA: 'ArrowLeft', KeyD: 'ArrowRight' } as Record<string, string>)[e.code] ?? e.code; if (!k.startsWith('Arrow')) return; e.preventDefault();
+    const all = [...(marks.classList.contains('pick') ? marks : body).querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([hidden])')]; if (!all.length) return; if (!at || !all.includes(at as HTMLButtonElement)) { focus(all[0]); return; }
+    // The nearest one that way, or round to the other end.
+    const r = at.getBoundingClientRect(), up = k === 'ArrowUp' || k === 'ArrowDown', way = k === 'ArrowDown' || k === 'ArrowRight' ? 1 : -1, x = r.left + r.width / 2, y = r.top + r.height / 2; let best: HTMLElement | null = null, far = 1e9;
+    for (const b of all) { const q = b.getBoundingClientRect(), dx = q.left + q.width / 2 - x, dy = q.top + q.height / 2 - y, ahead = (up ? dy : dx) * way, side = Math.abs(up ? dx : dy); if (ahead < 5) continue; const d = ahead + side * 2; if (d < far) { far = d; best = b; } }
+    if (!best) best = all[(all.indexOf(at as HTMLButtonElement) + way + all.length) % all.length]; focus(best); best.scrollIntoView({ block: 'nearest' }); host.sound('step');
+  }
+  return { show: begin, close: () => close(), key, get open() { return !!bout; } };
+}

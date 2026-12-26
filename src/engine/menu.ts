@@ -58,6 +58,10 @@ export function gameMenu(host: MenuHost) {
     const me = g.self, t = me.stats(), need = needed(me.level);
     return [make('div', 'portrait', host.face(g.hero.look), make('div', '', make('h3', '', g.name), make('p', '', `Level ${me.level}`), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp'), me.level >= TOP ? make('p', 'does', 'Highest level') : bar('XP', me.xp, need, 'xp'))),
       make('div', 'stats', ...STATS.slice(2).map(s => { const plain = t[s] - Object.values(me.worn).reduce((n, id) => n + (me.item(id)?.adds[s] ?? 0), 0); return make('div', '', span('', STAT_NAMES[s]), make('b', '', String(t[s])), span('same', t[s] === plain ? '' : `${plain} ${signed(t[s] - plain)}`)); })),
+      ...(me.known.length ? [make('div', 'skills', make('h3', '', 'Skills'), ...me.known.map(k => {
+        const kids = () => [span('name', k.name), span('note', k.about), span('num', `${k.mp} MP`)]; if (k.kind !== 'heal') return make('div', 'row', ...kids());
+        const b = button('row', () => { if (me.cure(k)) { host.sound('good'); draw(`[data-k="k${k.id}"]`); } }, ...kids()); b.dataset.k = 'k' + k.id; b.disabled = !me.curable(k); return b;
+      }))] : []),
       make('div', 'wearing', ...SLOTS.map(s => { const i = me.item(me.worn[s]); return make('div', i ? '' : 'empty', i ? host.icon(i.icon) : make('span', 'noicon'), span('name', i?.name ?? 'Nothing'), span('num', SLOT_NAMES[s])); }))];
   }
   function drawSave(g: Game) {

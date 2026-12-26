@@ -1,6 +1,7 @@
 import type { Step, Cond } from './steps';
 import type { Plugin } from './plugins';
 import { Item, Kit, tidyItems, tidyKit } from './items';
+import { Monster, Skill, Wild, tidyMonsters, tidySkills, tidyWild } from './foes';
 
 /** The project format. The editor and Claude write it; the engine only reads it. Bump VERSION and extend `load` when it changes. */
 export const VERSION = 3;
@@ -44,14 +45,16 @@ export interface GameEvent {
 }
 export const LAYERS = ['ground', 'detail', 'object', 'above'] as const;
 export type Layer = typeof LAYERS[number];
-export interface GameMap { id: number; name: string; w: number; h: number; ground: Uint32Array; detail: Uint32Array; object: Uint32Array; above: Uint32Array; events: GameEvent[] }
+export interface GameMap { id: number; name: string; w: number; h: number; ground: Uint32Array; detail: Uint32Array; object: Uint32Array; above: Uint32Array; events: GameEvent[]; /** Monsters that turn up while walking here */ wild?: Wild }
 export interface Hero { name: string; look: number; map: number; x: number; y: number; dir: Dir; kit: Kit }
 export interface Project {
-  name: string; hero: Hero; maps: GameMap[]; tilesets: Tileset[]; plugins: Plugin[]; items: Item[];
+  name: string; hero: Hero; maps: GameMap[]; tilesets: Tileset[]; plugins: Plugin[]; items: Item[]; monsters: Monster[]; skills: Skill[];
   /** Keeps the saved games of one project apart from those of another */
   key: string;
   /** Set by `load` for a file from before there were items. Never saved. */
   bare?: boolean;
+  /** Set by `load` for a file from before there were monsters. Never saved. */
+  tame?: boolean;
   /** Set by `load` for a file from before version 3, whose edges may have been placed by hand. Never saved. */
   old?: boolean;
 }
@@ -98,7 +101,7 @@ function cells(lines: unknown, w: number, h: number): Uint32Array {
   return out;
 }
 export const save = (p: Project) => JSON.stringify({
-  version: VERSION, ...p, old: undefined, bare: undefined,
+  version: VERSION, ...p, old: undefined, bare: undefined, tame: undefined,
   // An empty layer is left out.
   maps: p.maps.map(m => ({ ...m, ...Object.fromEntries(LAYERS.map(l => [l, m[l].some(v => v) ? rows(m[l], m.w, m.h) : undefined])) })),
 }, null, 1);
@@ -120,7 +123,7 @@ export function load(text: string): Project {
   if (d.version === 1) { if (!Array.isArray(d.ground) || !Array.isArray(d.people)) throw bad(); d = fromV1(d); }
   if (!Array.isArray(d.maps) || !d.maps.length || d.maps.some((m: GameMap) => !(m.w > 0 && m.h > 0 && m.w <= 1000 && m.h <= 1000))) throw bad();
   return {
-    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), tilesets: d.tilesets, plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
-    maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), events: m.events ?? [] })),
+    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets, plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
+    maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), events: m.events ?? [], ...(m.wild ? { wild: tidyWild(m.wild) } : {}) })),
   };
 }

@@ -35,6 +35,7 @@ Every part except `name` is optional.
 - `game.isWall(x, y)`, `game.isFree(x, y)` (no wall and nobody there).
 - `game.player` also has `level`, `hp`, `maxHp`, `mp`, `maxMp`, `attack`, `defense` and `speed`, with worn equipment counted.
 - `game.items`: every item the project has, carried or not: `[{ id, name, kind, count }]`. `kind` is `'use'`, `'gear'` or `'key'`. `game.count('Potion')`: how many the player has, 0 if none.
+- `game.monsters`: every monster the project has: `[{ id, name }]`.
 - `game.getSwitch(name)`, `game.getNumber(name)`. Switches and numbers are shared with the person's events, so use the names the project already has when they fit. They need no setup and start as off and 0.
 - `game.value(v)`: turns a `value` field into a number. `game.text(t)`: fills in `{player}` and `{number name}`.
 - `game.holding('dash')`: is this plugin's button held down. `game.busy`: an event or scene is running. `game.time`: seconds since the start. `game.memory`: the plugin's own notes, any plain values.
@@ -64,6 +65,7 @@ A scene is a `function*`. While it runs, the player cannot walk and other events
 - `yield* game.wait(0.5)`: seconds. Inside a loop always wait at least `0.03`, or the loop never lets go.
 - `yield* game.walk(who, 'left', 2)`: walks squares. It gives up after a second if the way is blocked.
 - `yield* game.go(map, x, y)` or with a direction as fourth: to another map by id or name, with a fade.
+- `const end = yield* game.battle(['Slime', 'Bat'])`: a turn-based fight with one to four of the project's monsters, by id or name. The game does the whole fight and gives the experience and coins. `end` is `'won'`, `'lost'` or `'ran'`. The second value can be `{ run: false }`, so the player cannot run, and `{ over: false }`, so a beaten player goes on with 1 HP and `end` is `'lost'`. Otherwise losing shows the game over screen and the scene ends there.
 - `yield* game.fade('black')` and `yield* game.fade('clear')`.
 - `yield* game.steps(step.then)`: runs the person's own steps from a `steps` field.
 
@@ -73,7 +75,7 @@ A scene is a `function*`. While it runs, the player cannot walk and other events
 
 `steps` adds commands to the person's event editor. `label` is what they see, `words` is what they might type to find it. `run(step, game)` gets the chosen values by `key`. Fields are `{ key, kind, label, value }`:
 
-`long` (text of several lines), `text`, `switch` (a switch's name), `number` (a number's name), `value` (a number, or the name of one: read it with `game.value`), `pick` (with `from`), `place` (`{ map, x, y }` or null: check for null), `look`, `item` (an item's id, 0 if not picked: `game.count` and `game.give` take it), `steps` (a list of steps, run it with `game.steps`), `options`.
+`long` (text of several lines), `text`, `switch` (a switch's name), `number` (a number's name), `value` (a number, or the name of one: read it with `game.value`), `pick` (with `from`), `place` (`{ map, x, y }` or null: check for null), `look`, `item` (an item's id, 0 if not picked: `game.count` and `game.give` take it), `foes` (a list of monster ids, may be empty: hand it to `game.battle`), `skill` (a skill's id, 0 if not picked), `steps` (a list of steps, run it with `game.steps`), `options`.
 
 If the person must decide where or when something happens, make it a step. If it happens all the time, use `tick`, `draw` or `hud`.
 
@@ -96,7 +98,7 @@ People come in these looks, by number: {{LOOKS}}.
 
 ## What a plugin cannot do
 
-It cannot play music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.
+It cannot play music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), change how battles work or look, make new monsters or skills, save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.
 
 ## Rules for good plugins
 

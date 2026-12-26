@@ -1,6 +1,7 @@
 import type { Project, GameMap, GameEvent, Hero, Trigger } from '../engine/project';
 import { STEPS, OPS, Step, Cond, Field, Option, names } from '../engine/steps';
 import { LOOKS } from '../starter/art';
+import { BEAST } from '../engine/foes';
 import { el, iconButton } from './dom';
 
 /** What the event editor needs from the rest of the app. */
@@ -15,6 +16,7 @@ export interface Host {
   /** The stats and belongings part of the player's panel */
   kit(): HTMLElement[];
   itemIcon(n: number): HTMLElement; /** Makes an item, opens it, and gives its number */ newItem(): number;
+  /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number;
   remove(ev: GameEvent): void; copy(ev: GameEvent): void;
 }
 const ARROWS: [string, string, string][] = [['l', 'Left', 'M19 12H5M11 6l-6 6 6 6'], ['u', 'Up', 'M12 19V5M6 11l6-6 6 6'], ['d', 'Down', 'M12 5v14M6 13l6 6 6-6'], ['r', 'Right', 'M5 12h14M13 6l6 6-6 6']];
@@ -55,9 +57,14 @@ export function eventEditor(host: Host) {
     s.onchange = () => { if (s.value === 'new') { const id = host.newItem(); change(() => put(id)); } else change(() => put(Number(s.value))); done(); };
     return el('div', { className: 'pickitem' }, ...(now ? [host.itemIcon(now.icon)] : []), s);
   };
-  function looks(value: number, put: (n: number) => void, more: HTMLElement[] = []) {
+  const skillBox = (value: number, put: (n: number) => void, done: () => void) => {
+    const list = host.p().skills, now = list.find(k => k.id === value), s = el('select', { 'aria-label': 'Skill' }, ...(now ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted skill' : 'Pick a skill' })]), ...list.map(k => el('option', { value: String(k.id), textContent: k.name, selected: k === now })), el('option', { value: 'new', textContent: 'Make a new skill…' }));
+    s.onchange = () => { const id = s.value === 'new' ? host.newSkill() : Number(s.value); change(() => put(id)); done(); }; return s;
+  };
+  function looks(value: number, put: (n: number) => void, more: HTMLElement[] = [], beasts = true) {
     const row = el('div', { className: 'looks' }, ...more);
     LOOKS.forEach((l, i) => { const cv = el('canvas', { width: 16, height: 24 }); cv.getContext('2d')!.drawImage(host.people, 16, i * 24, 16, 24, 0, 0, 16, 24); row.append(el('button', { type: 'button', 'aria-label': l.name, title: l.name, 'aria-pressed': value === i, onclick: () => put(i) }, cv)); });
+    if (beasts) for (const m of host.p().monsters) row.append(el('button', { type: 'button', 'aria-label': m.name, title: m.name, 'aria-pressed': value === BEAST + m.id, onclick: () => put(BEAST + m.id) }, host.beast(m.id)));
     return row;
   }
   function condition(c: Cond, put: (c: Cond) => void, merge: string, first: boolean, drop?: () => void) {
@@ -79,9 +86,11 @@ export function eventEditor(host: Host) {
         const i = el('input', { type: 'text', value: s[f.key] ?? '', maxLength: 40 }); i.oninput = () => host.edit(() => put(i.value), merge); return lab(i); }
       case 'switch': case 'number': return [nameBox(f.kind, String(s[f.key] ?? ''), put, merge, f.label)];
       case 'value': return lab(valueBox(s[f.key], put, merge, f.label, f.min, f.max));
-      case 'pick': return [picker(f.from!, s[f.key], v => change(() => put(v)), f.label)];
+      case 'pick': return [picker(f.from!, s[f.key], v => { change(() => put(v)); if (STEPS[s.do].fields.some(q => q.only)) again(s); }, f.label)];
       case 'look': return [looks(Number(s[f.key]), n => { change(() => put(n)); again(); })];
       case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
+      case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
+      case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
       case 'cond': return [condition(s[f.key] as Cond, c => put(c), merge, true)];
       case 'path': {
         const show = el('span', { className: 'path' }), paint = () => { show.textContent = String(s[f.key]).replace(/[dlur]/g, k => ({ d: '↓', l: '←', u: '↑', r: '→' })[k]!) || 'Tap the arrows'; }; paint();
@@ -113,7 +122,7 @@ export function eventEditor(host: Host) {
       if (on) head.append(
         iconButton('Move up', UP, () => { if (i) { change(() => { list.splice(i - 1, 0, ...list.splice(i, 1)); }); again(); } }), iconButton('Move down', DOWN, () => { if (i < list.length - 1) { change(() => { list.splice(i + 1, 0, ...list.splice(i, 1)); }); again(); } }),
         iconButton('Copy', COPY, () => { clip = [structuredClone(s)]; host.say('Step copied. Paste it in any event.'); again(); }), iconButton('Remove', BIN, () => { change(() => { list.splice(i, 1); }); open = null; again(); }));
-      box.append(el('div', { className: 'step', 'data-step': idOf(s), 'data-do': s.do, tabIndex: -1 }, head, ...(def?.fields ?? []).flatMap(f => field(s, f))));
+      box.append(el('div', { className: 'step', 'data-step': idOf(s), 'data-do': s.do, tabIndex: -1 }, head, ...(def?.fields ?? []).filter(f => !f.only || f.only(s)).flatMap(f => field(s, f))));
     });
     box.append(adder(list)); return box;
   }
@@ -142,7 +151,7 @@ export function eventEditor(host: Host) {
     const title = el('input', { id: 'pname', type: 'text', value: who.name, maxLength: 40 }); title.oninput = () => host.edit(() => { who!.name = title.value; }, key('name'));
     if (!('steps' in who)) {
       const h = who;
-      pane.append(el('label', {}, 'Player name', title), looks(h.look, n => { change(() => { h.look = n; }); again(); }), el('p', { className: 'help flat', textContent: 'This is the player. The game starts where they stand. Drag them, or go to another map and use Start here.' }), ...host.kit()); return;
+      pane.append(el('label', {}, 'Player name', title), looks(h.look, n => { change(() => { h.look = n; }); again(); }, [], false), el('p', { className: 'help flat', textContent: 'This is the player. The game starts where they stand. Drag them, or go to another map and use Start here.' }), ...host.kit()); return;
     }
     const ev = who;
     const tile = host.pickedTile(), extra = [el('button', { type: 'button', 'aria-pressed': ev.look < 0 && !ev.tile, textContent: 'Nothing', onclick: () => { change(() => { ev.look = -1; delete ev.tile; }); again(); } })];

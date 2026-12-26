@@ -1,3 +1,5 @@
+import type { Skill } from './foes';
+
 /** Items, equipment and what the player is made of. */
 export const STATS = ['hp', 'mp', 'attack', 'defense', 'speed'] as const;
 export type Stat = typeof STATS[number];
@@ -45,7 +47,9 @@ export class Self {
   bag = new Map<number, number>(); worn: Partial<Record<Slot, number>> = {}; level: number; xp = 0; hp: number; mp: number;
   /** Goes up with every change */
   marks = 0;
-  constructor(readonly items: Item[], readonly kit: Kit) {
+  /** Skills learned from someone, whatever the level */
+  taught = new Set<number>();
+  constructor(readonly items: Item[], readonly kit: Kit, readonly skills: Skill[] = []) {
     for (const [id, c] of kit.has) if (this.item(id)) this.bag.set(id, Math.min(MOST, (this.bag.get(id) ?? 0) + c));
     for (const id of kit.wears) { const i = this.item(id); if (i?.kind === 'gear') this.worn[i.slot] = id; }
     this.level = kit.level; const t = this.stats(); this.hp = t.hp; this.mp = t.mp;
@@ -66,7 +70,16 @@ export class Self {
     if (left < 0) for (const s of SLOTS) if (this.worn[s] === id) { delete this.worn[s]; break; }
     this.settle();
   }
-  /** Health never goes under 1: losing is up to battles. */
+  /** What the player can do in a battle: learned by level, or taught. */
+  get known() { return this.skills.filter(s => s.level > 0 && s.level <= this.level || this.taught.has(s.id)); }
+  /** How much a spell or a healing skill does. It grows the way stats do. */
+  amount(s: Skill) { return s.kind === 'hit' ? s.power : grown(s.power, this.level); }
+  /** Healing works outside battles too. */
+  curable(s: Skill) { return s.kind === 'heal' && this.mp >= s.mp && this.hp < this.stats().hp; }
+  cure(s: Skill) { if (!this.curable(s)) return false; this.mp -= s.mp; this.heal('hp', this.amount(s)); return true; }
+  /** Damage in a battle, which can go all the way to 0. */
+  hurt(c: number) { this.hp = Math.max(0, this.hp - c); this.marks++; }
+  /** Health never goes under 1 here: losing is up to battles. */
   heal(what: 'hp' | 'mp', c: number) { this[what] += Math.trunc(c); this.settle(); }
   full() { Object.assign(this, { hp: this.stats().hp, mp: this.stats().mp }); this.marks++; }
   useful(i: Item) { const t = this.stats(); return i.kind === 'use' && this.count(i.id) > 0 && (i.hp > 0 && this.hp < t.hp || i.mp > 0 && this.mp < t.mp); }
@@ -79,8 +92,10 @@ export class Self {
   }
   /** Gives experience and says how many levels it brought. Each new level heals. */
   gain(c: number) { let up = 0; this.xp += Math.max(0, Math.trunc(c)); while (this.level < TOP && this.xp >= needed(this.level)) { this.xp -= needed(this.level); this.level++; up++; } if (this.level >= TOP) this.xp = 0; if (up) this.full(); this.marks++; return up; }
-  pack() { return { bag: [...this.bag], worn: { ...this.worn }, level: this.level, xp: this.xp, hp: this.hp, mp: this.mp }; }
-  unpack(s: ReturnType<Self['pack']>) {
+  pack() { return { bag: [...this.bag], worn: { ...this.worn }, level: this.level, xp: this.xp, hp: this.hp, mp: this.mp, taught: [...this.taught] }; }
+  /** Games saved before there were skills have no `taught`. */
+  unpack(s: Omit<ReturnType<Self['pack']>, 'taught'> & { taught?: number[] }) {
+    this.taught = new Set(s.taught);
     this.bag = new Map(s.bag.filter(([id]) => this.item(id))); this.worn = {}; for (const k of SLOTS) { const i = this.item(s.worn[k]); if (i?.kind === 'gear' && i.slot === k) this.worn[k] = i.id; else if (i) this.put(i.id, (this.bag.get(i.id) ?? 0) + 1); }
     this.level = s.level; this.xp = s.xp; this.hp = s.hp; this.mp = s.mp; this.settle();
   }

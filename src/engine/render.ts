@@ -1,6 +1,8 @@
 import { drawIcons } from '../starter/icons';
 import { Project, GameMap, Tileset, Layer, LAYERS, Flags, flagSets, setOf, tileOf } from './project';
 import { compose } from './join';
+import { Monster, BEAST } from './foes';
+import { drawMonster } from '../starter/monsters';
 import { drawTiles, drawPeople, FRAME_W, FRAME_H, LOOKS } from '../starter/art';
 
 const CHUNK = 16;
@@ -19,7 +21,12 @@ export class Art {
     const i = await loadImage(t.image), c = canvas(i.naturalWidth, i.naturalHeight);
     c.getContext('2d')!.drawImage(i, 0, 0); this.sheets.set(t.id, c);
   }
-  async all(p: Project) { this.sheets.clear(); await Promise.all(p.tilesets.filter(t => !t.join).map(t => this.add(t))); this.joins(p); }
+  private drawn = new Map<number, Surface>(); private own = new Map<string, Surface>(); private monsters = new Map<number, Monster>();
+  /** A monster's picture: its own if it has one, or else a built-in one. */
+  pic(m: Monster): Surface { const own = m.image && this.own.get(m.image); if (own) return own; let c = this.drawn.get(m.art); if (!c) this.drawn.set(m.art, c = painted(drawMonster(m.art))); return c; }
+  /** Decodes pictures of the person's own, and remembers which monster is which for `person`. */
+  async beasts(p: Project) { this.monsters = new Map(p.monsters.map(m => [m.id, m])); await Promise.all(p.monsters.map(async m => { if (!m.image || this.own.has(m.image)) return; try { const i = await loadImage(m.image), c = canvas(i.naturalWidth, i.naturalHeight); c.getContext('2d')!.drawImage(i, 0, 0); this.own.set(m.image, c); } catch { /* the built-in picture shows instead */ } })); }
+  async all(p: Project) { this.sheets.clear(); await this.beasts(p); await Promise.all(p.tilesets.filter(t => !t.join).map(t => this.add(t))); this.joins(p); }
   /** Joined edges are never stored; they are put together again from the tileset they came from. */
   joins(p: Project) {
     for (const t of p.tilesets) {
@@ -34,8 +41,14 @@ export class Art {
     ctx.drawImage(img, t.margin + (n % t.cols) * (t.tw + t.gap), t.margin + Math.floor(n / t.cols) * (t.th + t.gap), t.tw, t.th, Math.round(x), Math.round(y), cell, cell);
   }
   person(ctx: CanvasRenderingContext2D, look: number, dir: string, frame: number, x: number, y: number, cell: number) {
+    if (look >= BEAST) { this.beast(ctx, look - BEAST, dir, frame, x, y, cell); return; }
     const s = cell / 16, col = ['down', 'left', 'right', 'up'].indexOf(dir) * 3 + frame;
     ctx.drawImage(this.people, col * FRAME_W, Math.min(look, LOOKS.length - 1) * FRAME_H, FRAME_W, FRAME_H, Math.round(x), Math.round(y - 10 * s), cell, 24 * s);
+  }
+  /** A monster on the map, standing on its square. It keeps its size, so a dragon covers several squares, but a big picture is shrunk to two. */
+  private beast(ctx: CanvasRenderingContext2D, id: number, dir: string, frame: number, x: number, y: number, cell: number) {
+    const m = this.monsters.get(id); if (!m) return; const c = this.pic(m), s = cell / 16, k = c.height > 72 ? 32 / c.height : 1, w = c.width * k * s, h = c.height * k * s, hop = frame === 1 ? 0 : s, left = Math.round(x + cell / 2 - w / 2), top = Math.round(y + cell - s - h - hop), smooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = k < 1; if (dir === 'right') { ctx.save(); ctx.translate(left + w, top); ctx.scale(-1, 1); ctx.drawImage(c, 0, 0, w, h); ctx.restore(); } else ctx.drawImage(c, left, top, w, h); ctx.imageSmoothingEnabled = smooth;
   }
 }
 const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;

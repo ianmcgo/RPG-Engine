@@ -163,3 +163,37 @@ input[type=color]{padding:4px;width:80px}
 .history h3,#update b{font:700 17px/1.3 Figtree,system-ui,sans-serif}
 @media(max-width:480px){header{gap:2px;padding:6px 8px}header .icon{width:38px}header .go{padding:0 15px}}
 claude-share{flex:none}
+
+#battle{position:absolute;inset:0;z-index:2;display:grid;grid-template-rows:minmax(0,1fr) auto;background:#120d1f;color:#fff;font:400 23px/1.15 "Jersey 15",system-ui,sans-serif}
+.fighting>:is(#pad,#talk,#extra,#speech,#choices,#note),.fighting #menuBtn{display:none!important}
+#battle .scene{position:relative;overflow:hidden}#battle canvas{display:block}#battle .scene>canvas{position:absolute;inset:0;width:100%;height:100%}
+#battle button{font:inherit;color:inherit;border-radius:6px;text-align:left;padding:4px 14px}
+#battle .foes button{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;padding:0 0 4px;cursor:pointer;outline:none}
+#battle .foes span{padding:0 6px;border-radius:4px;background:rgba(28,20,51,.78);font-size:20px;white-space:nowrap}#battle .foes .track{width:min(84px,80%)}#battle .foes .ready span{background:#97303f}
+#battle .foes.pick button::before{content:"";position:absolute;top:-16px;border:9px solid transparent;border-top:12px solid #ffdf7a;border-bottom:0;filter:drop-shadow(0 0 1px #1c1433) drop-shadow(0 0 1px #1c1433);opacity:.45}#battle .foes.pick button:is(:focus,:hover)::before{opacity:1}#battle .foes.pick button:is(:focus,:hover) span{background:#6a53c8}
+#battle .track{height:10px;background:#1c1433;border:2px solid #1c1433}#battle .track i{display:block;height:100%;background:#5fce6b;transition:width .25s}#battle .mp .track i{background:#4f9bea}#battle .low .track i,#battle .foes .track i{background:#f0605a}
+#battle .float{position:absolute;z-index:1;transform:translate(-50%,-50%);font-size:40px;font-weight:400;pointer-events:none;white-space:nowrap;-webkit-text-stroke:5px #1c1433;paint-order:stroke fill;animation:rise 1s ease-out both}#battle .float.good{color:#a6f08c}#battle .float.big{color:#ffdf7a;font-size:52px}#battle .float.small{font-size:24px;color:#ffdf7a;margin-top:-34px}
+@keyframes rise{0%{margin-left:0;translate:0 14px;scale:.6}18%{translate:0 -14px;scale:1.15}35%{translate:0 -8px;scale:1}75%{opacity:1}100%{translate:0 -22px;opacity:0}}
+#battle .panel2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px;width:min(900px,100%);margin:0 auto;padding:10px 12px 14px}
+#battle .who,#battle .body{background:#33285c;border:4px solid #f0e9ff;border-radius:8px;box-shadow:0 0 0 3px #1c1433;padding:10px}
+#battle .who{display:flex;gap:14px;align-items:center}#battle .bars{flex:1;display:grid;gap:6px}#battle .title{display:flex;justify-content:space-between;gap:8px}#battle b{font-weight:400}#battle .title span,#battle .bar span,#battle .note,#battle .cost,#battle .does{color:#cfc4f2}
+#battle .bar{display:grid;grid-template-columns:30px 1fr auto;gap:8px;align-items:center}#battle .low .num{color:#ff9a8c!important}
+#battle .body{height:182px;overflow:auto;display:grid;gap:4px;align-content:start}#battle .body p{margin:0}#battle .body button:hover:not(:disabled){background:#443674}#battle .body button:focus{background:#6a53c8;outline:none}
+#battle .cmds{grid-template-columns:1fr 1fr;grid-auto-rows:1fr;align-content:stretch}#battle .cmds button,#battle .list button{display:flex;align-items:center;gap:10px}#battle .cmds button{flex-wrap:wrap;column-gap:10px;row-gap:0;align-content:center}#battle .note{font-size:18px}#battle .list .name{white-space:nowrap}#battle .list .note{flex:1}#battle .cost{margin-left:auto;white-space:nowrap}
+#battle .say,#battle .ask{align-content:center;padding:10px 18px;font-size:27px}#battle .ask button,#battle .end:not(.list)>button{justify-self:start;background:#6a53c8;font-size:23px;margin-top:6px}#battle .end>p{padding:0 6px}#battle .end>p:first-child{font-size:27px;color:#ffdf7a}#battle .end>button{flex:none}
+@media(max-width:700px){#battle .panel2{grid-template-columns:minmax(0,1fr);gap:9px;padding:8px 10px 12px}#battle .who{padding:6px 10px}#battle .who .face{width:32px;height:48px}#battle .bars{gap:2px}#battle .body{height:188px}#battle .foes span{font-size:18px}}
+@media(max-height:520px){#battle .panel2{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);padding:6px 10px}#battle .body{height:150px}#battle .body button{min-height:38px}}
+@media(prefers-reduced-motion:reduce){#battle .float{animation:none}}
+
+.beast{image-rendering:pixelated;flex:none;display:block}.kinds .big{grid-template-columns:52px 1fr}.kinds .big .beast{grid-row:1/3}
+.beasts{display:flex;flex-wrap:wrap;gap:6px}.beasts button{padding:5px;border:1px solid var(--line);background:#5f9f7c}.beasts button[aria-pressed=true]{outline:3px solid var(--go)}.beasts .own{background:var(--panel);padding:0 14px;font-weight:600;flex:1 1 110px}
+.sheet .bad:empty{display:none}.odds{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}.odds :is(th,td){text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--line)}.odds th{color:var(--soft);font-weight:600}
+.group{flex:1;display:flex;flex-wrap:wrap;gap:6px}.group select{flex:1 1 130px;width:auto}.member{display:flex;align-items:center;gap:6px;padding-left:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);font-weight:600;font-size:14px}.member .icon{width:36px}.member .beast{background:#5f9f7c;border-radius:6px}
+.wild>*{width:100%}.answer.top{align-items:start}
+.looks button:has(.beast){background:#5f9f7c;padding:6px}.looks button[aria-pressed=true]:has(.beast){outline:3px solid var(--go)}
+#menu .skills{display:grid;gap:2px}#menu .skills .name{flex:none}#menu .skills .note{flex:1;color:#cfc4f2;font-size:19px}#menu .skills div.row{padding:4px 12px;min-height:44px}
+#battle .name{font:inherit;padding:0;margin:0;gap:0}#battle .bar{padding:0}
+@media(max-width:700px){#battle .cmds button{flex-direction:column;flex-wrap:nowrap;align-items:flex-start;justify-content:center;gap:0}#battle .cmds .note{font-size:17px;line-height:1}}
+#battle .end{justify-content:stretch;justify-items:start}#battle .end>*{max-width:100%}#battle .end:not(.list)>p+button{margin-top:4px}
+@media(min-width:701px) and (min-height:521px){#battle .body{height:206px}}
+@media(max-width:700px){.nums:has(>:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}

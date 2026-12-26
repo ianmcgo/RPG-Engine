@@ -1,0 +1,110 @@
+import type { Project, GameMap } from '../engine/project';
+import { Monster, Skill, Element, ELEMENTS, ELEMENT_NAMES, SCENES, Scene, CROWD, newMonster, newSkill } from '../engine/foes';
+import { blow } from '../engine/battle';
+import { Self, TOP } from '../engine/items';
+import { MONSTER_NAMES } from '../starter/monsters';
+import { loadImage } from '../engine/render';
+import { el, iconButton } from './dom';
+
+export interface MonsterHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; pic(m: Monster): HTMLCanvasElement; back(): void; /** Decodes a picture before it is used */ ready(m: Monster): Promise<void>; /** Plays one fight, straight from the editor */ fight(foes: number[]): void; say(s: string): void }
+const X = 'M6 6l12 12M18 6L6 18';
+/** A monster's picture on a tile of its own, as big as fits. */
+export function portrait(pic: HTMLCanvasElement, box = 48) {
+  const c = el('canvas', { width: box * 2, height: box * 2, className: 'beast', 'aria-hidden': 'true' }), x = c.getContext('2d')!, fit = Math.min(box * 2 / pic.width, box * 2 / pic.height), k = fit >= 1 ? Math.floor(fit) : fit; c.style.width = c.style.height = box + 'px';
+  x.imageSmoothingEnabled = k < 1; x.drawImage(pic, Math.round((box * 2 - pic.width * k) / 2), Math.round((box * 2 - pic.height * k) / 2), pic.width * k, pic.height * k); return c;
+}
+const gives = (s: Skill) => [s.kind === 'heal' ? `Heals ${s.power}` : s.kind === 'magic' ? `${s.power} damage` : `${s.power}% attack`, s.element && ELEMENT_NAMES[s.element], s.all && s.kind !== 'heal' && 'everyone', `${s.mp} MP`, s.level ? `level ${s.level}` : 'not learned by level'].filter(Boolean).join(', ');
+
+export function monsterScreens(host: MonsterHost) {
+  const { dlg } = host, P = () => host.p();
+  const sheet = (...kids: Node[]) => { dlg.replaceChildren(el('div', { className: 'sheet' }, ...kids)); dlg.scrollTop = 0; };
+  const number = (label: string, value: number, min: number, max: number, put: (n: number) => void, merge: string, after?: () => void) => { const i = el('input', { type: 'number', value: String(value), min: String(min), max: String(max), inputMode: 'numeric' }); i.oninput = () => { const n = Math.round(Number(i.value || 0)); if (Number.isFinite(n)) host.edit(() => put(Math.max(min, Math.min(max, n))), merge); after?.(); }; return el('label', {}, label, i); };
+  const text = (label: string, value: string, put: (v: string) => void, merge: string, more = {}) => { const i = el('input', { type: 'text', value, maxLength: 40, ...more }); i.oninput = () => host.edit(() => put(i.value), merge); return el('label', {}, label, i); };
+  const choice = (label: string, from: [string, string][], value: string, put: (v: string) => void) => { const s = el('select', {}, ...from.map(([v, t]) => el('option', { value: v, textContent: t, selected: v === value }))); s.onchange = () => put(s.value); return el('label', {}, label, s); };
+  const chip = (on: boolean, t: string, onclick: () => void, title = '') => el('button', { type: 'button', className: 'chip', 'aria-pressed': on, textContent: t, title, onclick });
+  const elements = (none: string): [string, string][] => [['', none], ...ELEMENTS.map(e => [e, ELEMENT_NAMES[e]] as [string, string])];
+  const next = (list: { id: number }[]) => Math.max(0, ...list.map(q => q.id)) + 1;
+
+  // ---- Monsters
+  function list() {
+    sheet(el('h2', { textContent: 'Monsters' }), el('div', { className: 'kinds' }, ...P().monsters.map(m => el('button', { type: 'button', className: 'soft item big', onclick: () => detail(m.id, list) }, portrait(host.pic(m)), el('b', { textContent: m.name }), el('span', { textContent: `${m.hp} HP, attack ${m.attack}` })))),
+      el('p', { className: 'help flat', textContent: 'To meet them, tap an empty square with the Events tool and add a Monster, or open a map’s settings (the pencil beside its name) and let them turn up while walking.' }),
+      el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft', textContent: 'Back', onclick: host.back }), el('button', { type: 'button', className: 'go', textContent: 'New monster', onclick: () => detail(add(), list, true) })));
+  }
+  function add() { const id = next(P().monsters); host.edit(() => { P().monsters.push(newMonster(id, 'New monster')); }); return id; }
+  /** What a fight with it is like, so its numbers mean something. */
+  function odds(m: Monster) {
+    const p = P(), levels = [...new Set([p.hero.kit.level, 5, 10, 20])].filter(l => l >= p.hero.kit.level).slice(0, 4);
+    return el('table', { className: 'odds' }, el('tr', {}, el('th', { textContent: 'Player level' }), el('th', { textContent: 'Hits to beat it' }), el('th', { textContent: 'Hits to beat the player' })), ...levels.map(level => { const t = new Self(p.items, { ...p.hero.kit, level }).stats(), hits = (hp: number, n: number) => n < .5 ? 'never' : String(Math.ceil(hp / Math.max(1, n))); return el('tr', {}, el('td', { textContent: String(level) }), el('td', { textContent: hits(m.hp, blow(t.attack, m.defense)) }), el('td', { textContent: hits(t.hp, blow(m.attack, t.defense)) })); }));
+  }
+  /** Cuts off the empty edge, so the feet touch the ground, and keeps big files small. */
+  async function picture(id: number, done: () => void) {
+    const f = el('input', { type: 'file', accept: 'image/*' });
+    f.onchange = async () => {
+      const file = f.files?.[0]; if (!file) return; const url = URL.createObjectURL(file);
+      try {
+        const i = await loadImage(url), c = el('canvas', { width: i.naturalWidth, height: i.naturalHeight }), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(i, 0, 0);
+        const d = x.getImageData(0, 0, c.width, c.height).data; let l = c.width, t = c.height, r = -1, b = -1; for (let q = 3, n = 0; q < d.length; q += 4, n++) if (d[q] > 8) { const a = n % c.width, e = Math.floor(n / c.width); l = Math.min(l, a); r = Math.max(r, a); t = Math.min(t, e); b = Math.max(b, e); }
+        if (r < 0) throw new Error('That picture is empty.'); const w = r - l + 1, h = b - t + 1, k = Math.min(1, 512 / Math.max(w, h)), o = el('canvas', { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) }), y = o.getContext('2d')!; y.imageSmoothingQuality = 'high'; y.drawImage(c, l, t, w, h, 0, 0, o.width, o.height);
+        const image = o.toDataURL('image/png'); await host.ready({ ...newMonster(0, ''), image }); host.edit(() => { const m = P().monsters.find(q => q.id === id); if (m) m.image = image; });
+      } catch (e) { host.say((e as Error).message); const p = dlg.querySelector('#badpic'); if (p) { p.textContent = (e as Error).message; return; } } finally { URL.revokeObjectURL(url); }
+      done();
+    }; f.click();
+  }
+  /** `done` is where to go afterwards. */
+  function detail(id: number, done: () => void, fresh = false) {
+    const get = () => P().monsters.find(q => q.id === id), m = get(); if (!m) { done(); return; } const key = `foe${id}`, set = (fn: (m: Monster) => void, k?: string) => host.edit(() => { const q = get(); if (q) fn(q); }, k && key + k);
+    const again = () => { const t = dlg.scrollTop; detail(id, done); dlg.scrollTop = t; }, est = el('div', {}, odds(m)), fresher = () => est.replaceChildren(odds(get()!));
+    const num = (label: string, k: 'hp' | 'attack' | 'defense' | 'speed' | 'xp' | 'coins' | 'chance', max = 9999) => number(label, m[k], k === 'hp' ? 1 : 0, max, n => set(q => { q[k] = n; }, k), key + k, fresher);
+    const name = text('Name', m.name, v => { const q = get(); if (q) q.name = v.trim() || 'Monster'; }, key + 'n', { id: 'mname' }), heavy = el('input', { type: 'checkbox', checked: m.heavy }); heavy.onchange = () => set(q => { q.heavy = heavy.checked; });
+    sheet(el('h2', { textContent: fresh ? 'New monster' : m.name }), name,
+      el('div', { className: 'beasts' }, ...MONSTER_NAMES.map((n, k) => el('button', { type: 'button', title: n, 'aria-label': n, 'aria-pressed': !m.image && k === m.art, onclick: () => { set(q => { q.art = k; delete q.image; }); again(); } }, portrait(host.pic({ ...m, art: k, image: undefined })))),
+        ...(m.image ? [el('button', { type: 'button', 'aria-label': 'Your picture', 'aria-pressed': true }, portrait(host.pic(m)))] : []), el('button', { type: 'button', className: 'own', textContent: 'Use your own picture', onclick: () => picture(id, again) })), el('p', { id: 'badpic', className: 'bad' }),
+      el('div', { className: 'row nums' }, num('HP', 'hp', 99999), num('Attack', 'attack'), num('Defense', 'defense'), num('Speed', 'speed')), est,
+      el('h3', { textContent: 'In a fight' }), choice('Weak to', elements('Nothing'), m.weak, v => set(q => { q.weak = v as Element; })), el('label', { className: 'check' }, heavy, 'Gets ready for big blows'), el('p', { className: 'help flat', textContent: 'It shows a turn ahead when a big blow is coming, so the player can guard.' }),
+      el('h3', { textContent: 'Skills it uses' }), el('div', { className: 'chips' }, ...P().skills.map(s => chip(m.skills.includes(s.id), s.name, () => { set(q => { q.skills = q.skills.includes(s.id) ? q.skills.filter(i => i !== s.id) : [...q.skills, s.id]; }); again(); }, gives(s)))),
+      el('h3', { textContent: 'When it is beaten' }), el('div', { className: 'row nums' }, num('Experience', 'xp', 99999), num('Coins', 'coins', 99999)),
+      el('div', { className: 'row' }, choice('Leaves behind', [['0', 'Nothing'], ...P().items.map(i => [String(i.id), i.name] as [string, string])], String(m.drop), v => { set(q => { q.drop = Number(v); }); again(); }), ...(m.drop ? [num('How often, %', 'chance', 100)] : [])),
+      el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = P(); p.monsters = p.monsters.filter(q => q.id !== id); }); done(); } }), el('button', { type: 'button', className: 'soft', textContent: 'Try a fight', onclick: () => host.fight([id]) }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: done })));
+    if (fresh) { const i = dlg.querySelector<HTMLInputElement>('#mname')!; i.focus(); i.select(); }
+  }
+
+  // ---- Skills
+  function skills() {
+    sheet(el('h2', { textContent: 'Skills' }), el('div', { className: 'kinds' }, ...P().skills.map(s => el('button', { type: 'button', className: 'soft', onclick: () => skill(s.id, skills) }, el('b', { textContent: s.name }), el('span', { textContent: gives(s) })))),
+      el('p', { className: 'help flat', textContent: 'The player learns a skill at its level, or from the Teach skill step. Monsters can use any of them, and need no MP.' }),
+      el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft', textContent: 'Back', onclick: host.back }), el('button', { type: 'button', className: 'go', textContent: 'New skill', onclick: () => skill(addSkill(), skills, true) })));
+  }
+  function addSkill() { const id = next(P().skills); host.edit(() => { P().skills.push(newSkill(id, 'New skill')); }); return id; }
+  function skill(id: number, done: () => void, fresh = false) {
+    const get = () => P().skills.find(q => q.id === id), s = get(); if (!s) { done(); return; } const key = `skill${id}`, set = (fn: (s: Skill) => void) => host.edit(() => { const q = get(); if (q) fn(q); }), again = () => { const t = dlg.scrollTop; skill(id, done); dlg.scrollTop = t; };
+    const kinds: [Skill['kind'], string, number][] = [['hit', 'Weapon blow', 150], ['magic', 'Magic', 12], ['heal', 'Healing', 15]], all = el('input', { type: 'checkbox', checked: s.all }); all.onchange = () => set(q => { q.all = all.checked; });
+    sheet(el('h2', { textContent: fresh ? 'New skill' : s.name }), text('Name', s.name, v => { const q = get(); if (q) q.name = v.trim() || 'Skill'; }, key + 'n', { id: 'sname' }), text('Description', s.about, v => { const q = get(); if (q) q.about = v; }, key + 'a', { maxLength: 200, placeholder: 'Shown in the menu' }),
+      el('div', { className: 'chips' }, ...kinds.map(([k, t, power]) => chip(s.kind === k, t, () => { if (s.kind === k) return; set(q => { q.kind = k; q.power = power; }); again(); }))),
+      el('div', { className: 'row nums' }, number(s.kind === 'hit' ? 'Strength, % of an attack' : s.kind === 'magic' ? 'Damage at level 1' : 'Heals at level 1', s.power, 0, 9999, n => { const q = get(); if (q) q.power = n; }, key + 'p'), number('Costs MP', s.mp, 0, 9999, n => { const q = get(); if (q) q.mp = n; }, key + 'm'), number('Learned at level', s.level, 0, TOP, n => { const q = get(); if (q) q.level = n; }, key + 'l')),
+      el('p', { className: 'help flat', textContent: `${s.kind === 'hit' ? 'Uses attack, and defense takes some off.' : s.kind === 'magic' ? 'Ignores attack and defense, and grows by a tenth each level.' : 'Grows by a tenth each level. The player can also use it from the menu.'} Level 0 means it is never learned by level.` }),
+      ...(s.kind === 'heal' ? [] : [choice('Element', elements('None'), s.element, v => set(q => { q.element = v as Element; }))]), el('label', { className: 'check' }, all, s.kind === 'heal' ? 'A monster heals its whole group with it' : 'Hits every monster'),
+      el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = P(); p.skills = p.skills.filter(q => q.id !== id); for (const m of p.monsters) m.skills = m.skills.filter(q => q !== id); }); done(); } }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: done })));
+    if (fresh) { const i = dlg.querySelector<HTMLInputElement>('#sname')!; i.focus(); i.select(); }
+  }
+
+  /** Up to four monsters, each with a cross, and a way to add one. Used for map groups and the Battle step. */
+  function group(ids: number[], put: (ids: number[]) => void, redraw: () => void, fresh?: () => void) {
+    const add = el('select', { 'aria-label': 'Add a monster' }, el('option', { value: '', textContent: ids.length ? 'And…' : 'Pick a monster…' }), ...P().monsters.map(m => el('option', { value: String(m.id), textContent: m.name })), ...(fresh ? [el('option', { value: 'new', textContent: 'Make a new monster…' })] : []));
+    add.onchange = () => { if (add.value === 'new') fresh!(); else if (add.value) { host.edit(() => put([...ids, Number(add.value)])); redraw(); } };
+    return el('div', { className: 'group' }, ...ids.map((id, i) => { const m = P().monsters.find(q => q.id === id); return el('span', { className: 'member' }, ...(m ? [portrait(host.pic(m), 32)] : []), m?.name ?? 'Deleted', iconButton(`Take out ${m?.name ?? 'this one'}`, X, () => { host.edit(() => put(ids.filter((_, k) => k !== i))); redraw(); })); }), ...(ids.length < CROWD ? [add] : []));
+  }
+  const PLACES: Record<Scene, string> = { auto: 'Fits the ground', field: 'Field', cave: 'Cave', room: 'Indoors', night: 'Night' };
+  /** The part of a map's settings about monsters that turn up by themselves. */
+  function wild(m: GameMap): HTMLElement {
+    const box = el('div', { className: 'stack wild' }), have = () => m.wild ??= { every: 20, groups: [] };
+    const paint = () => {
+      const w = m.wild ?? { every: 20, groups: [] };
+      box.replaceChildren(el('h2', { textContent: 'Monsters here' }), ...(w.groups.length ? [] : [el('p', { className: 'help flat', textContent: 'Add a group, and it can turn up while the player walks around on this map.' })]),
+        ...w.groups.map((g, i) => el('div', { className: 'answer top' }, group(g, ids => { have().groups[i] = ids; }, paint), iconButton('Remove this group', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', () => { host.edit(() => { have().groups.splice(i, 1); }); paint(); }))),
+        el('button', { type: 'button', className: 'soft', textContent: 'Add a group', onclick: () => { host.edit(() => { have().groups.push([]); }); paint(); } }),
+        el('div', { className: 'row' }, ...(w.groups.length ? [number('Steps between fights, about', w.every, 1, 999, n => { have().every = n; }, 'wild' + m.id)] : []), choice('Battle background', SCENES.map(s => [s, PLACES[s]]), w.scene ?? 'auto', v => host.edit(() => { have().scene = v as Scene; }))));
+    }; paint(); return box;
+  }
+  return { list, detail, add, skills, skill, addSkill, group, wild };
+}

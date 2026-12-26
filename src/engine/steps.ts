@@ -9,8 +9,8 @@ export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : 
 export interface Option { text: string; steps: Step[] }
 
 /** How the editor shows one value of a step. */
-export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item';
-export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** What a plugin's field starts as */ value?: unknown }
+export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill';
+export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean }
 
 /** What a step may ask the running game to do. */
 export interface Play {
@@ -22,6 +22,9 @@ export interface Play {
   walk(who: string, d: Dir): boolean; walking(who: string): boolean; turn(who: string, d: Dir | 'player'): void;
   look(n: number): void; remove(): void; shake(seconds: number): void;
   give(item: number, count: number): string; heal(what: 'hp' | 'mp' | 'full', n: number): void; gain(n: number): number; readonly level: number;
+  /** Runs a fight and says how it went. With `over`, losing ends the game instead. */
+  fight(foes: number[], canRun: boolean, over: boolean): Generator<Wait, 'won' | 'lost' | 'ran', void>;
+  teach(skill: number): string;
   readonly me: string;
   /** Runs a step that a plugin added */
   plugin(id: number, key: string, s: Step, all: (steps: Step[]) => Run): Run;
@@ -88,6 +91,17 @@ export const STEPS: Record<string, StepDef> = {
   xp: {
     label: 'Give experience', words: 'xp level up exp reward', fields: [{ key: 'value', kind: 'value', label: 'How much', min: 0, max: 99999 }], make: () => ({ do: 'xp', value: 10 }),
     *run(s, g) { if (g.gain(g.value(s.value))) { g.speak('', `Level up! You are level ${g.level} now.`); yield { until: () => !g.speaking }; } },
+  },
+  battle: {
+    label: 'Battle', words: 'fight monster enemy boss encounter combat attack',
+    fields: [{ key: 'foes', kind: 'foes', label: 'Against' }, { key: 'run', kind: 'pick', label: 'Running away', from: [[true, 'The player can run'], [false, 'No running away']] }, { key: 'lose', kind: 'pick', label: 'If the player loses', from: [['over', 'Losing is game over'], ['on', 'Losing carries on, with 1 HP']] }, { key: 'win', kind: 'steps', label: 'After winning' }, { key: 'lost', kind: 'steps', label: 'After losing', only: s => s.lose === 'on' }],
+    make: () => ({ do: 'battle', foes: [], run: true, lose: 'over', win: [], lost: [] }),
+    // Running away ends the event, so nothing after the fight happens as if it was won.
+    *run(s, g, all) { const how = yield* g.fight((s.foes ?? []) as number[], String(s.run) !== 'false', s.lose !== 'on'); return how === 'ran' ? 'stop' : yield* all(list(how === 'won' ? s.win : s.lost)); },
+  },
+  teach: {
+    label: 'Teach skill', words: 'learn magic spell ability', fields: [{ key: 'skill', kind: 'skill', label: 'Skill' }], make: () => ({ do: 'teach', skill: 0 }),
+    *run(s, g) { const name = g.teach(Number(s.skill)); if (name) { g.speak('', `Learned ${name}!`); yield { until: () => !g.speaking }; } },
   },
   go: {
     label: 'Go to map', words: 'transfer teleport door enter exit move player',

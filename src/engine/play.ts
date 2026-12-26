@@ -1,8 +1,11 @@
-import { Project, GameMap, GameEvent, Dir, Tileset, Trigger, flagSets, isSolid } from './project';
+import { Project, GameMap, GameEvent, Dir, Tileset, Trigger, flagSets, isSolid, setOf, tileOf } from './project';
 import { Art, MapView } from './render';
 import { DIRS, Draw, Cmd, OpCall, Runner } from './plugins';
 import { Self } from './items';
-import { STEPS, compare, Step, Cond, Play, Run, Wait } from './steps';
+import { Battle, Result } from './battle';
+import { BEAST, Scene } from './foes';
+import type { Bout } from './fight';
+import { STEPS, compare, names, Step, Cond, Play, Run, Wait } from './steps';
 
 const STEP: Record<Dir, [number, number]> = { down: [0, 1], left: [-1, 0], right: [1, 0], up: [0, -1] };
 const KEYS: Record<string, Dir> = { ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up' };
@@ -14,6 +17,8 @@ export interface Choice { text: string; options: string[]; at: number }
 export interface Hooks { say(s: Speech | null): void; typed(): boolean; choose(c: Choice | null): void;
   /** A short message that goes away by itself */
   hint?(text: string): void; sound?(kind: unknown): void;
+  /** Shows a fight until it calls `close`. Without this every fight counts as won. */
+  battle?(b: Bout): void;
   /** The buttons that plugins put on the screen have changed */
   buttons?(list: { plugin: number; id: string; label: string }[]): void;
   /** A plugin broke and was stopped. The game goes on without it. */
@@ -25,6 +30,9 @@ interface Running { who: Actor; run: Run; wait: Wait | null; step: Step | null }
 export interface Start { map: number; x: number; y: number; dir?: Dir; saved?: Saved }
 /** A saved game: everything that changes while playing. */
 export interface Saved { v: 1; at: number; place: string; level: number; time: number; map: number; x: number; y: number; dir: Dir; switches: [string, boolean][]; numbers: [string, number][]; done: string[]; gone: string[]; looks: [string, number][]; armed: number[]; hero: number; self: ReturnType<Self['pack']> }
+
+/** Names under which people keep money */
+const MONEY = /^(coins?|gold|money|cash|gil)$/i;
 
 /** The game itself. Knows nothing about the editor, so exported games can use it unchanged. */
 export class Game implements Play {
@@ -41,6 +49,8 @@ export class Game implements Play {
 
   map!: GameMap;
   hero: Actor; self: Self;
+  /** The fight that is on, which covers the map */
+  fighting: Bout | null = null; private steps = 0;
   /** Stands still while the menu is open */
   halted = false;
   private people: Actor[] = []; private flags; private view!: MapView; private sets: Map<number, Tileset>;
@@ -56,7 +66,7 @@ export class Game implements Play {
     const h = p.hero, at = start ?? h;
     this.hero = { key: '', ev: null, look: h.look, tile: 0, x: at.x, y: at.y, dir: start?.dir ?? h.dir, t: 0, moving: false, walked: 0, wait: 0, there: true };
     this.flags = flagSets(p); this.sets = new Map(p.tilesets.map(t => [t.id, t]));
-    this.self = new Self(p.items, h.kit);
+    this.self = new Self(p.items, h.kit, p.skills);
     const s = start?.saved;
     if (s) { this.switches = new Map(s.switches); this.numbers = new Map(s.numbers); this.done = new Set(s.done); this.gone = new Set(s.gone); this.looks = new Map(s.looks); this.time = s.time; this.hero.look = s.hero; this.self.unpack(s.self); }
     this.enter(at.map); if (s) this.armed = new Set(s.armed);
@@ -66,7 +76,7 @@ export class Game implements Play {
     const o = { signal: this.off.signal };
     if (options.manual) return;
     addEventListener('keydown', e => {
-      if (this.halted) return;
+      if (this.halted || this.fighting) return;
       const t = e.target as HTMLElement; if (/INPUT|TEXTAREA|SELECT/.test(t.tagName ?? '')) return;
       const d = KEYS[e.code];
       if (d) { e.preventDefault(); if (!e.repeat) this.press(d); }
@@ -88,7 +98,7 @@ export class Game implements Play {
   get current() { return this.now && { event: this.now.who.ev!, step: this.now.step }; }
 
   private enter(id: number) {
-    this.map = this.p.maps.find(m => m.id === id) ?? this.p.maps[0]; this.view = new MapView(this.p, this.map, this.art); this.armed.clear();
+    this.map = this.p.maps.find(m => m.id === id) ?? this.p.maps[0]; this.view = new MapView(this.p, this.map, this.art); this.armed.clear(); this.pace();
     this.people = this.map.events.map(ev => { const k = `${this.map.id}:${ev.id}`; return { key: k, ev, look: this.looks.get(k) ?? ev.look, tile: this.looks.has(k) ? 0 : ev.tile ?? 0, x: ev.x, y: ev.y, dir: ev.dir, t: 0, moving: false, walked: 0, wait: 1 + Math.random() * 2, there: true }; });
     this.appear();
   }
@@ -112,6 +122,13 @@ export class Game implements Play {
   private begin(who: Actor) { if (this.now) return; this.note(`${who.ev!.name || 'Event'} started`); this.now = { who, run: this.all(who.ev!.steps), wait: null, step: null }; }
   /** Runs an event that is not on any map, for tests. */
   trial(ev: GameEvent) { this.begin({ key: 'trial', ev, look: -1, tile: 0, x: ev.x, y: ev.y, dir: ev.dir, t: 0, moving: false, walked: 0, wait: 0, there: false }); }
+  /** How many steps until monsters turn up: near the usual number, but never the same. */
+  private pace() { const n = this.map.wild?.every ?? 0; this.steps = Math.max(1, Math.round(n * (0.5 + Math.random()))); }
+  /** The player reached a new square, and nothing there wanted them. */
+  private prowl() {
+    const groups = this.map.wild?.groups.filter(g => g.some(id => this.p.monsters.some(m => m.id === id))) ?? []; if (!groups.length || this.ghost || --this.steps > 0) return;
+    this.pace(); const h = this.hero, ev: GameEvent = { id: -1, name: 'Monsters', look: -1, x: h.x, y: h.y, dir: 'down', wander: false, trigger: 'act', when: [], steps: [{ do: 'battle', foes: groups[Math.floor(Math.random() * groups.length)], run: true, lose: 'over', win: [], lost: [] }] }; this.trial(ev);
+  }
   private touch(x: number, y: number, trigger: Trigger = 'touch') { const a = this.people.find(q => q.there && q.ev!.trigger === trigger && q.x === x && q.y === y); if (a) this.begin(a); return !!a; }
   private all = function* (this: Game, steps: Step[]): Run {
     for (const s of steps) {
@@ -129,7 +146,7 @@ export class Game implements Play {
       this.once = false;
       let r: IteratorResult<Wait | { at: Step }, unknown>;
       try { r = n.run.next(); } catch (e) { this.note(`Stopped by an error: ${(e as Error).message}`); r = { done: true, value: null }; }
-      if (r.done) { this.done.add(n.who.key); n.who.wait = 1.5; this.now = null; this.appear(); return; }
+      if (r.done) { this.done.add(n.who.key); n.who.wait = n.who.look >= BEAST ? 3 : 1.5; this.now = null; this.appear(); return; }
       if ('at' in r.value) { n.step = r.value.at; if (this.paused) return; } else n.wait = r.value;
     }
   }
@@ -179,6 +196,7 @@ export class Game implements Play {
       if (ask.op === 'wait') yield* STEPS.wait.run({ do: 'wait', time: Math.min(600, Number(a)) }, this, all);
       if (ask.op === 'fade') yield* STEPS.fade.run({ do: 'fade', to: a }, this, all);
       if (ask.op === 'go') { const m = this.p.maps.find(q => q.id === a || q.name === a); if (m) yield* STEPS.go.run({ do: 'go', to: { map: m.id, x: Math.max(0, Math.floor(Number(b))), y: Math.max(0, Math.floor(Number(c))) }, dir: d }, this, all); else this.note(`There is no map called ${String(a)}`); }
+      if (ask.op === 'battle') { const o = (b ?? {}) as { run?: boolean; over?: boolean }, ids = (Array.isArray(a) ? a : [a]).map(w => { const m = this.p.monsters.find(m => m.id === w || typeof w === 'string' && m.name.toLowerCase() === w.trim().toLowerCase()); if (!m) this.note(`There is no monster called ${String(w)}`); return m?.id ?? 0; }); answer = yield* this.fight(ids, o.run !== false, o.over !== false); }
       if (ask.op === 'walk') { const q = this.someone(a); if (q && DIRS.includes(b as Dir)) for (let n = Math.min(99, Number(c)); n > 0; n--) { let left = 1; yield { until: dt => q.moving || this.start(q, b as Dir) || (left -= dt) <= 0 }; yield { until: () => !q.moving }; } }
       if (ask.op === 'steps' && (yield* all(a as Step[])) === 'stop') return 'stop';
       r.reply(call, answer);
@@ -191,7 +209,7 @@ export class Game implements Play {
   private runPlugins(dt: number) {
     if (!this.runners.length) return;
     const at = (a: Actor) => { const [dx, dy] = a.moving ? STEP[a.dir] : [0, 0]; return { x: a.x, y: a.y, px: (a.x + dx * a.t) * 16, py: (a.y + dy * a.t) * 16, dir: a.dir, moving: a.moving, look: a.tile ? -1 : a.look }; };
-    const s = { time: this.time, busy: !!this.now, player: { ...at(this.hero), name: this.p.hero.name }, people: this.people.filter(a => a.there).map(a => ({ id: a.ev!.id, name: a.ev!.name, ...at(a) })), map: { id: this.map.id, name: this.map.name, w: this.map.w, h: this.map.h }, maps: this.p.maps.map(m => ({ id: m.id, name: m.name })), view: this.view0, screen: this.screen0 };
+    const s = { time: this.time, busy: !!this.now, player: { ...at(this.hero), name: this.p.hero.name }, people: this.people.filter(a => a.there).map(a => ({ id: a.ev!.id, name: a.ev!.name, ...at(a) })), map: { id: this.map.id, name: this.map.name, w: this.map.w, h: this.map.h }, maps: this.p.maps.map(m => ({ id: m.id, name: m.name })), monsters: this.p.monsters.map(m => ({ id: m.id, name: m.name })), view: this.view0, screen: this.screen0 };
     const solid = () => { const o = new Uint8Array(this.map.w * this.map.h); for (let i = 0; i < o.length; i++) o[i] = +isSolid(this.map, this.flags, i % this.map.w, Math.floor(i / this.map.w)); return o; };
     for (const r of this.runners) {
       const held = Object.fromEntries(Object.keys(r.buttons).map(id => [id, !!this.heldButtons[`${r.id}.${id}`]]));
@@ -240,14 +258,44 @@ export class Game implements Play {
 
   // ---- Menu and saving
   /** The menu may open now: nobody is talking and nothing is running. */
-  get calm() { return !this.now && !this.speech && !this.choice && !this.fading && !this.halted; }
+  get calm() { return !this.now && !this.speech && !this.choice && !this.fading && !this.halted && !this.fighting; }
   halt() { this.halted = true; this.held = []; }
   get name() { return this.p.hero.name; }
   /** The game's money, if it keeps any under a usual name */
-  money(): [string, number] | null { const hit = [...this.numbers].find(([n]) => /^(coins?|gold|money|cash|gil)$/i.test(n)); return hit ? [hit[0][0].toUpperCase() + hit[0].slice(1), hit[1]] : null; }
+  money(): [string, number] | null { const hit = [...this.numbers].find(([n]) => MONEY.test(n)); return hit ? [hit[0][0].toUpperCase() + hit[0].slice(1), hit[1]] : null; }
   snapshot(): Saved {
     const h = this.hero; return { v: 1, at: Date.now(), place: this.map.name, level: this.self.level, time: this.time, map: this.map.id, x: h.x, y: h.y, dir: h.dir, switches: [...this.switches], numbers: [...this.numbers], done: [...this.done], gone: [...this.gone], looks: [...this.looks], armed: [...this.armed], hero: h.look, self: this.self.pack() };
   }
+
+  // ---- Battles
+  /** Where winnings go: the number that already holds money, or one that an event uses, or else a new one. */
+  private purse() {
+    const has = [...this.numbers.keys()].find(n => MONEY.test(n)); if (has) return has;
+    const count = new Map<string, number>(); for (const m of this.p.maps) for (const e of m.events) names(e.steps, e.when, (k, n) => { if (k === 'number' && MONEY.test(n)) count.set(n, (count.get(n) ?? 0) + 1); });
+    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'coins';
+  }
+  private get setting(): Exclude<Scene, 'auto'> {
+    const s = this.map.wild?.scene; if (s && s !== 'auto') return s;
+    const v = this.map.ground[this.hero.y * this.map.w + this.hero.x], t = this.sets.get(setOf(v)), n = tileOf(v); return t?.image !== 'starter' ? 'field' : n === 11 || n === 12 ? 'cave' : n === 10 ? 'room' : 'field';
+  }
+  *fight(ids: number[], canRun: boolean, over: boolean): Generator<Wait, Result, void> {
+    const foes = ids.map(id => this.p.monsters.find(m => m.id === id)).filter(m => !!m); if (!foes.length) { this.note('Skipped a battle without monsters'); return 'won'; }
+    if (!this.hooks.battle) return 'won';
+    this.held = []; this.hooks.sound?.('hit'); this.shake(0.3); this.fade(true); yield { until: () => !this.fading };
+    const before = this.self.pack(), start = () => new Battle(this.self, foes, this.p.skills, canRun), v = this.map.ground[this.hero.y * this.map.w + this.hero.x], floor = document.createElement('canvas'); floor.width = floor.height = 16; if (v) this.art.tile(floor.getContext('2d')!, this.sets, v, 0, 0, 16);
+    const bout: Bout = {
+      battle: start(), scene: this.setting, floor: v ? floor : null, name: this.name, look: this.hero.look, over, close: () => { this.fighting = null; }, retry: () => { this.self.unpack(before); this.self.full(); return start(); },
+      reward: () => {
+        const w = bout.battle.spoils(), out: string[] = [], purse = this.purse(), knew = new Set(this.self.known), up = this.self.gain(w.xp); if (w.coins) this.setNumber(purse, (this.numbers.get(purse) ?? 0) + w.coins);
+        const got = [w.xp && `${w.xp} experience`, w.coins && `${w.coins} ${purse}`].filter(Boolean).join(' and '); if (got) out.push(`Got ${got}.`);
+        for (const id of w.items) { const i = this.self.item(id); if (i) { this.self.give(id, 1); out.push(`Found ${i.name}.`); } }
+        if (up) out.push(`You are level ${this.self.level} now!`); for (const s of this.self.known) if (!knew.has(s)) out.push(`Learned ${s.name}.`); this.appear(); return out;
+      },
+    };
+    this.fighting = bout; this.note(`Battle: ${foes.map(m => m.name).join(', ')}`); this.hooks.battle(bout); yield { until: () => !this.fighting };
+    const how = bout.battle.result ?? 'won'; if (how === 'lost') { this.self.heal('hp', 1); } this.note(`Battle ${how}`); this.fade(false); yield { until: () => !this.fading }; return how;
+  }
+  teach(id: number) { const s = this.p.skills.find(q => q.id === id); if (!s) { this.note('That skill no longer exists'); return ''; } this.self.taught.add(id); this.self.marks++; this.hooks.sound?.('good'); return s.name; }
 
   // ---- What steps can do
   give(id: number, n: number) { const i = this.self.item(id); if (!i) { this.note('That item no longer exists'); return ''; } this.self.give(i.id, n); this.note(`${i.name}: ${this.self.count(i.id)}`); if (n > 0) this.hooks.sound?.('coin'); this.appear(); return i.name; }
@@ -310,7 +358,7 @@ export class Game implements Play {
     const h = this.hero, busy = !!this.now;
     this.dark = this.darkTo > this.dark ? Math.min(this.darkTo, this.dark + dt * 5) : Math.max(this.darkTo, this.dark - dt * 5);
     this.quake = Math.max(0, this.quake - dt);
-    if (this.move(h, dt, busy ? 4 : 5.5 * this.runners.reduce((n, r) => n * r.speed, 1)) && !busy) this.touch(h.x, h.y);
+    if (this.move(h, dt, busy ? 4 : 5.5 * this.runners.reduce((n, r) => n * r.speed, 1)) && !busy && !this.touch(h.x, h.y)) this.prowl();
     if (!h.moving) {
       const want = !this.now && !this.paused && !this.frozen && this.held.length ? this.held[this.held.length - 1] : null;
       if (!want || !this.start(h, want)) { h.t = 0; if (!want) h.walked = 0; }
@@ -323,6 +371,8 @@ export class Game implements Play {
       if (!a.ev!.wander || this.paused || this.now?.who === a || (a.wait -= dt) > 0) continue;
       a.wait = 0.8 + Math.random() * 2.2;
       const d = (['down', 'left', 'right', 'up'] as Dir[])[Math.floor(Math.random() * 4)], [dx, dy] = STEP[d];
+      // Something that reacts to touch also does so when it is the one that walks into the player.
+      if (a.ev!.trigger === 'touch' && !this.now && !this.fading && !h.moving && h.x === a.x + dx && h.y === a.y + dy) { a.dir = d; this.begin(a); continue; }
       if (Math.abs(a.x + dx - a.ev!.x) <= 3 && Math.abs(a.y + dy - a.ev!.y) <= 3) this.start(a, d);
     }
     // Events that start by themselves run once each time they become possible.
@@ -335,7 +385,7 @@ export class Game implements Play {
   private loop = (now: number) => {
     if (!this.running) return;
     const dt = Math.min(0.05, (now - (this.last || now)) / 1000); this.last = now;
-    if (!this.halted) this.frame(dt); else this.draw();
+    if (this.fighting) this.advance(dt); else if (!this.halted) this.frame(dt); else this.draw();
     this.frames.push(performance.now() - now); if (this.frames.length > 600) this.frames.shift();
     this.raf = requestAnimationFrame(this.loop);
   };
@@ -355,7 +405,7 @@ export class Game implements Play {
       const extra = this.runners.flatMap(r => r.world.filter(d => d[0] === 'person')).map(([, look, x, y, dir, walking]) => ({ a: { look: Number(look), dir: DIRS.includes(dir as Dir) ? dir : 'down', tile: 0, walked: walking ? 0.01 + this.time * 4 : 0 } as Actor, s: [Number(x) * s, Number(y) * s] as [number, number] }));
       const all = [this.hero, ...this.people.filter(a => a.there && (a.look >= 0 || a.tile))].map(a => ({ a, s: spot(a) })).concat(extra).sort((p, n) => p.s[1] - n.s[1]);
       for (const { a, s: [x, y] } of all) {
-        if (x < camX - cell || y < camY - cell || x > camX + w || y > camY + h + cell) continue;
+        const big = a.look >= BEAST ? cell * 3 : 0; if (x < camX - cell - big || y < camY - cell || x > camX + w + big || y > camY + h + cell + big) continue;
         if (a.tile) { this.art.tile(ctx, this.sets, a.tile, x - camX, y - camY, cell); continue; }
         ctx.fillStyle = 'rgba(43,29,56,.28)'; ctx.beginPath(); ctx.ellipse(x - camX + cell / 2, y - camY + cell * 0.84, cell * 0.36, cell * 0.13, 0, 0, 7); ctx.fill();
         const f = a.walked ? [1, 0, 1, 2][Math.floor(a.walked * 2) % 4] : 1;

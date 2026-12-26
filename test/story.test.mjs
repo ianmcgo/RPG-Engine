@@ -35,15 +35,15 @@ await walk(3, 6); await face('ArrowLeft'); await talk(); await g.screenshot({ pa
 await walk(5, 8); await g.waitForFunction(() => window.game.where.map === 1); await calm();
 await walk(20, 11); await face('ArrowUp'); await talk(); await finish(); assert.equal(await num('coins'), 20); assert.equal(await sw('Tobin has his book'), true);
 await walk(13, 18); await face('ArrowDown'); await talk(); await g.waitForSelector('#choices button'); await g.click('#choices button >> nth=0'); await finish(); assert.equal(await num('coins'), 10); assert.equal(await sw('Road is open'), true);
-await walk(13, 20); await finish(); console.log('errand done');
+await walk(13, 20); await g.waitForFunction(() => window.game.where.map === 4); await calm(); await g.evaluate(() => window.game.go(1, 13, 19, 'up')); await calm(); console.log('errand done');
 // Pause, step, change a switch while it runs
-await g.click('text=Debug'); await g.click('.panel button >> nth=0'); await walk(12, 19).catch(() => {}); 
+await g.click('text=Debug'); await g.click('.panel button >> nth=0'); await walk(12, 19).catch(() => {}); for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) await g.keyboard.up(k); 
 await g.click('.panel button >> nth=0'); await finish(); 
 await g.click('.panel button >> nth=0'); assert.equal(await g.evaluate(() => window.game.paused), true);
 await g.screenshot({ path: '/tmp/shots/s2-debug.png' });
 await g.uncheck('.vars label:has-text("Road is open") input'); assert.equal(await sw('Road is open'), false);
 // One step at a time through the closed road
-const press = () => g.click('.panel button >> nth=1'); await g.click('.panel button >> nth=0'); await walk(11, 18); await face('ArrowDown'); await g.click('.panel button >> nth=0'); await talk(); await g.waitForTimeout(250);
+const press = () => g.click('.panel button >> nth=1'); await g.click('.panel button >> nth=0'); await walk(13, 18); await face('ArrowDown'); await g.click('.panel button >> nth=0'); await talk(); await g.waitForTimeout(250);
 const first = await g.evaluate(() => window.game.current?.step.do); assert.equal(first, 'if'); await press(); await g.waitForTimeout(250); assert.equal(await g.evaluate(() => window.game.current.step.do), 'ask'); assert.equal(await g.locator('#choices').isVisible(), false, 'holds before the step');
 await g.screenshot({ path: '/tmp/shots/s2-step.png' }); await press(); await g.waitForSelector('#choices button'); await g.click('#choices button >> nth=1'); await g.click('.panel button >> nth=0'); await finish(); console.log('stepping works');
 await g.click('#stop');
@@ -52,10 +52,10 @@ await g.click('#stop');
 const at = (x, y) => g.evaluate(([x, y]) => { const d = window.debug, r = document.getElementById('map').getBoundingClientRect(), k = devicePixelRatio; return [r.left + ((x + .5) * d.cell - d.cam.x) / k, r.top + ((y + .5) * d.cell - d.cam.y) / k]; }, [x, y]);
 await g.click('[data-t=people]'); await g.mouse.click(...await at(14, 14)); await g.click('text=Leads to another map');
 await g.screenshot({ path: '/tmp/shots/s2-door.png' });
-await g.click('text=Make a new room for it'); assert.equal(await g.evaluate(() => window.debug.p.maps.length), 4); assert.equal(await g.evaluate(() => window.debug.m.id), 4);
-await g.click('#undo'); assert.equal(await g.evaluate(() => window.debug.p.maps.length), 3); await g.click('#redo'); assert.equal(await g.evaluate(() => window.debug.p.maps.length), 4);
+await g.click('text=Make a new room for it'); assert.equal(await g.evaluate(() => window.debug.p.maps.length), 6); assert.equal(await g.evaluate(() => window.debug.m.id), 6);
+await g.click('#undo'); assert.equal(await g.evaluate(() => window.debug.p.maps.length), 5); await g.click('#redo'); assert.equal(await g.evaluate(() => window.debug.p.maps.length), 6);
 await g.evaluate(() => window.debug.open(1)); await g.waitForTimeout(100);
-await g.click('#play'); await walk(14, 13); await walk(14, 14); await g.waitForFunction(() => window.game.where.map === 4); await calm(); await walk(5, 8); await g.waitForFunction(() => window.game.where.map === 1); await calm(); await g.click('#stop'); console.log('new room works both ways');
+await g.click('#play'); await walk(14, 13); await walk(14, 14); await g.waitForFunction(() => window.game.where.map === 6); await calm(); await walk(5, 8); await g.waitForFunction(() => window.game.where.map === 1); await calm(); await g.click('#stop'); console.log('new room works both ways');
 // Joining brush, layers, copy and stamp
 const cellOf = (l, x, y) => g.evaluate(([l, x, y]) => { const m = window.debug.m; return m[l][y * m.w + x]; }, [l, x, y]);
 await g.click('[data-t=box]'); await g.click('.brush:has-text("Water")'); let [x, y] = await at(5, 16); await g.mouse.move(x, y); await g.mouse.down(); [x, y] = await at(7, 18); await g.mouse.move(x, y, { steps: 5 }); await g.mouse.up();

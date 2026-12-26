@@ -1,4 +1,5 @@
 [
+  { "version": "0.10", "date": "2026-12-26", "changes": ["Turn-based battles: attack, skills, items, guard or run.", "Nine monsters and ten skills to start with. Make your own in Edit monsters and Edit skills, with your own pictures if you like.", "Put a monster on a map, or let groups turn up while the player walks.", "New event steps: Battle and Teach skill.", "The sample village has a wood and a cave at the end of the road."] },
   { "version": "0.9", "date": "2026-12-25", "changes": ["X opens and closes the in-game menu, like Escape.", "Plugin buttons that used the X key moved to C, or the next free key. The Plugins list shows which."] },
   { "version": "0.8", "date": "2026-12-25", "changes": ["A link to the website in Settings, beside Patreon."] },
   { "version": "0.7", "date": "2026-12-25", "changes": ["A Settings button, with this update history and links.", "A message with a Refresh button when a new version is out. Your project is saved first, and you come back to the same map or game.", "The website now opens the app straight away."] },
