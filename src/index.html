@@ -23,7 +23,7 @@
     <div id="zoom"><button id="here" title="Play from here" aria-label="Play from here"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div></main>
   <aside id="side">
     <section id="tilesPane">
-      <div class="bar"><select id="sets" aria-label="Tileset"></select><button id="add" class="soft">Add tileset</button></div>
+      <div class="bar"><select id="sets" aria-label="Tileset"></select><button id="drop" class="icon" aria-label="Delete this tileset" title="Delete this tileset" aria-haspopup="dialog"></button><button id="add" class="soft">Add tileset</button></div>
       <div class="bar slide"><select id="layer" class="chip" aria-label="Layer to paint on"></select><button id="whole" class="chip" aria-pressed="true">Pick whole objects</button><button id="moving" class="chip" hidden>Make it move</button><button id="walls" class="chip" aria-pressed="false">Edit walls</button></div>
       <p id="wallsHelp" class="help" hidden>Tap a tile to change it. <b class="r">Red</b> blocks the player. <b class="b">Blue</b> is drawn in front of characters, like a treetop.</p>
       <div id="palWrap"><div id="brushes" hidden></div><canvas id="pal" aria-label="Tiles"></canvas></div>

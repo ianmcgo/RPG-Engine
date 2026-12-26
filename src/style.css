@@ -30,7 +30,7 @@ header{display:flex;align-items:center;gap:4px;padding:6px 10px}
 #side{grid-row:4;background:var(--panel);border-top:1px solid var(--line);overflow:hidden;display:flex}
 #side section{flex:1;display:flex;flex-direction:column;overflow:hidden}
 .bar{display:flex;gap:8px;padding:8px 10px 0}
-.bar select{flex:1}
+.bar select{flex:1;min-width:0}.bar .icon{flex:none}.uses{margin:0;padding-left:20px}
 select,input:not([type=file],[type=checkbox]),textarea{background:var(--field);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 12px;width:100%}
 .help{margin:8px 12px 0;font-size:14px;color:var(--soft)}.help .r{color:light-dark(#b3263c,#ff8b98)}.help .b{color:light-dark(#1f5fb0,#8cc4ff)}
 #palWrap{flex:1;overflow:auto;margin-top:8px;background:light-dark(#d2cbe0,#1b1626)}
