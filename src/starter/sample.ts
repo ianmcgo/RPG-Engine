@@ -35,7 +35,7 @@ export function starterJoins(first: number, src: Tileset): Tileset[] {
 const PATH = 2, WATER = 3, CAVE = 4, RUG = 5, FENCE = 6, COUNTER = 7;
 
 export type Kind = 'grass' | 'room' | 'cave' | 'empty';
-const empty = (id: number, name: string, w: number, h: number): GameMap => ({ id, name, w, h, ground: new Uint32Array(w * h), detail: new Uint32Array(w * h), object: new Uint32Array(w * h), above: new Uint32Array(w * h), events: [] });
+const empty = (id: number, name: string, w: number, h: number): GameMap => ({ id, name, w, h, ground: new Uint32Array(w * h), detail: new Uint32Array(w * h), object: new Uint32Array(w * h), above: new Uint32Array(w * h), zone: new Uint32Array(w * h), events: [] });
 /** Brings the starter tiles of an older project up to date, and lets its hand-placed paths and water join up. */
 export function upgrade(p: Project) {
   const src = p.tilesets.find(t => t.id === 1 && t.image === 'starter');

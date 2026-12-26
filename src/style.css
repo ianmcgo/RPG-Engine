@@ -236,3 +236,5 @@ claude-share{flex:none}
 @media(prefers-reduced-motion:reduce){#start span{animation:none!important}}
 .answer>h3{flex:1;margin:0;align-self:center}
 .film{display:flex;flex-direction:column;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;overflow-x:auto}.film canvas{image-rendering:pixelated;max-width:100%;flex:none}
+
+.zone{display:grid;gap:10px;align-content:start;padding:14px;overflow:auto}.zone h2{margin:0}.zone button:disabled{opacity:.5}
