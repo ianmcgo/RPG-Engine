@@ -86,7 +86,8 @@ select.chip{border-radius:22px;padding:8px 12px;font-size:14px}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .maps,.kinds{display:grid;gap:8px}.kinds{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .maps .soft,.kinds .soft{flex:1;display:grid;text-align:left;padding:8px 14px;align-content:start}.maps span,.kinds span{font-size:14px;font-weight:500;color:var(--soft)}.maps [aria-current=true]{background:var(--pick);border-color:var(--go)}
-.word{display:flex;align-items:center;gap:10px;margin-bottom:6px;font-weight:500}.word input{flex:1}
+.vargroups,.vargroup{display:grid;gap:8px}.vargroups{gap:18px}.vargroup .top span{font-size:14px;color:var(--soft)}
+.varrow{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:8px;align-items:center}.varrow .soft{display:grid;text-align:left;padding:8px 14px;overflow-wrap:anywhere}.varrow span{font-size:14px;font-weight:500;color:var(--soft)}.varrow input{width:100%}.varrow .flip{width:26px;height:26px;margin:9px;justify-self:end;accent-color:var(--go)}
 .answer{display:flex;align-items:end;gap:4px}.answer>label,.answer>input{flex:1}.answer .icon{flex:none}
 .looks button{min-width:44px}
 .steps{display:grid;gap:8px}

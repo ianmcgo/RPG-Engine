@@ -7,7 +7,9 @@ import { upgrade, blankProject, sampleProject, newMap, newEvent, Kind, CHEST } f
 import { detect, guessSolid, tileCount, Grid, Pixels } from './detect';
 import { edgeFinder } from './joins';
 import { findObjects } from './objects';
-import { eventEditor, used, rename } from './events';
+import { eventEditor } from './events';
+import { variableScreens, known } from './variables';
+import { starts } from '../engine/variables';
 import { pluginScreens } from './plugins';
 import { syncSteps, tidy } from '../engine/plugins';
 import { itemScreens } from './items';
@@ -90,14 +92,14 @@ const pictures: string[] = [], picture = (url: string) => { const n = pictures.i
 /** Small settings (characters, tilesets, name) are undone by keeping a copy from before and after. */
 function edit(fn: () => void, merge = '') {
   // Pictures stay out of the copies and leave a number behind, because they are long.
-  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, skills: p.skills, monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
+  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, skills: p.skills, vars: p.vars, monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
   const images = new Map(p.tilesets.map(t => [t.id, t.image]));
   const before = snap(); fn(); p.tilesets.forEach(t => images.set(t.id, t.image)); let after = snap();
   if (before === after) return;
   art.beasts(p);
   const back = (s: string) => {
     const d = JSON.parse(s); d.tilesets.forEach((t: Tileset) => { t.image = images.get(t.id)!; });
-    p.name = d.name; p.hero = d.hero; p.items = d.items; p.skills = d.skills; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; } }
+    p.name = d.name; p.hero = d.hero; p.items = d.items; p.skills = d.skills; p.vars = d.vars; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; } }
     chosen = chosen && ('id' in chosen ? m.events.find(c => c.id === (chosen as GameEvent).id) ?? null : p.hero); art.joins(p); if (!tileset()) current = p.tilesets[0].id; view.refresh(); drawAll();
   };
   const last = past[past.length - 1] as Change & { merge?: string; set?: (s: string) => void };
@@ -156,9 +158,10 @@ function drawMap() {
   ctx.fillStyle = '#3a3050'; ctx.fillRect(-cam.x, -cam.y, m.w * cell, m.h * cell);
   if (view.draw(ctx, w, h, cam.x, cam.y, cell, () => {
     const sets = new Map(p.tilesets.map(t => [t.id, t]));
+    const first = starts(p), on = new Map(first.switches), num = new Map(first.numbers), value = (v: number | string) => typeof v === 'number' ? v : num.get(v) ?? 0;
     for (const c of [...m.events].sort((a, b) => a.y - b.y)) {
       // Faint when it is not there at the start of the game.
-      ctx.globalAlpha = c.when.every(w => w.test === 'switch' ? !w.is : w.test === 'number' ? compare(0, w.op, Number(w.value) || 0) : w.test !== 'item') ? 1 : 0.45;
+      ctx.globalAlpha = c.when.every(w => w.test === 'switch' ? (on.get(w.name) ?? false) === w.is : w.test === 'number' ? compare(value(w.name), w.op, value(w.value)) : w.test !== 'item') ? 1 : 0.45;
       if (c.tile) art.tile(ctx, sets, c.tile, c.x * cell - cam.x, c.y * cell - cam.y, cell); else if (c.look >= 0) art.person(ctx, c.look, c.dir, 1, c.x * cell - cam.x, c.y * cell - cam.y, cell);
     }
     ctx.globalAlpha = 1;
@@ -552,6 +555,7 @@ const plugins = pluginScreens({
     const c = { merge, next: list, undo: () => set(was), redo: () => set(c.next) }; did(c);
   },
 });
+const variables = variableScreens({ p: () => p, dlg, edit, back: projectSheet, goTo(q, ev) { close(); show(q.id); setTool('people'); choose(ev); cam = { x: Math.round((ev.x + .5) * cell - map.width / 2), y: Math.round((ev.y + .5) * cell - map.height / 2) }; clampCam(); dirty = true; } });
 /** Maps first, because that is what this is opened for most. */
 function projectSheet() {
   const list = el('div', { className: 'maps' }, ...p.maps.map(q => el('div', { className: 'answer' },
@@ -559,12 +563,12 @@ function projectSheet() {
     iconButton(`Edit ${q.name}`, 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', () => { open(q); mapSheet(); }))));
   const name = el('input', { id: 'prname', value: p.name, maxLength: 60, oninput: () => edit(() => { p.name = name.value || 'My RPG'; }, 'project') });
   let sure = false;
-  const words = (['switch', 'number'] as const).map(kind => [kind, used(p, kind)] as const).filter(([, u]) => u.size);
+  const vars = known(p);
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'Maps' }), list, el('button', { className: 'soft', textContent: 'New map', onclick: newMapSheet }),
     el('h2', { textContent: 'Items' }), el('p', { className: 'help flat', textContent: p.items.length ? `${p.items.slice(0, 6).map(i => i.name).join(', ')}${p.items.length > 6 ? ` and ${p.items.length - 6} more` : ''}. What the player starts with is in the Events tool, on the player.` : 'Potions, swords, keys and anything else the player can carry.' }), el('button', { className: 'soft', textContent: 'Edit items', onclick: items.list }),
     el('h2', { textContent: 'Monsters and battles' }), el('p', { className: 'help flat', textContent: p.monsters.length ? `${p.monsters.slice(0, 6).map(q => q.name).join(', ')}${p.monsters.length > 6 ? ` and ${p.monsters.length - 6} more` : ''}.` : 'What the player can fight, and what everyone can do in a fight.' }), el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Edit monsters', onclick: monsters.list }), el('button', { className: 'soft', textContent: 'Edit skills', onclick: monsters.skills })),
     el('h2', { textContent: 'Plugins' }), ...(p.plugins.length || plugins.busy() ? [el('div', { className: 'maps' }, ...plugins.list())] : [el('p', { className: 'help flat', textContent: 'Tell Claude what your game should do, like weather, fishing or a pet, and it writes that for you.' })]), el('button', { className: 'soft', textContent: 'New plugin', onclick: plugins.fresh }),
-    ...(words.length ? [el('details', {}, el('summary', { textContent: 'Switches and numbers' }), ...words.flatMap(([kind, u]) => [...u].map(([n, count]) => { const i = el('input', { type: 'text', value: n, 'aria-label': `Rename ${n}`, maxLength: 40 }); i.onchange = () => { const v = i.value.trim().replace(/[{}]/g, ''); if (v && v !== n) edit(() => rename(p, kind, n, v)); projectSheet(); }; return el('label', { className: 'word' }, i, `${kind === 'switch' ? 'Switch' : 'Number'}, used ${count === 1 ? 'once' : `${count} times`}`); })))] : []),
+    el('h2', { textContent: 'Variables' }), el('p', { className: 'help flat', textContent: vars.length ? `${vars.slice(0, 6).map(v => v.name).join(', ')}${vars.length > 6 ? ` and ${vars.length - 6} more` : ''}.` : 'Numbers and switches the game remembers, like coins or whether a door is open.' }), el('button', { className: 'soft', textContent: 'Edit variables', onclick: variables.list }),
     el('h2', { textContent: 'Project' }), el('label', {}, 'Name', name),
     el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Save to file', onclick: saveFile }), el('button', { className: 'soft', textContent: 'Open file', onclick: () => $('open').click() }),
       ...([['New project', () => blankProject(30, 24)], ['Load sample village', sampleProject]] as [string, () => Project][]).map(([t, make]) => el('button', { className: 'soft', textContent: t, onclick(this: HTMLButtonElement) { if (!sure) { sure = true; this.textContent = 'Replace this project?'; this.onclick = () => { use(make()); close(); }; } } }))),

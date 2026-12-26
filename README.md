@@ -1,6 +1,6 @@
 # Tile RPG maker
 
-An RPG making tool that runs in the browser as a single HTML file. Paint maps with 16-bit tiles, import tilesets that work out their own tile size, link maps with doors, write events, make items, equipment, monsters and skills, add turn-based battles, add plugins, and press Play to try the game.
+An RPG making tool that runs in the browser as a single HTML file. Paint maps with 16-bit tiles, import tilesets that work out their own tile size, link maps with doors, write events, keep track of things with variables, make items, equipment, monsters and skills, add turn-based battles, add plugins, and press Play to try the game.
 
 ## Use it
 

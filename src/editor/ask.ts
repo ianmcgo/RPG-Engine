@@ -7,7 +7,7 @@ import type { Art } from '../engine/render';
 import type { Meta } from '../engine/plugins';
 import { check, Report } from '../engine/check';
 import { LOOKS } from '../starter/art';
-import { used } from './events';
+import { known } from './variables';
 
 export const READY: [string, string, string][] = [['Day and night', 'Nights get dark, and lamps glow.', daynight], ['Fishing', 'A timing game you can put by any water.', fishing], ['Follower', 'Someone walks behind the player.', follower]];
 /** Everything Claude needs to write a plugin, also when it is asked somewhere else than in this app. */
@@ -23,9 +23,11 @@ export function claude() {
 /** What is in the project, so a plugin uses the names that are already there. */
 export function facts(p: Project) {
   const cut = (a: string[], n: number) => a.slice(0, n).map(s => JSON.stringify(s.slice(0, 40))).join(', ') + (a.length > n ? `, and ${a.length - n} more` : '') || 'none';
+  // Names stay whole here, because a plugin has to use them letter for letter.
+  const vars = (kind: 'switch' | 'number') => { const all = known(p).filter(v => v.kind === kind); return all.slice(0, 40).map(v => `${JSON.stringify(v.name)} (starts ${v.kind === 'switch' ? v.start ? 'on' : 'off' : `at ${v.start}`}${v.about ? `, ${JSON.stringify(v.about.slice(0, 80))}` : ''})`).join(', ') + (all.length > 40 ? `, and ${all.length - 40} more` : '') || 'none'; };
   return [`Game: ${JSON.stringify(p.name)}. Player: ${JSON.stringify(p.hero.name)}, look ${p.hero.look}.`,
     ...p.maps.slice(0, 20).map(m => `Map ${JSON.stringify(m.name)} (id ${m.id}, ${m.w} by ${m.h}): ${cut([...new Set(m.events.map(e => e.name))], 25)}.`),
-    `Switches: ${cut([...used(p, 'switch').keys()], 40)}.`, `Numbers: ${cut([...used(p, 'number').keys()], 40)}.`, `Items: ${p.items.slice(0, 60).map(i => `${JSON.stringify(i.name)} (${i.kind === 'gear' ? i.slot : i.kind})`).join(', ') || 'none'}.`, `Plugins it already has: ${cut(p.plugins.map(g => g.meta.name), 20)}.`].join('\n');
+    `Switches: ${vars('switch')}.`, `Numbers: ${vars('number')}.`, `Items: ${p.items.slice(0, 60).map(i => `${JSON.stringify(i.name)} (${i.kind === 'gear' ? i.slot : i.kind})`).join(', ') || 'none'}.`, `Plugins it already has: ${cut(p.plugins.map(g => g.meta.name), 20)}.`].join('\n');
 }
 export class Refused extends Error {}
 export interface Job { state: string; written: number; stop(): void }
