@@ -151,6 +151,7 @@ export class Game implements Play {
   private pace() { const n = this.map.wild?.every ?? 0; this.steps = Math.max(1, Math.round(n * (0.5 + Math.random()))); }
   /** The player reached a new square, and nothing there wanted them. */
   private prowl() {
+    const { zone, w } = this.map; if (!zone[this.hero.y * w + this.hero.x] && zone.some(v => v)) return;
     const groups = this.map.wild?.groups.filter(g => g.some(id => this.p.monsters.some(m => m.id === id))) ?? []; if (!groups.length || this.ghost || --this.steps > 0) return;
     this.pace(); this.begin(this.stand('trial', { name: 'Monsters', steps: [{ do: 'battle', foes: groups[Math.floor(Math.random() * groups.length)], run: true, lose: 'over', win: [], lost: [] }] }));
   }
