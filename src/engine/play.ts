@@ -1,3 +1,4 @@
+import { starts } from './variables';
 import { Project, GameMap, GameEvent, Dir, Tileset, Trigger, flagSets, isSolid, setOf, tileOf } from './project';
 import { Art, MapView } from './render';
 import { DIRS, Draw, Cmd, OpCall, Runner } from './plugins';
@@ -69,8 +70,8 @@ export class Game implements Play {
     this.hero = { key: '', ev: null, look: h.look, tile: 0, x: at.x, y: at.y, dir: start?.dir ?? h.dir, t: 0, moving: false, walked: 0, wait: 0, there: true };
     this.flags = flagSets(p); this.sets = new Map(p.tilesets.map(t => [t.id, t]));
     this.self = new Self(p.items, h.kit, p.skills);
-    const s = start?.saved;
-    if (s) { this.switches = new Map(s.switches); this.numbers = new Map(s.numbers); this.done = new Set(s.done); this.gone = new Set(s.gone); this.looks = new Map(s.looks); this.time = s.time; this.hero.look = s.hero; this.self.unpack(s.self); }
+    const s = start?.saved, first = starts(p); this.switches = new Map(first.switches); this.numbers = new Map(first.numbers);
+    if (s) { /* Variables added since the game was saved keep their start. */ for (const [n, on] of s.switches) this.switches.set(n, on); for (const [n, v] of s.numbers) this.numbers.set(n, v); this.done = new Set(s.done); this.gone = new Set(s.gone); this.looks = new Map(s.looks); this.time = s.time; this.hero.look = s.hero; this.self.unpack(s.self); }
     this.enter(at.map); if (s) this.armed = new Set(s.armed);
     this.hero.x = Math.min(this.hero.x, this.map.w - 1); this.hero.y = Math.min(this.hero.y, this.map.h - 1);
     this.runners = p.plugins.filter(g => g.on).map(g => new Runner(g.id, g.code, g.values, { cmd: (r, c) => this.command(r, c), fault: (r, m) => { this.note(`Plugin ${g.meta.name} stopped: ${m}`); hooks.fault?.(r.id, m); } }));
