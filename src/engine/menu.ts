@@ -3,7 +3,7 @@ import { Item, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stats, needed, TOP } 
 
 export interface MenuHost {
   root: HTMLElement; game(): Game | null; icon(n: number): HTMLElement; face(look: number): HTMLElement; sound(kind: string): void;
-  saves(): Promise<(Saved | null)[]>; save(slot: number, s: Saved): Promise<boolean>; load(s: Saved): void; closed(): void;
+  saves(): Promise<(Saved | null)[]>; save(slot: number, s: Saved): Promise<boolean>; load(s: Saved): void; closed(): void; /** Leaves the game for the title screen */ quit(): void;
 }
 type Tab = 'items' | 'equip' | 'status' | 'save';
 const TABS: [Tab, string][] = [['items', 'Items'], ['equip', 'Equip'], ['status', 'Status'], ['save', 'Save']];
@@ -64,12 +64,13 @@ export function gameMenu(host: MenuHost) {
       }))] : []),
       make('div', 'wearing', ...SLOTS.map(s => { const i = me.item(me.worn[s]); return make('div', i ? '' : 'empty', i ? host.icon(i.icon) : make('span', 'noicon'), span('name', i?.name ?? 'Nothing'), span('num', SLOT_NAMES[s])); }))];
   }
+  function quit() { const b = button('row', () => { if (sure !== 9) { sure = 9; draw('[data-k="quit"]'); return; } host.sound('open'); shut(); host.quit(); }, sure === 9 ? 'Anything not saved is lost. Leave?' : 'Back to the title screen'); b.dataset.k = 'quit'; return b; }
   function drawSave(g: Game) {
     const when = (s: Saved) => new Date(s.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     return [make('div', 'list one', ...slots.map((s, n) => {
       const put = button('act', async () => { if (s && sure !== n) { sure = n; draw(`[data-k="s${n}"]`); return; } sure = -1; const v = g.snapshot(); if (await host.save(n, v)) { slots[n] = v; host.sound('good'); told = 'Saved.'; } else { host.sound('bad'); told = 'This browser is blocking storage, so it was not saved.'; } draw(`[data-k="s${n}"]`); }, s && sure === n ? 'Replace it?' : 'Save'); put.dataset.k = 's' + n;
       return make('div', 'slot', make('div', '', make('b', '', s ? `${s.place}, level ${s.level}` : `Slot ${n + 1} is empty`), span('', s ? `${clock(s.time)} played, ${when(s)}` : '')), ...(s ? [button('act', () => { host.sound('open'); shut(); host.load(s); }, 'Load')] : []), put);
-    })), make('p', 'does', told || 'Saves are kept in this browser.')];
+    })), make('p', 'does', told || 'Saves are kept in this browser.'), quit()];
   }
   function go(k: Tab) { tab = k; slot = null; picked = null; sure = -1; told = ''; body.scrollTop = 0; host.sound('blip'); draw(k === 'status' ? `[data-k="tab-${k}"]` : '.body button'); }
   function shut() { open = false; host.root.hidden = true; const g = host.game(); if (g) g.halted = false; host.closed(); }

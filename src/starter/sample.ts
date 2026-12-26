@@ -5,6 +5,7 @@ import { BEAST } from '../engine/foes';
 import { ICON_NAMES } from './icons';
 import { Project, GameMap, GameEvent, Layer, Tileset, pack, newKey } from '../engine/project';
 import { adopt, joinAll, joinSet } from '../engine/join';
+import { newTitle } from '../engine/title';
 import type { Step } from '../engine/steps';
 import { COLS, ROWS, TILE } from './art';
 
@@ -66,7 +67,7 @@ export const CHEST = pack(1, at(4, 6)), CHEST_OPEN = pack(1, at(10, 7));
 
 export function blankProject(w: number, h: number, name = 'My RPG'): Project {
   const t = starterTileset(), tilesets = [t, ...starterJoins(2, t)];
-  return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), key: newKey(), maps: [newMap(1, 'First map', w, h, 'grass', tilesets)], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
+  return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), title: newTitle(), key: newKey(), maps: [newMap(1, 'First map', w, h, 'grass', tilesets)], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
 }
 
 const give = (item: number, more: Record<string, unknown> = {}): Step => ({ do: 'item', op: 'give', item, count: 1, tell: true, ...more });
@@ -75,7 +76,7 @@ const on = (name: string, is = true) => ({ test: 'switch', name, is }) as const;
 
 /** A small village with a short errand, so every kind of step can be seen working. */
 export function sampleProject(): Project {
-  const p = blankProject(30, 24, 'Mossford'), m = p.maps[0]; m.name = 'Mossford';
+  const p = blankProject(30, 24, 'Mossford'), m = p.maps[0]; m.name = 'Mossford'; p.title = newTitle('One village. One missing book. One suspicious duck.');
   const tools = (m: GameMap) => {
     const put = (l: Layer, c: number, r: number, x: number, y: number, w = 1, h = 1) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (x + i >= 0 && y + j >= 0 && x + i < m.w && y + j < m.h) m[l][(y + j) * m.w + x + i] = pack(1, at(c + i, r + j)); };
     const lay = (set: number, x: number, y: number, w: number, h: number, l: Layer = 'detail') => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) m[l][(y + j) * m.w + x + i] = pack(set, 0); };
@@ -99,7 +100,9 @@ export function sampleProject(): Project {
             { text: 'Of course', steps: [{ do: 'switch', name: 'Looking for the book', on: 'on' }, say('Wonderful. Start with the red house. The door is open.')] },
             { text: 'Not today', steps: [say('The book isn’t going anywhere. That is rather the problem.')] }] }] }] }]),
     person(2, 'Old Tobin', 2, 20, 10, [
-      { do: 'if', test: on('Tobin has his book'), then: [say('Chapter nine! The duck was guilty all along.')], else: [
+      { do: 'if', test: on('Tobin has his book'), then: [
+        { do: 'if', test: on('The duck confessed'), then: [say('It confessed? To you? Then the last page can be written, {player}. You have earned the ending.'), { do: 'end', title: 'The End', text: 'Mossford is quiet again.\n\nThe duck is very sorry.\n\nStarring\n{player}\nMaren\nOld Tobin\nGareth\nThe Merchant\n\nAnd introducing\nThe Duck\n\nThank you for playing' }],
+          else: [say('Chapter nine! The duck was guilty all along. They say it hides in a cave past Quackwood. If only somebody made it confess.')] }], else: [
         { do: 'if', test: on('Found the book'), then: [give(10, { op: 'take', tell: false }), say('My book! Here, take 20 coins. You have earned them.'), { do: 'number', name: 'coins', op: 'add', value: 20 }, { do: 'switch', name: 'Tobin has his book', on: 'on' }, say('You have {coins} coins now, {player}. Spend them wisely.')],
           else: [say('I put my book somewhere safe. So safe that nobody can find it.')] }] }]),
     person(3, 'Gareth', 4, 13, 19, [

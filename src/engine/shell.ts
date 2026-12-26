@@ -3,6 +3,7 @@ import type { Art } from './render';
 import { Game, Start, Choice, Saved } from './play';
 import { gameMenu } from './menu';
 import { fightScreen } from './fight';
+import { titleScreen } from './title';
 import { sound } from './sound';
 
 /** What the play screen needs from the page around it: the editor, or an exported game. */
@@ -51,17 +52,20 @@ export function gameShell(host: ShellHost) {
   const icon = (n: number) => cut('pic', art.icons, n * 16, 0, 16, 16), face = (look: number) => cut('face', art.people, 16, Math.min(look, art.people.height / 24 - 1) * 24, 16, 24);
   const saves = () => Promise.all([0, 1, 2].map(n => host.saves.get(host.p().key, n)));
   const fight = fightScreen({ root: $('battle'), icon, face, sound, pic: q => art.pic(q), saves, load: s => load(s), restart: () => play() });
-  const menu = gameMenu({ root: $('menu'), game: () => game, icon, face, sound, closed: () => { (document.activeElement as HTMLElement)?.blur(); }, saves, save: (n, s) => host.saves.put(host.p().key, n, s), load: s => load(s) });
+  const menu = gameMenu({ root: $('menu'), game: () => game, icon, face, sound, closed: () => { (document.activeElement as HTMLElement)?.blur(); }, saves, save: (n, s) => host.saves.put(host.p().key, n, s), load: s => load(s), quit: () => title() });
+  const titles = titleScreen({ root: $('titles'), p: host.p, art, sound, saves, start: () => play(), load: s => load(s) });
   const openMenu = () => { if (game && !menu.show()) hint('The menu opens once this is over.'); };
 
   // ---- Starting and stopping
   /** Takes the running game off the screen. */
-  function clear() { menu.close(); fight.close(); if (!game) return; game.stop(); game = null; speech(null); hint(''); buttons([]); choice(null); host.ended?.(); }
+  function clear() { titles.close(); menu.close(); fight.close(); if (!game) return; game.stop(); game = null; speech(null); hint(''); buttons([]); choice(null); host.ended?.(); }
   function play(start?: Start) {
     clear(); $('game').hidden = false;
-    game = new Game(host.p(), art, $('screen') as HTMLCanvasElement, { say: speech, typed, battle: b => { hint(''); fight.show(b); }, choose: choice, sound, hint, buttons, fault: (id, why) => hint(host.fault?.(id, why) ?? '') }, start);
+    game = new Game(host.p(), art, $('screen') as HTMLCanvasElement, { say: speech, typed, battle: b => { hint(''); fight.show(b); }, end: e => { clear(); titles.end(e); }, choose: choice, sound, hint, buttons, fault: (id, why) => hint(host.fault?.(id, why) ?? '') }, start);
     (document.activeElement as HTMLElement)?.blur(); host.began?.(game); return game;
   }
+  /** Shows the title screen, with no game running yet. */
+  function title() { clear(); $('game').hidden = false; titles.title(); }
   function stop() { clear(); $('game').hidden = true; host.left?.(); }
   function load(s: Saved) { const p = host.p(), known = p.maps.some(q => q.id === s.map); play(known ? { map: s.map, x: s.x, y: s.y, dir: s.dir, saved: s } : { map: p.hero.map, x: p.hero.x, y: p.hero.y, saved: s }); if (!known) hint('That map is gone, so you are back at the start.'); }
 
@@ -77,9 +81,9 @@ export function gameShell(host: ShellHost) {
   /** Goes first with every key press. True means that the play screen is up, so nobody else should use it. */
   function key(e: KeyboardEvent) {
     if ($('game').hidden) return false;
-    if (fight.open) fight.key(e); else if (menu.open) menu.key(e);
+    if (titles.open) titles.key(e); else if (fight.open) fight.key(e); else if (menu.open) menu.key(e);
     else if ((e.key === 'Escape' || e.code === 'KeyX' && !e.ctrlKey && !e.metaKey && !e.altKey) && !e.repeat && !/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName ?? '')) { e.preventDefault(); openMenu(); }
     return true;
   }
-  return { play, stop, load, hint, key, get game() { return game; }, /** The play screen is up, whatever is on it */ get open() { return !$('game').hidden; } };
+  return { play, title, stop, load, hint, key, get game() { return game; }, /** The play screen is up, whatever is on it */ get open() { return !$('game').hidden; } };
 }

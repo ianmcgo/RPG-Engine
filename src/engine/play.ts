@@ -19,6 +19,8 @@ export interface Hooks { say(s: Speech | null): void; typed(): boolean; choose(c
   hint?(text: string): void; sound?(kind: unknown): void;
   /** Shows a fight until it calls `close`. Without this every fight counts as won. */
   battle?(b: Bout): void;
+  /** Rolls the credits. The game is over, and whoever shows this stops it. Without this the event just stops. */
+  end?(e: { title: string; text: string }): void;
   /** The buttons that plugins put on the screen have changed */
   buttons?(list: { plugin: number; id: string; label: string }[]): void;
   /** A plugin broke and was stopped. The game goes on without it. */
@@ -296,6 +298,11 @@ export class Game implements Play {
     const how = bout.battle.result ?? 'won'; if (how === 'lost') { this.self.heal('hp', 1); } this.note(`Battle ${how}`); this.fade(false); yield { until: () => !this.fading }; return how;
   }
   teach(id: number) { const s = this.p.skills.find(q => q.id === id); if (!s) { this.note('That skill no longer exists'); return ''; } this.self.taught.add(id); this.self.marks++; this.hooks.sound?.('good'); return s.name; }
+
+  *finish(title: string, text: string): Generator<Wait, void, void> {
+    this.note('The game ended'); if (!this.hooks.end) return;
+    this.held = []; this.fade(true); yield { until: () => !this.fading }; this.hooks.end({ title, text }); yield { until: () => false };
+  }
 
   // ---- What steps can do
   give(id: number, n: number) { const i = this.self.item(id); if (!i) { this.note('That item no longer exists'); return ''; } this.self.give(i.id, n); this.note(`${i.name}: ${this.self.count(i.id)}`); if (n > 0) this.hooks.sound?.('coin'); this.appear(); return i.name; }

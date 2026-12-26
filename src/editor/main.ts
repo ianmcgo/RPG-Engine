@@ -16,6 +16,7 @@ import { BEAST, Monster } from '../engine/foes';
 import { starterMonsters, starterSkills } from '../starter/monsters';
 import { gameShell } from '../engine/shell';
 import { starterItems, starterKit } from '../starter/items';
+import { titleSheet } from './titles';
 import { debugPanel } from './debug';
 import { store } from './store';
 import { updater, settingsSheet } from './updates';
@@ -86,14 +87,14 @@ const pictures: string[] = [], picture = (url: string) => { const n = pictures.i
 /** Small settings (characters, tilesets, name) are undone by keeping a copy from before and after. */
 function edit(fn: () => void, merge = '') {
   // Pictures stay out of the copies and leave a number behind, because they are long.
-  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, skills: p.skills, monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
+  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, skills: p.skills, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
   const images = new Map(p.tilesets.map(t => [t.id, t.image]));
   const before = snap(); fn(); p.tilesets.forEach(t => images.set(t.id, t.image)); let after = snap();
   if (before === after) return;
   art.beasts(p);
   const back = (s: string) => {
     const d = JSON.parse(s); d.tilesets.forEach((t: Tileset) => { t.image = images.get(t.id)!; });
-    p.name = d.name; p.hero = d.hero; p.items = d.items; p.skills = d.skills; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; } }
+    p.name = d.name; p.hero = d.hero; p.items = d.items; p.skills = d.skills; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; } }
     chosen = chosen && ('id' in chosen ? m.events.find(c => c.id === (chosen as GameEvent).id) ?? null : p.hero); art.joins(p); if (!tileset()) current = p.tilesets[0].id; view.refresh(); drawAll();
   };
   const last = past[past.length - 1] as Change & { merge?: string; set?: (s: string) => void };
@@ -556,6 +557,7 @@ function projectSheet() {
   let sure = false;
   const words = (['switch', 'number'] as const).map(kind => [kind, used(p, kind)] as const).filter(([, u]) => u.size);
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'Maps' }), list, el('button', { className: 'soft', textContent: 'New map', onclick: newMapSheet }),
+    el('h2', { textContent: 'Title screen' }), el('p', { className: 'help flat', textContent: 'The first thing a player sees, with your game’s name, New game and Continue.' }), el('button', { className: 'soft', textContent: 'Edit title screen', onclick: titles }),
     el('h2', { textContent: 'Items' }), el('p', { className: 'help flat', textContent: p.items.length ? `${p.items.slice(0, 6).map(i => i.name).join(', ')}${p.items.length > 6 ? ` and ${p.items.length - 6} more` : ''}. What the player starts with is in the Events tool, on the player.` : 'Potions, swords, keys and anything else the player can carry.' }), el('button', { className: 'soft', textContent: 'Edit items', onclick: items.list }),
     el('h2', { textContent: 'Monsters and battles' }), el('p', { className: 'help flat', textContent: p.monsters.length ? `${p.monsters.slice(0, 6).map(q => q.name).join(', ')}${p.monsters.length > 6 ? ` and ${p.monsters.length - 6} more` : ''}.` : 'What the player can fight, and what everyone can do in a fight.' }), el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Edit monsters', onclick: monsters.list }), el('button', { className: 'soft', textContent: 'Edit skills', onclick: monsters.skills })),
     el('h2', { textContent: 'Plugins' }), ...(p.plugins.length || plugins.busy() ? [el('div', { className: 'maps' }, ...plugins.list())] : [el('p', { className: 'help flat', textContent: 'Tell Claude what your game should do, like weather, fishing or a pet, and it writes that for you.' })]), el('button', { className: 'soft', textContent: 'New plugin', onclick: plugins.fresh }),
@@ -607,6 +609,8 @@ const shell = gameShell({
   fault: (id, why) => broke = `${plugins.broke(id, why)} broke and was switched off. Open Plugins to have it fixed.`,
 });
 function play(start?: Start) { finishStroke(); flush(); return shell.play(start); }
+function showTitle() { finishStroke(); flush(); shell.title(); }
+const titles = () => titleSheet({ p: () => p, dlg, edit, back: projectSheet, show: () => { close(); showTitle(); trying = () => { titles(); dlg.showModal(); }; } });
 /** Starts on the free square nearest the middle of what is on screen, so a far corner can be tried without walking there. */
 function playHere() {
   const cx = Math.floor((cam.x + map.width / 2) / cell), cy = Math.floor((cam.y + map.height / 2) / cell), flags = flagSets(p); let best: [number, number] | null = null, far = 1e9;
@@ -619,7 +623,7 @@ function tryFight(foes: number[]) {
   trying = () => { projectSheet(); monsters.detail(back, monsters.list); dlg.showModal(); }; const seen = window.setInterval(() => { if (shell.game !== g) { clearInterval(seen); return; } if (!g.current && !g.fighting) { clearInterval(seen); shell.stop(); } }, 100);
 }
 $('here').onclick = playHere;
-$('play').onclick = () => play(); $('stop').onclick = shell.stop;
+$('play').onclick = () => { if (p.title.always) showTitle(); else play(); }; $('stop').onclick = shell.stop;
 
 // ---- Wiring -------------------------------------------------------------------------------------
 $('layer').append(...(['auto', ...LAYERS] as const).map(l => el('option', { value: l, textContent: LAYER_NAMES[l] })));

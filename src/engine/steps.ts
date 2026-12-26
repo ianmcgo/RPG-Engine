@@ -25,6 +25,8 @@ export interface Play {
   /** Runs a fight and says how it went. With `over`, losing ends the game instead. */
   fight(foes: number[], canRun: boolean, over: boolean): Generator<Wait, 'won' | 'lost' | 'ran', void>;
   teach(skill: number): string;
+  /** Ends the game: the credits roll, and then the title comes back. */
+  finish(title: string, text: string): Generator<Wait, void, void>;
   readonly me: string;
   /** Runs a step that a plugin added */
   plugin(id: number, key: string, s: Step, all: (steps: Step[]) => Run): Run;
@@ -152,6 +154,11 @@ export const STEPS: Record<string, StepDef> = {
   },
   shake: { label: 'Shake screen', words: 'earthquake rumble', fields: [{ key: 'time', kind: 'value', label: 'Seconds', min: 0, max: 20 }], make: () => ({ do: 'shake', time: 1 }), *run(s, g) { g.shake(g.value(s.time)); } },
   stop: { label: 'Stop here', words: 'end exit event', fields: [], make: () => ({ do: 'stop' }), *run() { return 'stop'; } },
+  end: {
+    label: 'End the game', words: 'ending credits finish roll the end complete win title',
+    fields: [{ key: 'title', kind: 'text', label: 'Last words' }, { key: 'text', kind: 'long', label: 'Credits, with an empty line between parts' }],
+    make: () => ({ do: 'end', title: 'The End', text: '' }), *run(s, g) { yield* g.finish(g.text(String(s.title ?? '')), g.text(String(s.text ?? ''))); return 'stop'; },
+  },
   note: { label: 'Note', words: 'comment reminder', fields: [{ key: 'text', kind: 'long', label: 'Note to yourself' }], make: () => ({ do: 'note', text: '' }), *run() { /* only for the author */ } },
 };
 
