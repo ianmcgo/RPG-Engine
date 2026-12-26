@@ -848,8 +848,8 @@ claude-share{flex:none}
     }
     for (let c = 10; c < 13; c++) for (let r = 1; r < 4; r++) for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
       const X3 = c * T + i, Y = r * T + j, gx = (c - 10) * 16 + i, gy = (r - 1) * 16 + j;
-      const face2 = gy > 31;
-      p2.set(X3, Y, face2 ? gy === 47 || (gy - 32) % 5 === 0 || (gx + Math.floor((gy - 32) / 5) * 4) % 8 === 0 ? CAVE[0] : (gy - 32) % 5 === 1 ? CAVE[4] : CAVE[gy > 41 ? 2 : 3] : gx < 2 || gx > 45 || gy < 2 ? CAVE[4] : gx < 4 || gx > 43 || gy < 4 ? CAVE[2] : CAVE[0]);
+      const face = gy > 31;
+      p2.set(X3, Y, face ? gy === 47 || (gy - 32) % 5 === 0 || (gx + Math.floor((gy - 32) / 5) * 4) % 8 === 0 ? CAVE[0] : (gy - 32) % 5 === 1 ? CAVE[4] : CAVE[gy > 41 ? 2 : 3] : gx < 2 || gx > 45 || gy < 2 ? CAVE[4] : gx < 4 || gx > 43 || gy < 4 ? CAVE[2] : CAVE[0]);
     }
     for (let j = 0; j < 48; j++) for (let i = 0; i < 48; i++) {
       const d = Math.min(i, j, 47 - i, 47 - j);
@@ -1917,6 +1917,1041 @@ claude-share{flex:none}
     });
   }
 
+  // src/starter/items.ts
+  var pic2 = (n3) => Math.max(0, ICON_NAMES.indexOf(n3));
+  var starterItems = () => [
+    newItem(1, "Potion", { icon: pic2("Red potion"), about: "Tastes of cherries and regret.", hp: 20 }),
+    newItem(2, "Ether", { icon: pic2("Blue potion"), about: "Cold, blue and good for the mind.", mp: 10 }),
+    newItem(3, "Bread", { icon: pic2("Bread"), about: "Yesterday’s loaf. Still bread.", hp: 8 }),
+    newItem(4, "Short sword", { icon: pic2("Sword"), about: "Light, plain and sharp enough.", kind: "gear", slot: "weapon", adds: { attack: 5 } }),
+    newItem(5, "Hand axe", { icon: pic2("Axe"), about: "Hits hard and swings slowly.", kind: "gear", slot: "weapon", adds: { attack: 8, speed: -2 } }),
+    newItem(6, "Wooden shield", { icon: pic2("Shield"), about: "The paint is newer than the wood.", kind: "gear", slot: "shield", adds: { defense: 3 } }),
+    newItem(7, "Red cap", { icon: pic2("Cap"), about: "Keeps the sun off.", kind: "gear", slot: "head", adds: { defense: 1, speed: 1 } }),
+    newItem(8, "Green shirt", { icon: pic2("Shirt"), about: "Clean, mostly.", kind: "gear", slot: "body", adds: { defense: 2 } }),
+    newItem(9, "Lucky ring", { icon: pic2("Ring"), about: "Warm to the touch.", kind: "gear", slot: "extra", adds: { hp: 5, mp: 5 } })
+  ];
+  var starterKit = () => ({ ...newKit(), has: [[1, 3], [3, 2], [5, 1], [7, 1], [6, 1]], wears: [4, 8] });
+
+  // src/starter/sample.ts
+  var at = (c, r) => r * COLS + c;
+  var span = (c, r, w, h) => Array.from({ length: w * h }, (_, i) => at(c + i % w, r + Math.floor(i / w)));
+  var starterTileset = () => ({
+    id: 1,
+    name: "Starter town",
+    image: "starter",
+    tw: TILE,
+    th: TILE,
+    margin: 0,
+    gap: 0,
+    cols: COLS,
+    rows: ROWS,
+    solid: [at(13, 0), at(14, 0), at(15, 0), ...span(5, 1, 5, 3), ...span(10, 1, 3, 3), ...span(0, 6, 4, 1), ...span(4, 4, 6, 3).filter((n3) => n3 !== at(8, 6) && n3 !== at(9, 6)), ...span(10, 4, 6, 2), ...span(0, 8, 10, 4), ...span(11, 6, 3, 1), ...span(10, 7, 5, 1)],
+    over: [...span(0, 4, 4, 2), ...span(0, 7, 10, 1)],
+    objects: [[0, 4, 2, 3], [2, 4, 2, 3], [0, 7, 5, 5], [5, 7, 5, 5], [6, 6, 2, 1], [10, 4, 2, 1], [13, 4, 1, 2], [14, 4, 1, 2], [15, 4, 1, 2]]
+  });
+  function starterJoins(first, src) {
+    const inner = (c, r) => [at(c + 1, r + 1), at(c, r + 1), at(c + 1, r), at(c, r)];
+    return [
+      joinSet(first, "Path", src, { from: src.id, kind: "3x3", c: 0, r: 1, inner: inner(3, 1), same: [at(6, 0), at(7, 0)] }),
+      joinSet(first + 1, "Water", src, { from: src.id, kind: "3x3", c: 5, r: 1, inner: inner(8, 1), on: [at(8, 3), at(9, 3)] }),
+      joinSet(first + 2, "Cave wall", src, { from: src.id, kind: "3x3", c: 10, r: 1 }),
+      joinSet(first + 3, "Rug", src, { from: src.id, kind: "3x3", c: 13, r: 1 }),
+      joinSet(first + 4, "Fence", src, { from: src.id, kind: "row", c: 4, r: 5 }),
+      joinSet(first + 5, "Counter", src, { from: src.id, kind: "row", c: 11, r: 7 })
+    ];
+  }
+  var PATH3 = 2;
+  var WATER2 = 3;
+  var CAVE2 = 4;
+  var RUG = 5;
+  var FENCE = 6;
+  var COUNTER = 7;
+  var empty = (id, name, w, h) => ({ id, name, w, h, ground: new Uint32Array(w * h), detail: new Uint32Array(w * h), object: new Uint32Array(w * h), above: new Uint32Array(w * h), events: [] });
+  function upgrade(p2) {
+    const src = p2.tilesets.find((t) => t.id === 1 && t.image === "starter");
+    if (src) {
+      src.solid = [.../* @__PURE__ */ new Set([...src.solid, ...span(11, 6, 3, 1), ...span(10, 7, 5, 1)])];
+      for (const t of starterJoins(Math.max(...p2.tilesets.map((t2) => t2.id)) + 1, src)) {
+        const has = p2.tilesets.find((q) => q.join?.from === 1 && q.join.c === t.join.c && q.join.r === t.join.r);
+        if (has) has.join = t.join;
+        else p2.tilesets.push(t);
+      }
+    }
+    adopt(p2, src ? pack(1, 0) : 0);
+    delete p2.old;
+  }
+  function newMap(id, name, w, h, kind, sets) {
+    const m2 = empty(id, name, w, h);
+    if (kind === "empty" || !sets.some((t) => t.id === 1 && t.image === "starter")) return m2;
+    const put = (l, x, y, v) => {
+      if (x >= 0 && y >= 0 && x < w && y < h) m2[l][y * w + x] = v;
+    };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, n3 = Math.imul(i ^ i >>> 5, 2654435761) >>> 28;
+      if (kind === "grass") m2.ground[i] = pack(1, n3 < 11 ? 0 : n3 < 14 ? 1 : 2);
+      if (kind === "cave") m2.ground[i] = pack(1, at(11, 0));
+      if (kind === "room") m2.ground[i] = pack(1, x === 0 || y === 0 || x === w - 1 || y === h - 1 ? at(13, 0) : y === 1 ? at(11, 6) : y === 2 ? at(12, 6) : at(10, 0));
+    }
+    if (kind === "room") {
+      const x = w >> 1;
+      put("ground", x, h - 1, pack(1, at(10, 0)));
+      put("detail", x, h - 1, pack(1, at(15, 6)));
+    }
+    if (kind === "cave") {
+      const rock = sets.find((t) => t.join?.from === 1 && t.join.c === 10 && t.join.r === 1);
+      if (rock) {
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!x || y < 2 || x === w - 1 || y >= h - 1) put("detail", x, y, pack(rock.id, 0));
+        joinAll(m2, "detail", /* @__PURE__ */ new Set([rock.id]));
+      }
+    }
+    return m2;
+  }
+  var newEvent = (id, name, x, y, more = {}) => ({ id, name, look: -1, x, y, dir: "down", wander: false, trigger: "act", when: [], steps: [], ...more });
+  var CHEST = pack(1, at(4, 6));
+  var CHEST_OPEN = pack(1, at(10, 7));
+  function blankProject(w, h, name = "My RPG") {
+    const t = starterTileset(), tilesets = [t, ...starterJoins(2, t)];
+    return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), key: newKey(), maps: [newMap(1, "First map", w, h, "grass", tilesets)], hero: { name: "Hero", look: 0, map: 1, x: w >> 1, y: h >> 1, dir: "down", kit: starterKit() } };
+  }
+  var give = (item, more = {}) => ({ do: "item", op: "give", item, count: 1, tell: true, ...more });
+  var say = (text2) => ({ do: "say", text: text2 });
+  var go = (map2, x, y, dir = "") => ({ do: "go", to: { map: map2, x, y }, dir });
+  var on = (name, is = true) => ({ test: "switch", name, is });
+  function sampleProject() {
+    const p2 = blankProject(30, 24, "Mossford"), m2 = p2.maps[0];
+    m2.name = "Mossford";
+    const tools = (m3) => {
+      const put2 = (l, c, r, x, y, w = 1, h = 1) => {
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (x + i >= 0 && y + j >= 0 && x + i < m3.w && y + j < m3.h) m3[l][(y + j) * m3.w + x + i] = pack(1, at(c + i, r + j));
+      };
+      const lay3 = (set, x, y, w, h, l = "detail") => {
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) m3[l][(y + j) * m3.w + x + i] = pack(set, 0);
+      };
+      return { put: put2, lay: lay3, join: () => {
+        const ids2 = /* @__PURE__ */ new Set([PATH3, WATER2, CAVE2, RUG, FENCE, COUNTER]);
+        joinAll(m3, "detail", ids2);
+        joinAll(m3, "object", ids2);
+      } };
+    };
+    const { put, lay: lay2, join } = tools(m2);
+    lay2(PATH3, 4, 9, 20, 3);
+    lay2(PATH3, 12, 12, 3, 9);
+    lay2(WATER2, 18, 14, 9, 6);
+    lay2(WATER2, 20, 13, 4, 1);
+    lay2(FENCE, 4, 13, 7, 1, "object");
+    put("object", 8, 3, 21, 16);
+    put("object", 9, 3, 24, 17);
+    put("object", 0, 7, 5, 4, 5, 5);
+    put("object", 5, 7, 17, 4, 5, 5);
+    for (const [x, y] of [[0, 1], [2, 0], [11, 1], [13, 0], [24, 1], [26, 3], [0, 13], [2, 16], [5, 18], [8, 14], [27, 9], [27, 20], [16, 20]]) put("object", (x + y) % 3 ? 0 : 2, 4, x, y, 2, 3);
+    for (const [c, r, x, y] of [[7, 4, 11, 8], [8, 4, 10, 8], [9, 4, 4, 8], [5, 4, 16, 8], [4, 4, 22, 8], [6, 4, 16, 15], [8, 5, 9, 19], [5, 6, 15, 8], [5, 6, 24, 12]]) put("object", c, r, x, y);
+    for (const [n3, x, y] of [[3, 3, 12], [4, 6, 15], [5, 9, 12], [3, 16, 13], [4, 20, 12], [5, 23, 7], [3, 1, 10], [4, 26, 7], [5, 7, 17], [4, 15, 3]]) put("detail", n3, 0, x, y);
+    join();
+    Object.assign(p2.hero, { x: 13, y: 13 });
+    p2.items.push(newItem(10, "Tobin’s book", { icon: ICON_NAMES.indexOf("Book"), kind: "key", about: "“The Duck Did It.” Chapter nine is missing a corner." }));
+    const person = (id, name, look, x, y, steps, wander = false) => newEvent(id, name, x, y, { look, steps, wander });
+    m2.events = [
+      person(1, "Maren", 1, 9, 10, [
+        { do: "if", test: on("Tobin has his book"), then: [say("You found it! He has been quoting it at me all morning. Thank you, I suppose.")], else: [
+          { do: "if", test: on("Looking for the book"), then: [say("Tobin’s book? Try the chest in the red house. It’s mine, but go ahead.")], else: [
+            { do: "ask", text: "Welcome to Mossford! Old Tobin has lost his favorite book. Will you help him look?", options: [
+              { text: "Of course", steps: [{ do: "switch", name: "Looking for the book", on: "on" }, say("Wonderful. Start with the red house. The door is open.")] },
+              { text: "Not today", steps: [say("The book isn’t going anywhere. That is rather the problem.")] }
+            ] }
+          ] }
+        ] }
+      ]),
+      person(2, "Old Tobin", 2, 20, 10, [
+        { do: "if", test: on("Tobin has his book"), then: [say("Chapter nine! The duck was guilty all along.")], else: [
+          {
+            do: "if",
+            test: on("Found the book"),
+            then: [give(10, { op: "take", tell: false }), say("My book! Here, take 20 coins. You have earned them."), { do: "number", name: "coins", op: "add", value: 20 }, { do: "switch", name: "Tobin has his book", on: "on" }, say("You have {coins} coins now, {player}. Spend them wisely.")],
+            else: [say("I put my book somewhere safe. So safe that nobody can find it.")]
+          }
+        ] }
+      ]),
+      person(3, "Gareth", 4, 13, 19, [
+        {
+          do: "if",
+          test: { test: "number", name: "coins", op: "≥", value: 10 },
+          then: [
+            { do: "ask", text: "The road is closed. For 10 coins I could look the other way.", options: [
+              { text: "Pay 10 coins", steps: [{ do: "number", name: "coins", op: "take", value: 10 }, say("What road? I see no road."), { do: "walk", who: "this", path: "ll" }, { do: "turn", who: "this", dir: "left" }, { do: "switch", name: "Road is open", on: "on" }] },
+              { text: "Keep them", steps: [say("Suit yourself.")] }
+            ] }
+          ],
+          else: [say("The road is closed. Come back when you have 10 coins.")]
+        }
+      ]),
+      newEvent(4, "Red house door", 7, 8, { trigger: "touch", steps: [go(2, 5, 7, "up")] }),
+      newEvent(5, "Blue house door", 19, 8, { trigger: "touch", steps: [go(3, 4, 6, "up")] }),
+      newEvent(6, "Sign", 11, 8, { steps: [say("MOSSFORD\nPopulation: 4, and one duck under suspicion.")] }),
+      newEvent(7, "Road out", 13, 20, { trigger: "touch", when: [on("Road is open")], steps: [go(4, 12, 1, "down")] })
+    ];
+    m2.events[2].when = [on("Road is open", false)];
+    m2.events.push(person(8, "Gareth", 4, 11, 19, [say("Lovely weather for not noticing things.")]));
+    m2.events[7].when = [on("Road is open")];
+    m2.events[7].dir = "left";
+    const inside2 = (id, name, w, h, back) => {
+      const r = newMap(id, name, w, h, "room", p2.tilesets);
+      r.events.push(newEvent(1, "Way out", w >> 1, h - 1, { trigger: "touch", steps: [go(1, back[0], back[1], "down")] }));
+      p2.maps.push(r);
+      return { r, ...tools(r) };
+    };
+    const a = inside2(2, "Red house", 11, 9, [7, 9]);
+    a.lay(RUG, 4, 4, 3, 3);
+    a.put("object", 13, 4, 1, 3, 1, 2);
+    a.put("object", 14, 4, 8, 2, 2, 2);
+    a.put("object", 10, 5, 5, 2);
+    a.put("object", 10, 4, 7, 5, 2, 1);
+    a.put("object", 12, 4, 7, 6);
+    a.put("object", 11, 5, 9, 7);
+    a.put("ground", 13, 6, 3, 1);
+    a.join();
+    a.r.events.push(
+      newEvent(2, "Chest", 2, 6, { tile: CHEST, when: [on("Found the book", false)], steps: [
+        { do: "if", test: on("Looking for the book"), then: [say("A book lies under three blankets. “The Duck Did It.” This must be Tobin’s."), give(10), { do: "switch", name: "Found the book", on: "on" }], else: [say("Three blankets and a book. It seems rude to take it without a reason.")] }
+      ] }),
+      newEvent(3, "Open chest", 2, 6, { tile: CHEST_OPEN, when: [on("Found the book")], steps: [say("Just blankets now.")] })
+    );
+    const b = inside2(3, "Blue house", 9, 8, [19, 9]);
+    b.lay(COUNTER, 1, 4, 5, 1, "object");
+    b.put("object", 14, 4, 1, 2, 2, 2);
+    b.put("object", 8, 4, 7, 3);
+    b.put("object", 9, 5, 7, 4);
+    b.put("ground", 13, 6, 5, 1);
+    b.join();
+    b.r.events.push(newEvent(2, "Merchant", 6, 4, { look: 3, dir: "down", steps: [
+      { do: "if", test: { test: "number", name: "coins", op: "≥", value: 5 }, then: [{ do: "ask", text: "A potion for 5 coins? You have {coins}.", options: [{ text: "Buy one", steps: [{ do: "number", name: "coins", op: "take", value: 5 }, give(1)] }, { text: "No, thanks", steps: [] }] }], else: [say("Potions are 5 coins. Old Tobin pays well for lost things, I hear.")] }
+    ] }));
+    wood(p2, tools);
+    cave(p2, tools);
+    return p2;
+  }
+  var battle = (foes, more = {}) => ({ do: "battle", foes, run: true, lose: "over", win: [{ do: "remove" }], lost: [], ...more });
+  var prowler = (id, name, foe, x, y, foes = [foe]) => newEvent(id, name, x, y, { look: BEAST + foe, trigger: "touch", wander: true, steps: [battle(foes)] });
+  function wood(p2, tools) {
+    const m2 = newMap(4, "Quackwood", 26, 20, "grass", p2.tilesets), { put, lay: lay2, join } = tools(m2);
+    p2.maps.push(m2);
+    lay2(PATH3, 11, 0, 3, 11);
+    lay2(PATH3, 14, 8, 9, 3);
+    lay2(CAVE2, 17, 3, 7, 5);
+    put("object", 10, 6, 20, 7);
+    lay2(WATER2, 2, 8, 6, 4);
+    for (const [x, y] of [[0, 0], [3, 0], [6, 1], [8, 3], [0, 4], [4, 4], [14, 0], [15, 4], [9, 11], [0, 13], [0, 16], [7, 16], [10, 16], [13, 16], [16, 15], [19, 16], [22, 15], [24, 11], [24, 6], [24, 1], [21, 0], [17, 0], [14, 12], [8, 7]]) put("object", (x * 3 + y) % 5 < 2 ? 0 : 2, 4, x, y, 2, 3);
+    for (const [c, r, x, y] of [[4, 4, 9, 9], [6, 4, 15, 11], [5, 4, 18, 13], [7, 4, 10, 2], [4, 4, 23, 9]]) put("object", c, r, x, y);
+    put("object", 6, 6, 19, 12, 2, 1);
+    for (const [n3, x, y] of [[3, 10, 14], [4, 5, 13], [5, 16, 13], [3, 21, 13], [5, 3, 7]]) put("detail", n3, 0, x, y);
+    join();
+    m2.wild = { every: 20, groups: [[1], [1, 1], [2], [2, 1], [3]] };
+    const rest = [say("Cold, clear water. You feel much better."), { do: "heal", op: "full", value: 10 }];
+    m2.events = [
+      newEvent(1, "Road to Mossford", 12, 0, { trigger: "touch", steps: [go(1, 13, 19, "up")] }),
+      newEvent(2, "Cave mouth", 20, 7, { trigger: "touch", steps: [go(5, 8, 11, "up")] }),
+      newEvent(3, "Sign", 10, 2, { steps: [say("QUACKWOOD\nMonsters ahead. The spring by the cave is good for sore feet, and everything else.")] }),
+      newEvent(4, "Spring", 19, 12, { steps: rest }),
+      newEvent(5, "Spring", 20, 12, { steps: structuredClone(rest) }),
+      prowler(6, "Slime", 1, 12, 7),
+      prowler(7, "Boar", 4, 5, 15),
+      newEvent(8, "Chest", 3, 14, { tile: CHEST, steps: [{ do: "if", test: { test: "first" }, then: [give(1, { count: 3 }), give(2, { count: 2 })], else: [say("It’s empty.")] }] })
+    ];
+  }
+  function cave(p2, tools) {
+    const m2 = newMap(5, "Hollow cave", 17, 13, "cave", p2.tilesets), { put, lay: lay2, join } = tools(m2);
+    p2.maps.push(m2);
+    lay2(CAVE2, 1, 6, 5, 2);
+    lay2(CAVE2, 11, 6, 5, 2);
+    m2.detail[12 * 17 + 8] = 0;
+    put("detail", 15, 6, 8, 12);
+    for (const [x, y] of [[6, 3], [10, 3], [6, 9], [10, 9]]) put("object", 5, 6, x, y);
+    for (const [x, y] of [[2, 9], [14, 10], [13, 3]]) put("object", 9, 3, x, y);
+    join();
+    m2.wild = { every: 22, groups: [[2, 2], [3, 2], [4], [5]] };
+    m2.events = [
+      newEvent(1, "Way out", 8, 12, { trigger: "touch", steps: [go(4, 20, 8, "down")] }),
+      newEvent(2, "The Duck", 8, 3, { look: BEAST + 9, steps: [say("Quack."), say("So. Tobin sent you. Nobody reads chapter nine and walks away."), battle([9], { run: false, win: [say("Fine. It was me. It was always me."), { do: "switch", name: "The duck confessed", on: "on" }, { do: "remove" }] })] })
+    ];
+  }
+
+  // src/editor/detect.ts
+  var SIZES = [8, 12, 16, 18, 20, 24, 32, 40, 48, 64, 70, 72, 80, 96, 128, 256];
+  function tileCount(g, w, h) {
+    const cols = Math.max(0, Math.floor((w - g.margin * 2 + g.gap) / (g.tw + g.gap)));
+    const rows2 = Math.max(0, Math.floor((h - g.margin * 2 + g.gap) / (g.th + g.gap)));
+    return { cols, rows: rows2 };
+  }
+  function changes(p2, vertical) {
+    const { width: w, height: h, data: d } = p2;
+    const n3 = vertical ? h : w, m2 = vertical ? w : h;
+    const out = new Float64Array(n3);
+    const step2 = Math.max(1, Math.floor(m2 / 1024));
+    for (let a = 1; a < n3; a++) {
+      let sum = 0, seen = 0;
+      for (let b = 0; b < m2; b += step2) {
+        const i = vertical ? (a * w + b) * 4 : (b * w + a) * 4;
+        const j = vertical ? i - w * 4 : i - 4;
+        const ai = d[i + 3] / 255, aj = d[j + 3] / 255;
+        if (ai === 0 && aj === 0) continue;
+        seen++;
+        sum += Math.min(160, Math.abs(d[i] * ai - d[j] * aj) + Math.abs(d[i + 1] * ai - d[j + 1] * aj) + Math.abs(d[i + 2] * ai - d[j + 2] * aj) + Math.abs(ai - aj) * 160);
+      }
+      out[a] = seen ? sum / seen : NaN;
+    }
+    return out;
+  }
+  function enlargement(c, strict) {
+    for (const k of strict ? [8, 6, 5, 4, 3, 2] : [4, 3, 2]) {
+      let off = 0, on2 = 0, nOff = 0, nOn = 0;
+      for (let i = 1; i < c.length; i++) if (!Number.isNaN(c[i])) {
+        if (i % k) {
+          off += c[i];
+          nOff++;
+        } else {
+          on2 += c[i];
+          nOn++;
+        }
+      }
+      if (on2 > 0 && (strict ? off < on2 * 0.01 : on2 / nOn > 1.6 * off / nOff)) return k;
+    }
+    return 1;
+  }
+  function explained(c, size2, k) {
+    let n1 = 0, s1 = 0, n0 = 0, s0 = 0, all = 0, sq = 0;
+    for (let i = k; i < c.length; i += k) {
+      const v = c[i];
+      if (Number.isNaN(v)) continue;
+      const r = Math.sqrt(v);
+      all += r;
+      sq += r * r;
+      if (i % size2 === 0) {
+        n1++;
+        s1 += r;
+      } else {
+        n0++;
+        s0 += r;
+      }
+    }
+    const n3 = n1 + n0;
+    if (!n1 || !n0) return 0;
+    const mean = all / n3, total = sq - n3 * mean * mean;
+    if (total < 1e-6 || s1 / n1 <= s0 / n0) return 0;
+    return (n1 * (s1 / n1 - mean) ** 2 + n0 * (s0 / n0 - mean) ** 2) / total;
+  }
+  function flatLines(p2, vertical) {
+    const { width: w, height: h, data: d } = p2;
+    const n3 = vertical ? h : w, m2 = vertical ? w : h;
+    const out = new Uint8Array(n3);
+    for (let a = 0; a < n3; a++) {
+      const first = (vertical ? a * w : a) * 4;
+      let flat = 1;
+      for (let b = 1; b < m2 && flat; b++) {
+        const i = (vertical ? a * w + b : b * w + a) * 4;
+        if (d[i + 3] === 0 && d[first + 3] === 0) continue;
+        if (d[i] !== d[first] || d[i + 1] !== d[first + 1] || d[i + 2] !== d[first + 2] || d[i + 3] !== d[first + 3]) flat = 0;
+      }
+      out[a] = flat;
+    }
+    return out;
+  }
+  function gutterFit(flat, n3, t, margin, gap) {
+    const span3 = n3 - margin * 2 + gap;
+    if (span3 % (t + gap) !== 0) return 0;
+    const count2 = span3 / (t + gap);
+    if (count2 < 2) return 0;
+    let inside2 = 0, flatInside = 0;
+    for (let i = 0; i < n3; i++) {
+      const at2 = (i - margin) % (t + gap);
+      const gutter = i < margin || i >= n3 - margin || at2 >= t;
+      if (gutter) {
+        if (!flat[i]) return 0;
+      } else {
+        inside2++;
+        flatInside += flat[i];
+      }
+    }
+    return 1 - flatInside / inside2;
+  }
+  function repeatedEdgeFit(c, n3, t, e) {
+    const period = t + e * 2;
+    if (n3 % period !== 0 || n3 / period < 2) return 0;
+    let edge = 0, nEdge = 0, other = 0, nOther = 0;
+    for (let i = 1; i < n3; i++) {
+      const at2 = i % period, v = Number.isNaN(c[i]) ? 0 : c[i];
+      if (at2 > 0 && at2 <= e || at2 >= period - e) {
+        edge += v;
+        nEdge++;
+      } else {
+        other += v;
+        nOther++;
+      }
+    }
+    return other ? 1 - edge / nEdge / (other / nOther) : 0;
+  }
+  function detect(p2, filename = "") {
+    const { width: w, height: h } = p2;
+    const found2 = [];
+    const cx = changes(p2, false), cy = changes(p2, true);
+    const fx = flatLines(p2, false), fy = flatLines(p2, true);
+    for (const t of SIZES) for (let gap = 0; gap <= 4; gap++) for (let margin = 0; margin <= 4; margin++) {
+      if (!gap && !margin) continue;
+      const a2 = gutterFit(fx, w, t, margin, gap), b2 = gutterFit(fy, h, t, margin, gap);
+      if (a2 > 0.6 && b2 > 0.6) found2.push({ tw: t, th: t, margin, gap, score: 0.7 + 0.25 * Math.min(a2, b2), why: "gaps between tiles" });
+    }
+    const same = (strict) => {
+      const a2 = enlargement(cx, strict);
+      return a2 === enlargement(cy, strict) ? a2 : 1;
+    };
+    const whole = same(true), k = Math.max(whole, same(false));
+    if (k === 1) for (const t of SIZES) for (const e of [1, 2]) {
+      const a2 = repeatedEdgeFit(cx, w, t, e), b2 = repeatedEdgeFit(cy, h, t, e);
+      if (a2 > 0.85 && b2 > 0.85) found2.push({ tw: t, th: t, margin: e, gap: e * 2, score: Math.min(a2, b2) * 0.97, why: "repeated edges around each tile" });
+    }
+    const named = /(?:^|[^0-9])(\d{1,3})\s*[x×]\s*(\d{1,3})(?:[^0-9]|$)/i.exec(filename);
+    const hint = named && named[1] === named[2] ? +named[1] : 0;
+    for (const t of SIZES) {
+      const fits = w % t === 0 && h % t === 0;
+      if (!fits && (w % t > t / 2 || h % t > t / 2) || w < t || h < t || t % k || t / whole < 4) continue;
+      const ex = w > t ? explained(cx, t, k) : 0, ey = h > t ? explained(cy, t, k) : 0;
+      let score = w > t && h > t ? (ex + ey) / 2 : Math.max(ex, ey);
+      if (!fits) score *= 0.6;
+      let why = "edges line up";
+      if (hint === t && fits) {
+        score += 0.35;
+        why = "size is in the file name";
+      }
+      if (t === 16 || t === 32 || t === 48) score += 0.02;
+      found2.push({ tw: t, th: t, margin: 0, gap: 0, score, why });
+    }
+    if (w === h && w <= 64 && found2.every((g) => g.score < 0.1)) found2.push({ tw: w, th: h, margin: 0, gap: 0, score: 0.2, why: "single tile" });
+    found2.sort((a2, b2) => b2.score - a2.score);
+    const guesses = [];
+    for (const g of found2) {
+      if (guesses.some((o) => o.tw === g.tw && o.th === g.th && o.gap > 0 === g.gap > 0)) continue;
+      guesses.push(g);
+      if (guesses.length === 3) break;
+    }
+    if (!guesses.length) guesses.push({ tw: Math.min(16, w), th: Math.min(16, h), margin: 0, gap: 0, score: 0, why: "default" });
+    const [a, b] = guesses;
+    return { guesses, sure: a.score > 0.12 && (!b || a.score > b.score * 1.35) };
+  }
+  function guessSolid(p2, g) {
+    const { cols, rows: rows2 } = tileCount(g, p2.width, p2.height);
+    const solid = [];
+    for (let r = 0; r < rows2; r++) for (let c = 0; c < cols; c++) {
+      let filled = 0, water = 0;
+      const x0 = g.margin + c * (g.tw + g.gap), y0 = g.margin + r * (g.th + g.gap), n3 = g.tw * g.th;
+      for (let y = 0; y < g.th; y++) for (let x = 0; x < g.tw; x++) {
+        const i = ((y0 + y) * p2.width + x0 + x) * 4;
+        if (p2.data[i + 3] < 128) continue;
+        filled++;
+        if (p2.data[i + 2] > p2.data[i] * 1.5 && p2.data[i + 2] > p2.data[i + 1] * 1.1) water++;
+      }
+      if (filled > n3 * 0.45 && filled < n3 * 0.995 || water > n3 * 0.8) solid.push(r * cols + c);
+    }
+    return solid;
+  }
+
+  // src/editor/joins.ts
+  function edgeFinder(p2, g) {
+    const { cols, rows: rows2 } = tileCount(g, p2.width, p2.height), { tw, th } = g, d = p2.data, hw = tw >> 1, hh = th >> 1;
+    const px = (c, r, x, y) => ((g.margin + (r + Math.floor(y / th)) * (th + g.gap) + y % th) * p2.width + g.margin + (c + Math.floor(x / tw)) * (tw + g.gap) + x % tw) * 4;
+    const color = (c, r, x, y, w, h) => {
+      const s = [0, 0, 0, 0];
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const k = px(c, r, x + i, y + j), a = d[k + 3] / 255;
+        s[0] += d[k] * a;
+        s[1] += d[k + 1] * a;
+        s[2] += d[k + 2] * a;
+        s[3] += a * 255;
+      }
+      return s.map((v) => v / (w * h));
+    };
+    const far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) + Math.abs(a[3] - b[3]) * 2;
+    const step2 = (a, b) => {
+      const x = d[a + 3] / 255, y = d[b + 3] / 255;
+      return Math.abs(d[a] * x - d[b] * y) + Math.abs(d[a + 1] * x - d[b + 1] * y) + Math.abs(d[a + 2] * x - d[b + 2] * y) + Math.abs(x - y) * 255;
+    };
+    const seam = (c, r, ax, ay, bx, by, dx, dy, n3) => {
+      let s = 0;
+      for (let i = 0; i < n3; i++) s += step2(px(c, r, ax + dx * i, ay + dy * i), px(c, r, bx + dx * i, by + dy * i));
+      return s / n3;
+    };
+    const inside2 = (c, r, w, h) => c >= 0 && r >= 0 && c + w <= cols && r + h <= rows2;
+    const zoom = [4, 3, 2].find((k) => {
+      if (tw % k || th % k || g.gap || g.margin % k) return false;
+      for (let y = 0; y < p2.height; y += k) for (let x = 1; x < p2.width; x++) {
+        const a = (y * p2.width + x) * 4;
+        if (x % k && step2(a, a - 4)) return false;
+      }
+      return true;
+    }) ?? 1;
+    const grain2 = (c, r, x, y, w, h) => {
+      let s = 0, n3 = 0;
+      for (let j = 0; j < h; j++) for (let i = 1; i < w; i++) {
+        s += step2(px(c, r, x + i, y + j), px(c, r, x + i - 1, y + j));
+        n3++;
+      }
+      for (let j = 1; j < h; j++) for (let i = 0; i < w; i++) {
+        s += step2(px(c, r, x + i, y + j), px(c, r, x + i, y + j - 1));
+        n3++;
+      }
+      return s / n3 * zoom;
+    };
+    function block(c, r, x0, y0, W2, H, mx, my, mw, mh) {
+      const mid = color(c, r, mx, my, mw, mh);
+      if (mid[3] < 200) return 0;
+      const calm = grain2(c, r, mx, my, mw, mh) * 1.8 + 12;
+      const wraps = [
+        seam(c, r, mx + mw - 1, my, mx, my, 0, 1, mh),
+        seam(c, r, mx, my + mh - 1, mx, my, 1, 0, mw),
+        seam(c, r, mx + mw - 1, y0, mx, y0, 0, 1, my - y0),
+        seam(c, r, mx + mw - 1, my + mh, mx, my + mh, 0, 1, y0 + H - my - mh),
+        seam(c, r, x0, my + mh - 1, x0, my, 1, 0, mx - x0),
+        seam(c, r, mx + mw, my + mh - 1, mx + mw, my, 1, 0, x0 + W2 - mx - mw),
+        seam(c, r, mx, my - 1, mx, my, 1, 0, mw),
+        seam(c, r, mx, my + mh, mx, my + mh - 1, 1, 0, mw),
+        seam(c, r, mx - 1, my, mx, my, 0, 1, mh),
+        seam(c, r, mx + mw, my, mx + mw - 1, my, 0, 1, mh)
+      ];
+      if (Math.max(...wraps) > calm * 2.2 || wraps.reduce((a, b) => a + b) / wraps.length > calm) return 0;
+      const t = Math.max(1, tw >> 4), rim = [color(c, r, x0, my, t, mh), color(c, r, x0 + W2 - t, my, t, mh), color(c, r, mx, y0, mw, t), color(c, r, mx, y0 + H - t, mw, t)];
+      const edge = Math.min(...rim.map((q) => far(q, mid)));
+      if (edge < 36) return 0;
+      const same = [0, 1, 2].every((i) => rim.every((q, k) => k === 3 || far(q, rim[i]) < Math.max(70, edge * 0.8)));
+      if (!same) return 0;
+      return edge;
+    }
+    const score3 = (c, r) => inside2(c, r, 3, 3) ? block(c, r, 0, 0, tw * 3, th * 3, tw, th, tw, th) : 0;
+    const score2 = (c, r) => inside2(c, r, 2, 3) ? block(c, r, 0, th, tw * 2, th * 2, hw, th + hh, tw, th) : 0;
+    function inner(c, r) {
+      const mid = color(c, r, tw, th, tw, th), out = color(c, r, 0, 0, Math.max(1, tw >> 3), Math.max(1, th >> 3)), q = Math.max(2, tw >> 3), qv = Math.max(2, th >> 3);
+      const missing = (a, b) => {
+        const near = [[0, 0], [tw - q, 0], [0, th - qv], [tw - q, th - qv]].map(([x, y]) => {
+          const k = color(a, b, x, y, q, qv);
+          return far(k, out) < far(k, mid);
+        });
+        return near.filter(Boolean).length === 1 ? near.indexOf(true) : -1;
+      };
+      let best, dist = 99;
+      for (let b = Math.max(0, r - 3); b <= Math.min(rows2 - 2, r + 4); b++) for (let a = Math.max(0, c - 3); a <= Math.min(cols - 2, c + 4); a++) {
+        if (a < c + 3 && a + 2 > c && b < r + 3 && b + 2 > r) continue;
+        const got = [0, 1, 2, 3].map((i) => missing(a + i % 2, b + (i >> 1)));
+        if (new Set(got).size < 4 || got.includes(-1)) continue;
+        const way = Math.abs(a - c - 1) + Math.abs(b - r);
+        if (way < dist) {
+          dist = way;
+          best = [0, 1, 2, 3].map((k) => {
+            const i = got.indexOf(k);
+            return (b + (i >> 1)) * cols + a + i % 2;
+          });
+        }
+      }
+      return best;
+    }
+    return {
+      /** The block the person marked by hand. */
+      mark(c, r, w, h) {
+        return w === 3 && h === 3 ? { kind: "3x3", c, r, inner: inner(c, r) } : w === 2 && h === 3 ? { kind: "2x3", c, r } : w === 4 && h === 1 ? { kind: "row", c, r } : null;
+      },
+      all() {
+        const hits = [];
+        for (let r = 0; r + 3 <= rows2; r++) for (let c = 0; c + 2 <= cols; c++) {
+          const a = score3(c, r);
+          if (a) hits.push({ f: { kind: "3x3", c, r }, s: a + 40, w: 3 });
+          if (c % 2 === 0 && r % 3 === 0) {
+            const b = score2(c, r);
+            if (b) hits.push({ f: { kind: "2x3", c, r }, s: b, w: 2 });
+          }
+        }
+        const kept = [];
+        for (const h of hits.sort((a, b) => b.s - a.s)) if (!kept.some((k) => h.f.c < k.f.c + k.w && k.f.c < h.f.c + h.w && Math.abs(h.f.r - k.f.r) < 3)) kept.push(h);
+        const found2 = kept.slice(0, 32).map((h) => h.f).sort((a, b) => a.r - b.r || a.c - b.c).map((f) => f.kind === "3x3" ? { ...f, inner: inner(f.c, f.r) } : f);
+        const corners = new Set(found2.flatMap((f) => f.inner ?? [])), taken = (f) => [0, 1, 2, 3, 4, 5].some((i) => corners.has((f.r + (i >> 1)) * cols + f.c + i % 2));
+        return found2.filter((f) => f.kind !== "2x3" || !taken(f));
+      }
+    };
+  }
+
+  // src/editor/objects.ts
+  function findObjects(p2, g) {
+    const { cols, rows: rows2 } = tileCount(g, p2.width, p2.height), n3 = cols * rows2, d = p2.data;
+    const at2 = (c, r, x, y) => ((g.margin + r * (g.th + g.gap) + y) * p2.width + g.margin + c * (g.tw + g.gap) + x) * 4;
+    const clear2 = new Uint8Array(n3), up = Array.from({ length: n3 }, (_, i) => i);
+    const root = (i) => up[i] === i ? i : up[i] = root(up[i]);
+    for (let i = 0; i < n3; i++) {
+      const c = i % cols, r = Math.floor(i / cols);
+      scan: for (let y = 0; y < g.th; y++) for (let x = 0; x < g.tw; x++) if (d[at2(c, r, x, y) + 3] < 128) {
+        clear2[i] = 1;
+        break scan;
+      }
+    }
+    const joined2 = (a, b, len) => {
+      let both = 0, one = 0, diff = 0;
+      for (let k = 0; k < len; k++) {
+        const i = a(k), j = b(k), x = d[i + 3] > 127, y = d[j + 3] > 127;
+        if (x && y) {
+          both++;
+          diff += Math.abs(d[i] - d[j]) + Math.abs(d[i + 1] - d[j + 1]) + Math.abs(d[i + 2] - d[j + 2]);
+        } else if (x !== y) one++;
+      }
+      return both > 0 && one <= len * 0.25 && diff / both < 75;
+    };
+    for (let r = 0; r < rows2; r++) for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      if (c + 1 < cols && (clear2[i] || clear2[i + 1]) && joined2((k) => at2(c, r, g.tw - 1, k), (k) => at2(c + 1, r, 0, k), g.th)) up[root(i)] = root(i + 1);
+      if (r + 1 < rows2 && (clear2[i] || clear2[i + cols]) && joined2((k) => at2(c, r, k, g.th - 1), (k) => at2(c, r + 1, k, 0), g.tw)) up[root(i)] = root(i + cols);
+    }
+    const box = /* @__PURE__ */ new Map();
+    for (let i = 0; i < n3; i++) {
+      const k = root(i), c = i % cols, r = Math.floor(i / cols), b = box.get(k);
+      if (!b) box.set(k, [c, r, c, r]);
+      else {
+        b[0] = Math.min(b[0], c);
+        b[1] = Math.min(b[1], r);
+        b[2] = Math.max(b[2], c);
+        b[3] = Math.max(b[3], r);
+      }
+    }
+    return [...box.values()].map(([a, b, c, e]) => [a, b, c - a + 1, e - b + 1]).filter(([, , w, h]) => w * h > 1 && w <= 8 && h <= 8);
+  }
+
+  // src/editor/dom.ts
+  var $ = (id) => document.getElementById(id);
+  var el = (tag, props = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) k.includes("-") || k === "list" ? e.setAttribute(k, String(v)) : e[k] = v;
+    e.append(...kids);
+    return e;
+  };
+  var icon = (d, size2 = 24) => `<svg viewBox="0 0 24 24" width="${size2}" height="${size2}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  var iconButton = (label, d, onclick, className = "icon") => {
+    const b = el("button", { type: "button", className, title: label, "aria-label": label, onclick });
+    b.innerHTML = icon(d, 20);
+    return b;
+  };
+
+  // src/editor/events.ts
+  var ARROWS = [["l", "Left", "M19 12H5M11 6l-6 6 6 6"], ["u", "Up", "M12 19V5M6 11l6-6 6 6"], ["d", "Down", "M12 5v14M6 13l6 6 6-6"], ["r", "Right", "M5 12h14M13 6l6 6-6 6"]];
+  var UP = "M12 19V5M6 11l6-6 6 6";
+  var DOWN2 = "M12 5v14M6 13l6 6 6-6";
+  var COPY = "M9 9h11v11H9zM5 15H4V4h11v1";
+  var BIN = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13";
+  var PASTE = "M8 5H5v16h14V5h-3M8 3h8v4H8z";
+  var clip = [];
+  var seq = 0;
+  function used(p2, kind) {
+    const count2 = /* @__PURE__ */ new Map();
+    for (const m2 of p2.maps) for (const e of m2.events) names(e.steps, e.when, (k, n3) => {
+      if (k === kind && n3) count2.set(n3, (count2.get(n3) ?? 0) + 1);
+    });
+    return new Map([...count2].sort((a, b) => a[0].localeCompare(b[0])));
+  }
+  function rename(p2, kind, from, to) {
+    for (const m2 of p2.maps) for (const e of m2.events) names(e.steps, e.when, (k, n3, put) => {
+      if (k === kind && n3 === from) put(to);
+    });
+  }
+  function eventEditor(host) {
+    let who = null, open2 = null, pane;
+    const key = (extra) => `ev${who?.id ?? "hero"}-${host.map().id}-${extra}`;
+    const again = (focus) => {
+      const top = pane.scrollTop;
+      draw(pane, who);
+      pane.scrollTop = top;
+      if (focus) {
+        const c = pane.querySelector(`[data-step="${ids2.get(focus)}"]`);
+        c?.scrollIntoView({ block: "nearest" });
+        (c?.querySelector("textarea,input,select") ?? c)?.focus();
+      }
+    };
+    const ids2 = /* @__PURE__ */ new WeakMap(), idOf = (s) => {
+      let n3 = ids2.get(s);
+      if (!n3) ids2.set(s, n3 = ++seq);
+      return n3;
+    };
+    const change = (fn) => {
+      host.edit(fn);
+    };
+    const suggest = (kind) => {
+      const id = "list-" + kind;
+      pane.querySelector("#" + id) ?? pane.append(el("datalist", { id }, ...[...used(host.p(), kind).keys()].map((n3) => el("option", { value: n3 }))));
+      return id;
+    };
+    const nameBox = (kind, value, put, merge, label) => {
+      const box = el("input", { type: "text", value, placeholder: kind === "switch" ? "Name, like: met the king" : "Name, like: gold", maxLength: 40, "aria-label": label, "list": suggest(kind) });
+      box.oninput = () => {
+        const v = box.value.replace(/[{}]/g, "");
+        host.edit(() => put(v), merge);
+      };
+      return box;
+    };
+    const picker = (from, value, put, label) => {
+      const s = el("select", { "aria-label": label }, ...from.map(([v, t]) => el("option", { value: String(v), textContent: t, selected: String(v) === String(value) })));
+      s.onchange = () => put(s.value);
+      return s;
+    };
+    const valueBox = (value, put, merge, label, min, max) => {
+      const box = el("input", { type: "text", value: String(value ?? 0), inputMode: "text", "aria-label": label, "list": suggest("number"), className: "short" });
+      box.oninput = () => {
+        const v = box.value.trim(), n3 = Number(v);
+        host.edit(() => put(v === "" ? 0 : Number.isFinite(n3) ? Math.max(min ?? -1e9, Math.min(max ?? 1e9, n3)) : v.replace(/[{}]/g, "")), merge);
+      };
+      return box;
+    };
+    const itemBox = (value, put, done) => {
+      const list2 = host.p().items, now = list2.find((i) => i.id === value), s = el("select", { "aria-label": "Item" }, ...now ? [] : [el("option", { value: "", selected: true, textContent: value ? "Deleted item" : "Pick an item" })], ...list2.map((i) => el("option", { value: String(i.id), textContent: i.name, selected: i === now })), el("option", { value: "new", textContent: "Make a new item…" }));
+      s.onchange = () => {
+        if (s.value === "new") {
+          const id = host.newItem();
+          change(() => put(id));
+        } else change(() => put(Number(s.value)));
+        done();
+      };
+      return el("div", { className: "pickitem" }, ...now ? [host.itemIcon(now.icon)] : [], s);
+    };
+    const skillBox = (value, put, done) => {
+      const list2 = host.p().skills, now = list2.find((k) => k.id === value), s = el("select", { "aria-label": "Skill" }, ...now ? [] : [el("option", { value: "", selected: true, textContent: value ? "Deleted skill" : "Pick a skill" })], ...list2.map((k) => el("option", { value: String(k.id), textContent: k.name, selected: k === now })), el("option", { value: "new", textContent: "Make a new skill…" }));
+      s.onchange = () => {
+        const id = s.value === "new" ? host.newSkill() : Number(s.value);
+        change(() => put(id));
+        done();
+      };
+      return s;
+    };
+    function looks(value, put, more = [], beasts = true) {
+      const row = el("div", { className: "looks" }, ...more);
+      LOOKS.forEach((l, i) => {
+        const cv = el("canvas", { width: 16, height: 24 });
+        cv.getContext("2d").drawImage(host.people, 16, i * 24, 16, 24, 0, 0, 16, 24);
+        row.append(el("button", { type: "button", "aria-label": l.name, title: l.name, "aria-pressed": value === i, onclick: () => put(i) }, cv));
+      });
+      if (beasts) for (const m2 of host.p().monsters) row.append(el("button", { type: "button", "aria-label": m2.name, title: m2.name, "aria-pressed": value === BEAST + m2.id, onclick: () => put(BEAST + m2.id) }, host.beast(m2.id)));
+      return row;
+    }
+    function condition(c, put, merge, first, drop) {
+      const row = el("div", { className: "cond" });
+      const kinds = [["switch", "Switch"], ["number", "Number"], ["item", "Has item"], ...first ? [["first", "First time only"]] : []];
+      row.append(picker(kinds, c.test, (v) => {
+        change(() => put(v === "switch" ? { test: "switch", name: "", is: true } : v === "number" ? { test: "number", name: "", op: "≥", value: 1 } : v === "item" ? { test: "item", item: 0, count: 1 } : { test: "first" }));
+        again();
+      }, "Kind of check"));
+      if (c.test === "switch") row.append(nameBox("switch", c.name, (v) => {
+        c.name = v;
+      }, merge + "n", "Switch name"), picker([["true", "is on"], ["false", "is off"]], c.is, (v) => change(() => {
+        c.is = v === "true";
+      }), "On or off"));
+      if (c.test === "number") row.append(nameBox("number", c.name, (v) => {
+        c.name = v;
+      }, merge + "n", "Number name"), picker(OPS.map((o) => [o, o]), c.op, (v) => change(() => {
+        c.op = v;
+      }), "Compare"), valueBox(c.value, (v) => {
+        c.value = v;
+      }, merge + "v", "Compare with"));
+      if (c.test === "item") {
+        const n3 = el("input", { type: "number", className: "short", min: "1", max: "99", value: String(c.count), "aria-label": "At least this many" });
+        n3.oninput = () => {
+          const v = Math.round(Number(n3.value));
+          if (v >= 1) host.edit(() => {
+            c.count = Math.min(99, v);
+          }, merge + "c");
+        };
+        row.append(itemBox(c.item, (v) => {
+          c.item = v;
+        }, () => again()), n3);
+      }
+      if (drop) row.append(iconButton("Remove this condition", "M6 6l12 12M18 6L6 18", drop));
+      return row;
+    }
+    function field(s, f) {
+      const merge = key(idOf(s) + f.key), put = (v) => {
+        s[f.key] = v;
+      }, lab = (n3) => [el("label", {}, f.label, n3)];
+      switch (f.kind) {
+        case "long": {
+          const t = el("textarea", { value: s[f.key] ?? "", rows: 2, placeholder: f.label, "aria-label": f.label });
+          t.oninput = () => {
+            host.edit(() => put(t.value), merge);
+            grow(t);
+          };
+          requestAnimationFrame(() => grow(t));
+          return [t];
+        }
+        case "text": {
+          const ev = who;
+          if (f.optional && s[f.key] === void 0) return [el("button", { type: "button", className: "link", textContent: `${f.label}: ${ev.look >= 0 && !ev.tile ? ev.name : "nobody"}`, onclick: () => {
+            change(() => put(ev.look >= 0 ? ev.name : ""));
+            again(s);
+          } })];
+          const i = el("input", { type: "text", value: s[f.key] ?? "", maxLength: 40 });
+          i.oninput = () => host.edit(() => put(i.value), merge);
+          return lab(i);
+        }
+        case "switch":
+        case "number":
+          return [nameBox(f.kind, String(s[f.key] ?? ""), put, merge, f.label)];
+        case "value":
+          return lab(valueBox(s[f.key], put, merge, f.label, f.min, f.max));
+        case "pick":
+          return [picker(f.from, s[f.key], (v) => {
+            change(() => put(v));
+            if (STEPS[s.do].fields.some((q) => q.only)) again(s);
+          }, f.label)];
+        case "look":
+          return [looks(Number(s[f.key]), (n3) => {
+            change(() => put(n3));
+            again();
+          })];
+        case "item":
+          return [itemBox(Number(s[f.key]), put, () => again(s))];
+        case "foes":
+          return [host.group(s[f.key] ?? [], put, () => again(s))];
+        case "skill":
+          return [skillBox(Number(s[f.key]), put, () => again(s))];
+        case "cond":
+          return [condition(s[f.key], (c) => put(c), merge, true)];
+        case "path": {
+          const show2 = el("span", { className: "path" }), paint = () => {
+            show2.textContent = String(s[f.key]).replace(/[dlur]/g, (k) => ({ d: "↓", l: "←", u: "↑", r: "→" })[k]) || "Tap the arrows";
+          };
+          paint();
+          return [el("div", { className: "arrows" }, ...ARROWS.map(([k, n3, d]) => iconButton(n3, d, () => {
+            change(() => put(String(s[f.key]) + k));
+            paint();
+          })), iconButton("Remove last", "M21 5H9l-6 7 6 7h12zM12 9l6 6M18 9l-6 6", () => {
+            change(() => put(String(s[f.key]).slice(0, -1)));
+            paint();
+          })), show2];
+        }
+        case "place": {
+          const to = s[f.key], m2 = to && host.p().maps.find((q) => q.id === to.map), ev = who;
+          const out = [el("button", { type: "button", className: "soft wide", textContent: m2 ? `${m2.name} (${to.x + 1}, ${to.y + 1})` : to ? "That map was deleted. Pick again" : "Pick the spot", onclick: () => host.pickPlace(m2 ? to : null, (v) => {
+            change(() => put(v));
+            again(s);
+          }) })];
+          if (!m2) out.push(el("button", { type: "button", className: "soft wide", textContent: "Make a new room for it", onclick: () => host.makeRoom(ev, s) }));
+          else if (!m2.events.some((e) => e.steps.some((q) => q.do === "go" && q.to?.map === host.map().id))) out.push(el("button", { type: "button", className: "soft wide", textContent: "Add the way back", onclick: () => host.wayBack(ev, to) }));
+          return out;
+        }
+        case "steps":
+          return [el("div", { className: "branch" }, el("b", { textContent: f.label }), stepList(s[f.key]))];
+        case "options": {
+          const list2 = s[f.key];
+          return [
+            ...list2.map((o, i) => {
+              const t = el("input", { type: "text", value: o.text, maxLength: 80, "aria-label": `Answer ${i + 1}` });
+              t.oninput = () => host.edit(() => {
+                o.text = t.value;
+              }, merge + i);
+              return el("div", { className: "branch" }, el("div", { className: "answer" }, t, ...list2.length > 1 ? [iconButton("Remove this answer", "M6 6l12 12M18 6L6 18", () => {
+                change(() => {
+                  list2.splice(i, 1);
+                });
+                again();
+              })] : []), stepList(o.steps));
+            }),
+            ...list2.length < 6 ? [el("button", { type: "button", className: "link", textContent: "Add an answer", onclick: () => {
+              change(() => {
+                list2.push({ text: "Maybe", steps: [] });
+              });
+              again();
+            } })] : []
+          ];
+        }
+      }
+    }
+    const grow = (t) => {
+      t.style.height = "auto";
+      t.style.height = Math.min(260, t.scrollHeight + 2) + "px";
+    };
+    function stepList(list2) {
+      const box = el("div", { className: "steps" });
+      list2.forEach((s, i) => {
+        const def = STEPS[s.do], on2 = open2 === s;
+        const head = el("div", { className: "head" }, el("button", { type: "button", className: "title", textContent: def?.label ?? `Unknown: ${s.do}`, "aria-expanded": on2, title: "Move, copy or remove", onclick: () => {
+          open2 = on2 ? null : s;
+          again();
+        } }));
+        if (on2) head.append(
+          iconButton("Move up", UP, () => {
+            if (i) {
+              change(() => {
+                list2.splice(i - 1, 0, ...list2.splice(i, 1));
+              });
+              again();
+            }
+          }),
+          iconButton("Move down", DOWN2, () => {
+            if (i < list2.length - 1) {
+              change(() => {
+                list2.splice(i + 1, 0, ...list2.splice(i, 1));
+              });
+              again();
+            }
+          }),
+          iconButton("Copy", COPY, () => {
+            clip = [structuredClone(s)];
+            host.say("Step copied. Paste it in any event.");
+            again();
+          }),
+          iconButton("Remove", BIN, () => {
+            change(() => {
+              list2.splice(i, 1);
+            });
+            open2 = null;
+            again();
+          })
+        );
+        box.append(el("div", { className: "step", "data-step": idOf(s), "data-do": s.do, tabIndex: -1 }, head, ...(def?.fields ?? []).filter((f) => !f.only || f.only(s)).flatMap((f) => field(s, f))));
+      });
+      box.append(adder(list2));
+      return box;
+    }
+    function adder(list2) {
+      const box = el("input", { type: "text", placeholder: "Type a line, or a step like “if” or “walk”", "aria-label": "Add a step", autocomplete: "off" }), menu = el("div", { className: "menu", hidden: true });
+      let at2 = 0, hits = [];
+      const find = () => {
+        const q = box.value.trim().toLowerCase(), all = Object.entries(STEPS).filter(([, d]) => !d.off);
+        const good = (label, words) => label.toLowerCase().startsWith(q) ? 2 : q.length > 1 && words.split(" ").some((w) => w.startsWith(q)) ? 1 : 0;
+        hits = all.map(([k, d]) => [good(d.label, d.words), k, d]).filter((h) => h[0] && !(q && h[1] === "say")).sort((a, b) => b[0] - a[0]).map(([, , d]) => [d.label, d.make]);
+        if (q) hits.push([`Say “${box.value.trim()}”`, () => ({ do: "say", text: box.value.trim() })]);
+        at2 = Math.min(at2, hits.length - 1);
+        show2();
+      };
+      const add = (make4) => {
+        const s = make4();
+        change(() => {
+          list2.push(s);
+        });
+        open2 = null;
+        again(s);
+        if (s.do === "say" && s.text) {
+          const c = pane.querySelector(`[data-step="${ids2.get(s)}"]`)?.parentElement?.querySelector(":scope>.add input");
+          c?.focus({ preventScroll: true });
+          c?.scrollIntoView({ block: "nearest" });
+        }
+      };
+      const show2 = () => {
+        menu.hidden = !hits.length;
+        menu.replaceChildren(...hits.map(([t, make4], i) => el("button", { type: "button", textContent: t, className: i === at2 ? "at" : "", onpointerdown: (e) => e.preventDefault(), onclick: () => add(make4) })));
+      };
+      box.oninput = () => {
+        at2 = 0;
+        find();
+      };
+      box.onfocus = () => {
+        at2 = 0;
+        find();
+        if (innerWidth < 701) box.scrollIntoView({ block: "start" });
+      };
+      box.onblur = () => {
+        menu.hidden = true;
+      };
+      box.onkeydown = (e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          at2 = (at2 + (e.key === "ArrowUp" ? hits.length - 1 : 1)) % Math.max(1, hits.length);
+          show2();
+        }
+        if (e.key === "Enter" && hits[at2] && box.value.trim()) {
+          e.preventDefault();
+          add(hits[at2][1]);
+        }
+        if (e.key === "Escape") box.blur();
+      };
+      return el("div", { className: "add" }, el("div", { className: "answer" }, box, ...clip.length ? [iconButton("Paste step", PASTE, () => {
+        const c = structuredClone(clip);
+        change(() => {
+          list2.push(...c);
+        });
+        again(c[0]);
+      })] : []), menu);
+    }
+    function draw(into, target) {
+      if (target !== who) open2 = null;
+      who = target;
+      pane = into;
+      if (!who) {
+        pane.replaceChildren(el("p", { className: "help", textContent: "Tap someone or something on the map to edit it. Tap an empty square to add a person, sign, chest or door there." }));
+        return;
+      }
+      pane.replaceChildren();
+      const title = el("input", { id: "pname", type: "text", value: who.name, maxLength: 40 });
+      title.oninput = () => host.edit(() => {
+        who.name = title.value;
+      }, key("name"));
+      if (!("steps" in who)) {
+        const h = who;
+        pane.append(el("label", {}, "Player name", title), looks(h.look, (n3) => {
+          change(() => {
+            h.look = n3;
+          });
+          again();
+        }, [], false), el("p", { className: "help flat", textContent: "This is the player. The game starts where they stand. Drag them, or go to another map and use Start here." }), ...host.kit());
+        return;
+      }
+      const ev = who;
+      const tile = host.pickedTile(), extra = [el("button", { type: "button", "aria-pressed": ev.look < 0 && !ev.tile, textContent: "Nothing", onclick: () => {
+        change(() => {
+          ev.look = -1;
+          delete ev.tile;
+        });
+        again();
+      } })];
+      if (ev.tile) extra.push(el("button", { type: "button", "aria-pressed": true, "aria-label": "Current tile" }, host.tileCanvas(ev.tile)));
+      if (tile && tile !== ev.tile) extra.push(el("button", { type: "button", "aria-label": "Use the tile picked in Paint", title: "Use the tile picked in Paint", "aria-pressed": false, onclick: () => {
+        change(() => {
+          ev.tile = tile;
+          ev.look = -1;
+        });
+        again();
+      } }, host.tileCanvas(tile)));
+      const starts = picker([["act", "The player presses Talk"], ["touch", "The player steps on it"], ["start", "By itself"]], ev.trigger, (v) => {
+        change(() => {
+          ev.trigger = v;
+        });
+        again();
+      }, "Starts when");
+      const wander = el("input", { type: "checkbox", id: "pwander", checked: ev.wander, onchange: () => change(() => {
+        ev.wander = wander.checked;
+      }) });
+      const when = el(
+        "div",
+        { className: "whens" },
+        ...ev.when.map((c, i) => condition(c, (n3) => {
+          ev.when[i] = n3;
+        }, key("when" + i), false, () => {
+          change(() => {
+            ev.when.splice(i, 1);
+          });
+          again();
+        })),
+        el("button", { type: "button", className: "link", textContent: ev.when.length ? "And another condition" : "Only there when…", onclick: () => {
+          change(() => {
+            ev.when.push({ test: "switch", name: "", is: true });
+          });
+          again();
+        } })
+      );
+      pane.append(
+        el("div", { className: "answer" }, el("label", {}, "Name", title), iconButton("Copy this", COPY, () => host.copy(ev)), iconButton("Remove this", BIN, () => host.remove(ev), "icon bad")),
+        looks(ev.tile ? -2 : ev.look, (n3) => {
+          change(() => {
+            ev.look = n3;
+            delete ev.tile;
+          });
+          again();
+        }, extra),
+        el("label", {}, "Starts when", starts),
+        ...ev.look >= 0 && !ev.tile ? [el("label", { className: "check" }, wander, "Wander around")] : [],
+        when,
+        el("h3", { textContent: "What happens" }),
+        stepList(ev.steps)
+      );
+    }
+    return { draw, copied: () => clip.length };
+  }
+
   // src/engine/runtime.worker.js
   var runtime_worker_default = "// Runs inside a plugin's own worker, ahead of the plugin's code. The plugin sees `plugin(...)` and nothing of the page.\n(() => {\n  const send = self.postMessage.bind(self);\n  // No storage, no network, no further workers: a plugin only reaches the game through the messages below.\n  for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebTransport', 'EventSource', 'importScripts', 'indexedDB', 'caches', 'Worker', 'SharedWorker', 'BroadcastChannel', 'Notification', 'postMessage'])\n    for (let o = self; o; o = Object.getPrototypeOf(o)) if (Object.getOwnPropertyDescriptor(o, k)) try { Object.defineProperty(o, k, { value: undefined, writable: false, configurable: false }); } catch { /* fixed by the browser */ }\n\n  let def = null, cmds = [], solid = null, lastSpot = '', memory = {}, sceneId = 0, dead = false;\n  const s = { player: { x: 0, y: 0, px: 0, py: 0, dir: 'down', moving: false, name: '' }, people: [], map: { id: 0, name: '', w: 1, h: 1 }, maps: [], monsters: [], screen: { w: 176, h: 144 }, view: { x: 0, y: 0, w: 176, h: 144 }, held: {}, busy: false, time: 0, settings: {} };\n  let switches = {}, numbers = {}, items = [], self2 = {};\n  const itemOf = who => items.find(i => i.id === who || (typeof who === 'string' && i.name.toLowerCase() === who.trim().toLowerCase()));\n  const scenes = new Map(), loose = new Set();\n  const cmd = (c, ...a) => { cmds.push([c, ...a]); };\n  const take = () => { const c = cmds; cmds = []; return c; };\n  function fault(where, e) {\n    if (dead) return; dead = true;\n    send({ t: 'fault', where, message: String(e?.message ?? e), lines: [...String(e?.stack ?? '').matchAll(/blob:[^\\s)]*?:(\\d+):\\d+/g)].map(m => +m[1]) });\n  }\n  /** A thing that takes time. It is handed to the game with `yield*`, and the answer comes back. */\n  const op = (name, ...args) => { const it = (function* () { loose.delete(it); return yield { op: name, args }; })(); it.opName = name; loose.add(it); return it; };\n  const settle = where => { if (loose.size) { const n = [...loose][0].opName; loose.clear(); throw new Error(`game.${n}(...) was called without \"yield*\", so it did nothing. Use \"yield* game.${n}(...)\" inside a function*. From tick, wrap it in game.run(function* () { ... }).`); } };\n  const num = v => { const n = Number(v); if (!Number.isFinite(n)) throw new Error(`Expected a number but got ${String(v)}`); return n; };\n  const str = v => String(v ?? '');\n  const game = {\n    get player() { return s.player; }, get items() { return items; }, get map() { return s.map; }, get maps() { return s.maps; }, get monsters() { return s.monsters; }, get people() { return s.people; }, get busy() { return s.busy; }, get time() { return s.time; }, get settings() { return s.settings; }, get screen() { return s.screen; }, get memory() { return memory; },\n    person: who => s.people.find(p => p.id === who || p.name === who) ?? null,\n    getSwitch: n => !!switches[n], getNumber: n => numbers[n] ?? 0,\n    setSwitch(n, on) { switches[str(n)] = !!on; cmd('switch', str(n), !!on); },\n    setNumber(n, v) { v = num(v); numbers[str(n)] = v; cmd('number', str(n), v); },\n    addNumber(n, v) { v = num(v); numbers[str(n)] = game.getNumber(n) + v; cmd('add', str(n), v); },\n    count: who => itemOf(who)?.count ?? 0,\n    give(who, n = 1) { const i = itemOf(who); if (i) i.count = Math.max(0, i.count + num(n)); cmd('give', who, num(n)); return !!i; },\n    heal(n, what = 'hp') { cmd('heal', num(n), what === 'mp' ? 'mp' : 'hp'); }, xp(n) { cmd('xp', num(n)); },\n    value: v => typeof v === 'number' ? v : numbers[v] ?? 0,\n    text: t => str(t).replace(/\\{([^{}\\n]+)\\}/g, (_, n) => n === 'player' ? s.player.name : String(numbers[n] ?? 0)),\n    holding: id => !!s.held[id],\n    isWall: (x, y) => x < 0 || y < 0 || x >= s.map.w || y >= s.map.h || !!(solid && solid[y * s.map.w + x]),\n    isFree: (x, y) => !game.isWall(x, y) && !(s.player.x === x && s.player.y === y) && !s.people.some(p => p.x === x && p.y === y && p.look >= 0),\n    speed: n => cmd('speed', num(n)), freeze: on => cmd('freeze', !!on), shake: n => cmd('shake', num(n)),\n    tint: (color, strength = 0.4) => cmd('tint', str(color), num(strength)), sound: k => cmd('sound', k), hint: t => cmd('hint', game.text(t)),\n    turn: (who, dir) => cmd('turn', who, str(dir)), look: (who, n) => cmd('look', who, num(n)), hide: who => cmd('hide', who, true), show: who => cmd('hide', who, false),\n    button: (id, v) => cmd('button', str(id), typeof v === 'object' ? { ...v } : { shown: !!v }), startEvent: who => cmd('event', who),\n    run(fn) { const it = typeof fn === 'function' ? fn(game) : fn; if (!it?.next) throw new Error('game.run needs a function*'); const call = 's' + ++sceneId; scenes.set(call, it); send({ t: 'scene', call, cmds: take() }); },\n    say: (text, who) => op('say', str(text), who === undefined ? undefined : str(who)), ask: (text, options) => op('ask', str(text), [...options].map(str)), wait: n => op('wait', num(n)),\n    walk: (who, dir, steps = 1) => op('walk', who, str(dir), num(steps)), go: (map, x, y, dir = '') => op('go', map, num(x), num(y), str(dir)), fade: to => op('fade', str(to)), battle: (who, o = {}) => op('battle', (Array.isArray(who) ? who : [who]).map(w => typeof w === 'number' ? w : str(w)), { run: o.run !== false, over: o.over !== false }), steps: list => op('steps', JSON.parse(JSON.stringify(list ?? []))),\n  };\n  Object.freeze(game);\n  const pen = (view, out) => {\n    const add = (k, ...a) => { if (out.length < 1500) out.push([k, ...a]); };\n    return {\n      w: view.w, h: view.h, view,\n      text: (t, x, y, o = {}) => add('text', str(t), num(x), num(y), { ...o }), rect: (x, y, w, h, color, o = {}) => add('rect', num(x), num(y), num(w), num(h), str(color), { ...o }),\n      bar: (x, y, w, h, part, color = '#e8506a', back = '#1c1433') => add('bar', num(x), num(y), num(w), num(h), Math.max(0, Math.min(1, num(part))), str(color), str(back)),\n      circle: (x, y, r, color, o = {}) => add('circle', num(x), num(y), num(r), str(color), { ...o }), line: (x1, y1, x2, y2, color, width = 1) => add('line', num(x1), num(y1), num(x2), num(y2), str(color), num(width)),\n      person: (look, x, y, dir = 'down', walking = false) => add('person', num(look), num(x), num(y), str(dir), !!walking), light: (x, y, r) => add('light', num(x), num(y), num(r)),\n    };\n  };\n  /** Moves a scene on until it needs the game again. */\n  function advance(call, value) {\n    const it = scenes.get(call); if (!it) return;\n    const r = it.next(value); settle('scene');\n    if (r.done) { scenes.delete(call); send({ t: 'done', call, stop: r.value === 'stop', cmds: take() }); return; }\n    if (!r.value?.op) throw new Error('Only yield* game.something(...) can be used inside a function*.');\n    send({ t: 'op', call, op: r.value.op, args: r.value.args, cmds: take() });\n  }\n  function hook(name, ...a) { const r = def[name]?.(game, ...a); if (r?.next) { if (name === 'tick' || name === 'draw' || name === 'hud') throw new Error(`${name} cannot be a function*. Use game.run(function* () { ... }) inside it.`); game.run(() => r); } settle(name); }\n  const plain = v => JSON.parse(JSON.stringify(v ?? null));\n  Object.defineProperty(self, 'plugin', { value: d => {\n    if (def) throw new Error('plugin(...) was called twice'); if (!d || typeof d !== 'object') throw new Error('plugin(...) needs an object'); def = d;\n    if (typeof def.memory === 'function') memory = def.memory(); else memory = plain(def.memory) ?? {};\n    send({ t: 'meta', meta: plain({ name: d.name, about: d.about, how: d.how, settings: d.settings, steps: Object.fromEntries(Object.entries(d.steps ?? {}).map(([k, v]) => [k, { label: v.label, words: v.words, fields: v.fields, runs: typeof v.run === 'function' }])), buttons: Object.fromEntries(Object.entries(d.buttons ?? {}).map(([k, v]) => [k, { label: v.label, key: v.key, shown: v.shown }])) }) });\n  } });\n  self.onmessage = ({ data: m }) => {\n    if (dead) return;\n    if (!def) { fault('loading', new Error('The code never called plugin({ ... }).')); return; }\n    let where = 'loading';\n    try {\n      const out = { t: 'ok' };\n      if (m.sw) switches = m.sw; if (m.nu) numbers = m.nu; if (m.it) { items = m.it.items; self2 = m.it.self; } if (m.s) Object.assign(s, m.s); Object.assign(s.player, self2);\n      if (m.t === 'start') { s.settings = m.settings; }\n      if (m.t === 'frame') {\n        if (m.solid) solid = m.solid;\n        if (m.first) { where = 'start'; hook('start'); }\n        if (m.solid) { where = 'enter'; hook('enter'); }\n        const spot = s.map.id + ',' + s.player.x + ',' + s.player.y; if (spot !== lastSpot) { if (lastSpot && !m.solid) { where = 'walked'; hook('walked'); } lastSpot = spot; }\n        where = 'tick'; hook('tick', m.dt);\n        out.world = []; out.hud = [];\n        where = 'draw'; hook('draw', pen(s.view, out.world)); where = 'hud'; hook('hud', pen(s.screen, out.hud));\n      }\n      if (m.t === 'step') { where = `step \"${m.key}\"`; const it = def.steps[m.key].run(m.step, game); settle(); if (it?.next) { scenes.set(m.call, it); advance(m.call); } else send({ t: 'done', call: m.call, stop: false, cmds: take() }); }\n      if (m.t === 'press') { where = `button \"${m.id}\"`; const it = def.buttons[m.id].press?.(game); if (it?.next) game.run(() => it); settle(); }\n      if (m.t === 'reply') { where = 'a scene'; advance(m.call, m.value); }\n      out.cmds = take(); send(out);\n    } catch (e) { fault(where, e); }\n  };\n})();\n";
 
@@ -1971,8 +3006,8 @@ claude-share{flex:none}
         off: !g.on || g.id >= TESTS,
         fields: d.fields,
         make: () => newStep(g.id, key, d.fields),
-        *run(s, game2, all) {
-          return yield* game2.plugin(g.id, key, s, all);
+        *run(s, game, all) {
+          return yield* game.plugin(g.id, key, s, all);
         }
       };
     }
@@ -3226,1041 +4261,6 @@ claude-share{flex:none}
     }
   };
 
-  // src/starter/items.ts
-  var pic2 = (n3) => Math.max(0, ICON_NAMES.indexOf(n3));
-  var starterItems = () => [
-    newItem(1, "Potion", { icon: pic2("Red potion"), about: "Tastes of cherries and regret.", hp: 20 }),
-    newItem(2, "Ether", { icon: pic2("Blue potion"), about: "Cold, blue and good for the mind.", mp: 10 }),
-    newItem(3, "Bread", { icon: pic2("Bread"), about: "Yesterday’s loaf. Still bread.", hp: 8 }),
-    newItem(4, "Short sword", { icon: pic2("Sword"), about: "Light, plain and sharp enough.", kind: "gear", slot: "weapon", adds: { attack: 5 } }),
-    newItem(5, "Hand axe", { icon: pic2("Axe"), about: "Hits hard and swings slowly.", kind: "gear", slot: "weapon", adds: { attack: 8, speed: -2 } }),
-    newItem(6, "Wooden shield", { icon: pic2("Shield"), about: "The paint is newer than the wood.", kind: "gear", slot: "shield", adds: { defense: 3 } }),
-    newItem(7, "Red cap", { icon: pic2("Cap"), about: "Keeps the sun off.", kind: "gear", slot: "head", adds: { defense: 1, speed: 1 } }),
-    newItem(8, "Green shirt", { icon: pic2("Shirt"), about: "Clean, mostly.", kind: "gear", slot: "body", adds: { defense: 2 } }),
-    newItem(9, "Lucky ring", { icon: pic2("Ring"), about: "Warm to the touch.", kind: "gear", slot: "extra", adds: { hp: 5, mp: 5 } })
-  ];
-  var starterKit = () => ({ ...newKit(), has: [[1, 3], [3, 2], [5, 1], [7, 1], [6, 1]], wears: [4, 8] });
-
-  // src/starter/sample.ts
-  var at = (c, r) => r * COLS + c;
-  var span = (c, r, w, h) => Array.from({ length: w * h }, (_, i) => at(c + i % w, r + Math.floor(i / w)));
-  var starterTileset = () => ({
-    id: 1,
-    name: "Starter town",
-    image: "starter",
-    tw: TILE,
-    th: TILE,
-    margin: 0,
-    gap: 0,
-    cols: COLS,
-    rows: ROWS,
-    solid: [at(13, 0), at(14, 0), at(15, 0), ...span(5, 1, 5, 3), ...span(10, 1, 3, 3), ...span(0, 6, 4, 1), ...span(4, 4, 6, 3).filter((n3) => n3 !== at(8, 6) && n3 !== at(9, 6)), ...span(10, 4, 6, 2), ...span(0, 8, 10, 4), ...span(11, 6, 3, 1), ...span(10, 7, 5, 1)],
-    over: [...span(0, 4, 4, 2), ...span(0, 7, 10, 1)],
-    objects: [[0, 4, 2, 3], [2, 4, 2, 3], [0, 7, 5, 5], [5, 7, 5, 5], [6, 6, 2, 1], [10, 4, 2, 1], [13, 4, 1, 2], [14, 4, 1, 2], [15, 4, 1, 2]]
-  });
-  function starterJoins(first, src) {
-    const inner = (c, r) => [at(c + 1, r + 1), at(c, r + 1), at(c + 1, r), at(c, r)];
-    return [
-      joinSet(first, "Path", src, { from: src.id, kind: "3x3", c: 0, r: 1, inner: inner(3, 1), same: [at(6, 0), at(7, 0)] }),
-      joinSet(first + 1, "Water", src, { from: src.id, kind: "3x3", c: 5, r: 1, inner: inner(8, 1), on: [at(8, 3), at(9, 3)] }),
-      joinSet(first + 2, "Cave wall", src, { from: src.id, kind: "3x3", c: 10, r: 1 }),
-      joinSet(first + 3, "Rug", src, { from: src.id, kind: "3x3", c: 13, r: 1 }),
-      joinSet(first + 4, "Fence", src, { from: src.id, kind: "row", c: 4, r: 5 }),
-      joinSet(first + 5, "Counter", src, { from: src.id, kind: "row", c: 11, r: 7 })
-    ];
-  }
-  var PATH3 = 2;
-  var WATER2 = 3;
-  var CAVE2 = 4;
-  var RUG = 5;
-  var FENCE = 6;
-  var COUNTER = 7;
-  var empty = (id, name, w, h) => ({ id, name, w, h, ground: new Uint32Array(w * h), detail: new Uint32Array(w * h), object: new Uint32Array(w * h), above: new Uint32Array(w * h), events: [] });
-  function upgrade(p2) {
-    const src = p2.tilesets.find((t) => t.id === 1 && t.image === "starter");
-    if (src) {
-      src.solid = [.../* @__PURE__ */ new Set([...src.solid, ...span(11, 6, 3, 1), ...span(10, 7, 5, 1)])];
-      for (const t of starterJoins(Math.max(...p2.tilesets.map((t2) => t2.id)) + 1, src)) {
-        const has = p2.tilesets.find((q) => q.join?.from === 1 && q.join.c === t.join.c && q.join.r === t.join.r);
-        if (has) has.join = t.join;
-        else p2.tilesets.push(t);
-      }
-    }
-    adopt(p2, src ? pack(1, 0) : 0);
-    delete p2.old;
-  }
-  function newMap(id, name, w, h, kind, sets) {
-    const m2 = empty(id, name, w, h);
-    if (kind === "empty" || !sets.some((t) => t.id === 1 && t.image === "starter")) return m2;
-    const put = (l, x, y, v) => {
-      if (x >= 0 && y >= 0 && x < w && y < h) m2[l][y * w + x] = v;
-    };
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x, n3 = Math.imul(i ^ i >>> 5, 2654435761) >>> 28;
-      if (kind === "grass") m2.ground[i] = pack(1, n3 < 11 ? 0 : n3 < 14 ? 1 : 2);
-      if (kind === "cave") m2.ground[i] = pack(1, at(11, 0));
-      if (kind === "room") m2.ground[i] = pack(1, x === 0 || y === 0 || x === w - 1 || y === h - 1 ? at(13, 0) : y === 1 ? at(11, 6) : y === 2 ? at(12, 6) : at(10, 0));
-    }
-    if (kind === "room") {
-      const x = w >> 1;
-      put("ground", x, h - 1, pack(1, at(10, 0)));
-      put("detail", x, h - 1, pack(1, at(15, 6)));
-    }
-    if (kind === "cave") {
-      const rock = sets.find((t) => t.join?.from === 1 && t.join.c === 10 && t.join.r === 1);
-      if (rock) {
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!x || y < 2 || x === w - 1 || y >= h - 1) put("detail", x, y, pack(rock.id, 0));
-        joinAll(m2, "detail", /* @__PURE__ */ new Set([rock.id]));
-      }
-    }
-    return m2;
-  }
-  var newEvent = (id, name, x, y, more = {}) => ({ id, name, look: -1, x, y, dir: "down", wander: false, trigger: "act", when: [], steps: [], ...more });
-  var CHEST = pack(1, at(4, 6));
-  var CHEST_OPEN = pack(1, at(10, 7));
-  function blankProject(w, h, name = "My RPG") {
-    const t = starterTileset(), tilesets = [t, ...starterJoins(2, t)];
-    return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), key: newKey(), maps: [newMap(1, "First map", w, h, "grass", tilesets)], hero: { name: "Hero", look: 0, map: 1, x: w >> 1, y: h >> 1, dir: "down", kit: starterKit() } };
-  }
-  var give = (item, more = {}) => ({ do: "item", op: "give", item, count: 1, tell: true, ...more });
-  var say = (text2) => ({ do: "say", text: text2 });
-  var go = (map2, x, y, dir = "") => ({ do: "go", to: { map: map2, x, y }, dir });
-  var on = (name, is = true) => ({ test: "switch", name, is });
-  function sampleProject() {
-    const p2 = blankProject(30, 24, "Mossford"), m2 = p2.maps[0];
-    m2.name = "Mossford";
-    const tools = (m3) => {
-      const put2 = (l, c, r, x, y, w = 1, h = 1) => {
-        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (x + i >= 0 && y + j >= 0 && x + i < m3.w && y + j < m3.h) m3[l][(y + j) * m3.w + x + i] = pack(1, at(c + i, r + j));
-      };
-      const lay3 = (set, x, y, w, h, l = "detail") => {
-        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) m3[l][(y + j) * m3.w + x + i] = pack(set, 0);
-      };
-      return { put: put2, lay: lay3, join: () => {
-        const ids2 = /* @__PURE__ */ new Set([PATH3, WATER2, CAVE2, RUG, FENCE, COUNTER]);
-        joinAll(m3, "detail", ids2);
-        joinAll(m3, "object", ids2);
-      } };
-    };
-    const { put, lay: lay2, join } = tools(m2);
-    lay2(PATH3, 4, 9, 20, 3);
-    lay2(PATH3, 12, 12, 3, 9);
-    lay2(WATER2, 18, 14, 9, 6);
-    lay2(WATER2, 20, 13, 4, 1);
-    lay2(FENCE, 4, 13, 7, 1, "object");
-    put("object", 8, 3, 21, 16);
-    put("object", 9, 3, 24, 17);
-    put("object", 0, 7, 5, 4, 5, 5);
-    put("object", 5, 7, 17, 4, 5, 5);
-    for (const [x, y] of [[0, 1], [2, 0], [11, 1], [13, 0], [24, 1], [26, 3], [0, 13], [2, 16], [5, 18], [8, 14], [27, 9], [27, 20], [16, 20]]) put("object", (x + y) % 3 ? 0 : 2, 4, x, y, 2, 3);
-    for (const [c, r, x, y] of [[7, 4, 11, 8], [8, 4, 10, 8], [9, 4, 4, 8], [5, 4, 16, 8], [4, 4, 22, 8], [6, 4, 16, 15], [8, 5, 9, 19], [5, 6, 15, 8], [5, 6, 24, 12]]) put("object", c, r, x, y);
-    for (const [n3, x, y] of [[3, 3, 12], [4, 6, 15], [5, 9, 12], [3, 16, 13], [4, 20, 12], [5, 23, 7], [3, 1, 10], [4, 26, 7], [5, 7, 17], [4, 15, 3]]) put("detail", n3, 0, x, y);
-    join();
-    Object.assign(p2.hero, { x: 13, y: 13 });
-    p2.items.push(newItem(10, "Tobin’s book", { icon: ICON_NAMES.indexOf("Book"), kind: "key", about: "“The Duck Did It.” Chapter nine is missing a corner." }));
-    const person = (id, name, look, x, y, steps, wander = false) => newEvent(id, name, x, y, { look, steps, wander });
-    m2.events = [
-      person(1, "Maren", 1, 9, 10, [
-        { do: "if", test: on("Tobin has his book"), then: [say("You found it! He has been quoting it at me all morning. Thank you, I suppose.")], else: [
-          { do: "if", test: on("Looking for the book"), then: [say("Tobin’s book? Try the chest in the red house. It’s mine, but go ahead.")], else: [
-            { do: "ask", text: "Welcome to Mossford! Old Tobin has lost his favorite book. Will you help him look?", options: [
-              { text: "Of course", steps: [{ do: "switch", name: "Looking for the book", on: "on" }, say("Wonderful. Start with the red house. The door is open.")] },
-              { text: "Not today", steps: [say("The book isn’t going anywhere. That is rather the problem.")] }
-            ] }
-          ] }
-        ] }
-      ]),
-      person(2, "Old Tobin", 2, 20, 10, [
-        { do: "if", test: on("Tobin has his book"), then: [say("Chapter nine! The duck was guilty all along.")], else: [
-          {
-            do: "if",
-            test: on("Found the book"),
-            then: [give(10, { op: "take", tell: false }), say("My book! Here, take 20 coins. You have earned them."), { do: "number", name: "coins", op: "add", value: 20 }, { do: "switch", name: "Tobin has his book", on: "on" }, say("You have {coins} coins now, {player}. Spend them wisely.")],
-            else: [say("I put my book somewhere safe. So safe that nobody can find it.")]
-          }
-        ] }
-      ]),
-      person(3, "Gareth", 4, 13, 19, [
-        {
-          do: "if",
-          test: { test: "number", name: "coins", op: "≥", value: 10 },
-          then: [
-            { do: "ask", text: "The road is closed. For 10 coins I could look the other way.", options: [
-              { text: "Pay 10 coins", steps: [{ do: "number", name: "coins", op: "take", value: 10 }, say("What road? I see no road."), { do: "walk", who: "this", path: "ll" }, { do: "turn", who: "this", dir: "left" }, { do: "switch", name: "Road is open", on: "on" }] },
-              { text: "Keep them", steps: [say("Suit yourself.")] }
-            ] }
-          ],
-          else: [say("The road is closed. Come back when you have 10 coins.")]
-        }
-      ]),
-      newEvent(4, "Red house door", 7, 8, { trigger: "touch", steps: [go(2, 5, 7, "up")] }),
-      newEvent(5, "Blue house door", 19, 8, { trigger: "touch", steps: [go(3, 4, 6, "up")] }),
-      newEvent(6, "Sign", 11, 8, { steps: [say("MOSSFORD\nPopulation: 4, and one duck under suspicion.")] }),
-      newEvent(7, "Road out", 13, 20, { trigger: "touch", when: [on("Road is open")], steps: [go(4, 12, 1, "down")] })
-    ];
-    m2.events[2].when = [on("Road is open", false)];
-    m2.events.push(person(8, "Gareth", 4, 11, 19, [say("Lovely weather for not noticing things.")]));
-    m2.events[7].when = [on("Road is open")];
-    m2.events[7].dir = "left";
-    const inside2 = (id, name, w, h, back) => {
-      const r = newMap(id, name, w, h, "room", p2.tilesets);
-      r.events.push(newEvent(1, "Way out", w >> 1, h - 1, { trigger: "touch", steps: [go(1, back[0], back[1], "down")] }));
-      p2.maps.push(r);
-      return { r, ...tools(r) };
-    };
-    const a = inside2(2, "Red house", 11, 9, [7, 9]);
-    a.lay(RUG, 4, 4, 3, 3);
-    a.put("object", 13, 4, 1, 3, 1, 2);
-    a.put("object", 14, 4, 8, 2, 2, 2);
-    a.put("object", 10, 5, 5, 2);
-    a.put("object", 10, 4, 7, 5, 2, 1);
-    a.put("object", 12, 4, 7, 6);
-    a.put("object", 11, 5, 9, 7);
-    a.put("ground", 13, 6, 3, 1);
-    a.join();
-    a.r.events.push(
-      newEvent(2, "Chest", 2, 6, { tile: CHEST, when: [on("Found the book", false)], steps: [
-        { do: "if", test: on("Looking for the book"), then: [say("A book lies under three blankets. “The Duck Did It.” This must be Tobin’s."), give(10), { do: "switch", name: "Found the book", on: "on" }], else: [say("Three blankets and a book. It seems rude to take it without a reason.")] }
-      ] }),
-      newEvent(3, "Open chest", 2, 6, { tile: CHEST_OPEN, when: [on("Found the book")], steps: [say("Just blankets now.")] })
-    );
-    const b = inside2(3, "Blue house", 9, 8, [19, 9]);
-    b.lay(COUNTER, 1, 4, 5, 1, "object");
-    b.put("object", 14, 4, 1, 2, 2, 2);
-    b.put("object", 8, 4, 7, 3);
-    b.put("object", 9, 5, 7, 4);
-    b.put("ground", 13, 6, 5, 1);
-    b.join();
-    b.r.events.push(newEvent(2, "Merchant", 6, 4, { look: 3, dir: "down", steps: [
-      { do: "if", test: { test: "number", name: "coins", op: "≥", value: 5 }, then: [{ do: "ask", text: "A potion for 5 coins? You have {coins}.", options: [{ text: "Buy one", steps: [{ do: "number", name: "coins", op: "take", value: 5 }, give(1)] }, { text: "No, thanks", steps: [] }] }], else: [say("Potions are 5 coins. Old Tobin pays well for lost things, I hear.")] }
-    ] }));
-    wood(p2, tools);
-    cave(p2, tools);
-    return p2;
-  }
-  var battle = (foes, more = {}) => ({ do: "battle", foes, run: true, lose: "over", win: [{ do: "remove" }], lost: [], ...more });
-  var prowler = (id, name, foe, x, y, foes = [foe]) => newEvent(id, name, x, y, { look: BEAST + foe, trigger: "touch", wander: true, steps: [battle(foes)] });
-  function wood(p2, tools) {
-    const m2 = newMap(4, "Quackwood", 26, 20, "grass", p2.tilesets), { put, lay: lay2, join } = tools(m2);
-    p2.maps.push(m2);
-    lay2(PATH3, 11, 0, 3, 11);
-    lay2(PATH3, 14, 8, 9, 3);
-    lay2(CAVE2, 17, 3, 7, 5);
-    put("object", 10, 6, 20, 7);
-    lay2(WATER2, 2, 8, 6, 4);
-    for (const [x, y] of [[0, 0], [3, 0], [6, 1], [8, 3], [0, 4], [4, 4], [14, 0], [15, 4], [9, 11], [0, 13], [0, 16], [7, 16], [10, 16], [13, 16], [16, 15], [19, 16], [22, 15], [24, 11], [24, 6], [24, 1], [21, 0], [17, 0], [14, 12], [8, 7]]) put("object", (x * 3 + y) % 5 < 2 ? 0 : 2, 4, x, y, 2, 3);
-    for (const [c, r, x, y] of [[4, 4, 9, 9], [6, 4, 15, 11], [5, 4, 18, 13], [7, 4, 10, 2], [4, 4, 23, 9]]) put("object", c, r, x, y);
-    put("object", 6, 6, 19, 12, 2, 1);
-    for (const [n3, x, y] of [[3, 10, 14], [4, 5, 13], [5, 16, 13], [3, 21, 13], [5, 3, 7]]) put("detail", n3, 0, x, y);
-    join();
-    m2.wild = { every: 20, groups: [[1], [1, 1], [2], [2, 1], [3]] };
-    const rest = [say("Cold, clear water. You feel much better."), { do: "heal", op: "full", value: 10 }];
-    m2.events = [
-      newEvent(1, "Road to Mossford", 12, 0, { trigger: "touch", steps: [go(1, 13, 19, "up")] }),
-      newEvent(2, "Cave mouth", 20, 7, { trigger: "touch", steps: [go(5, 8, 11, "up")] }),
-      newEvent(3, "Sign", 10, 2, { steps: [say("QUACKWOOD\nMonsters ahead. The spring by the cave is good for sore feet, and everything else.")] }),
-      newEvent(4, "Spring", 19, 12, { steps: rest }),
-      newEvent(5, "Spring", 20, 12, { steps: structuredClone(rest) }),
-      prowler(6, "Slime", 1, 12, 7),
-      prowler(7, "Boar", 4, 5, 15),
-      newEvent(8, "Chest", 3, 14, { tile: CHEST, steps: [{ do: "if", test: { test: "first" }, then: [give(1, { count: 3 }), give(2, { count: 2 })], else: [say("It’s empty.")] }] })
-    ];
-  }
-  function cave(p2, tools) {
-    const m2 = newMap(5, "Hollow cave", 17, 13, "cave", p2.tilesets), { put, lay: lay2, join } = tools(m2);
-    p2.maps.push(m2);
-    lay2(CAVE2, 1, 6, 5, 2);
-    lay2(CAVE2, 11, 6, 5, 2);
-    m2.detail[12 * 17 + 8] = 0;
-    put("detail", 15, 6, 8, 12);
-    for (const [x, y] of [[6, 3], [10, 3], [6, 9], [10, 9]]) put("object", 5, 6, x, y);
-    for (const [x, y] of [[2, 9], [14, 10], [13, 3]]) put("object", 9, 3, x, y);
-    join();
-    m2.wild = { every: 22, groups: [[2, 2], [3, 2], [4], [5]] };
-    m2.events = [
-      newEvent(1, "Way out", 8, 12, { trigger: "touch", steps: [go(4, 20, 8, "down")] }),
-      newEvent(2, "The Duck", 8, 3, { look: BEAST + 9, steps: [say("Quack."), say("So. Tobin sent you. Nobody reads chapter nine and walks away."), battle([9], { run: false, win: [say("Fine. It was me. It was always me."), { do: "switch", name: "The duck confessed", on: "on" }, { do: "remove" }] })] })
-    ];
-  }
-
-  // src/editor/detect.ts
-  var SIZES = [8, 12, 16, 18, 20, 24, 32, 40, 48, 64, 70, 72, 80, 96, 128, 256];
-  function tileCount(g, w, h) {
-    const cols = Math.max(0, Math.floor((w - g.margin * 2 + g.gap) / (g.tw + g.gap)));
-    const rows2 = Math.max(0, Math.floor((h - g.margin * 2 + g.gap) / (g.th + g.gap)));
-    return { cols, rows: rows2 };
-  }
-  function changes(p2, vertical) {
-    const { width: w, height: h, data: d } = p2;
-    const n3 = vertical ? h : w, m2 = vertical ? w : h;
-    const out = new Float64Array(n3);
-    const step2 = Math.max(1, Math.floor(m2 / 1024));
-    for (let a = 1; a < n3; a++) {
-      let sum = 0, seen = 0;
-      for (let b = 0; b < m2; b += step2) {
-        const i = vertical ? (a * w + b) * 4 : (b * w + a) * 4;
-        const j = vertical ? i - w * 4 : i - 4;
-        const ai = d[i + 3] / 255, aj = d[j + 3] / 255;
-        if (ai === 0 && aj === 0) continue;
-        seen++;
-        sum += Math.min(160, Math.abs(d[i] * ai - d[j] * aj) + Math.abs(d[i + 1] * ai - d[j + 1] * aj) + Math.abs(d[i + 2] * ai - d[j + 2] * aj) + Math.abs(ai - aj) * 160);
-      }
-      out[a] = seen ? sum / seen : NaN;
-    }
-    return out;
-  }
-  function enlargement(c, strict) {
-    for (const k of strict ? [8, 6, 5, 4, 3, 2] : [4, 3, 2]) {
-      let off = 0, on2 = 0, nOff = 0, nOn = 0;
-      for (let i = 1; i < c.length; i++) if (!Number.isNaN(c[i])) {
-        if (i % k) {
-          off += c[i];
-          nOff++;
-        } else {
-          on2 += c[i];
-          nOn++;
-        }
-      }
-      if (on2 > 0 && (strict ? off < on2 * 0.01 : on2 / nOn > 1.6 * off / nOff)) return k;
-    }
-    return 1;
-  }
-  function explained(c, size2, k) {
-    let n1 = 0, s1 = 0, n0 = 0, s0 = 0, all = 0, sq = 0;
-    for (let i = k; i < c.length; i += k) {
-      const v = c[i];
-      if (Number.isNaN(v)) continue;
-      const r = Math.sqrt(v);
-      all += r;
-      sq += r * r;
-      if (i % size2 === 0) {
-        n1++;
-        s1 += r;
-      } else {
-        n0++;
-        s0 += r;
-      }
-    }
-    const n3 = n1 + n0;
-    if (!n1 || !n0) return 0;
-    const mean = all / n3, total = sq - n3 * mean * mean;
-    if (total < 1e-6 || s1 / n1 <= s0 / n0) return 0;
-    return (n1 * (s1 / n1 - mean) ** 2 + n0 * (s0 / n0 - mean) ** 2) / total;
-  }
-  function flatLines(p2, vertical) {
-    const { width: w, height: h, data: d } = p2;
-    const n3 = vertical ? h : w, m2 = vertical ? w : h;
-    const out = new Uint8Array(n3);
-    for (let a = 0; a < n3; a++) {
-      const first = (vertical ? a * w : a) * 4;
-      let flat = 1;
-      for (let b = 1; b < m2 && flat; b++) {
-        const i = (vertical ? a * w + b : b * w + a) * 4;
-        if (d[i + 3] === 0 && d[first + 3] === 0) continue;
-        if (d[i] !== d[first] || d[i + 1] !== d[first + 1] || d[i + 2] !== d[first + 2] || d[i + 3] !== d[first + 3]) flat = 0;
-      }
-      out[a] = flat;
-    }
-    return out;
-  }
-  function gutterFit(flat, n3, t, margin, gap) {
-    const span3 = n3 - margin * 2 + gap;
-    if (span3 % (t + gap) !== 0) return 0;
-    const count2 = span3 / (t + gap);
-    if (count2 < 2) return 0;
-    let inside2 = 0, flatInside = 0;
-    for (let i = 0; i < n3; i++) {
-      const at2 = (i - margin) % (t + gap);
-      const gutter = i < margin || i >= n3 - margin || at2 >= t;
-      if (gutter) {
-        if (!flat[i]) return 0;
-      } else {
-        inside2++;
-        flatInside += flat[i];
-      }
-    }
-    return 1 - flatInside / inside2;
-  }
-  function repeatedEdgeFit(c, n3, t, e) {
-    const period = t + e * 2;
-    if (n3 % period !== 0 || n3 / period < 2) return 0;
-    let edge = 0, nEdge = 0, other = 0, nOther = 0;
-    for (let i = 1; i < n3; i++) {
-      const at2 = i % period, v = Number.isNaN(c[i]) ? 0 : c[i];
-      if (at2 > 0 && at2 <= e || at2 >= period - e) {
-        edge += v;
-        nEdge++;
-      } else {
-        other += v;
-        nOther++;
-      }
-    }
-    return other ? 1 - edge / nEdge / (other / nOther) : 0;
-  }
-  function detect(p2, filename = "") {
-    const { width: w, height: h } = p2;
-    const found2 = [];
-    const cx = changes(p2, false), cy = changes(p2, true);
-    const fx = flatLines(p2, false), fy = flatLines(p2, true);
-    for (const t of SIZES) for (let gap = 0; gap <= 4; gap++) for (let margin = 0; margin <= 4; margin++) {
-      if (!gap && !margin) continue;
-      const a2 = gutterFit(fx, w, t, margin, gap), b2 = gutterFit(fy, h, t, margin, gap);
-      if (a2 > 0.6 && b2 > 0.6) found2.push({ tw: t, th: t, margin, gap, score: 0.7 + 0.25 * Math.min(a2, b2), why: "gaps between tiles" });
-    }
-    const same = (strict) => {
-      const a2 = enlargement(cx, strict);
-      return a2 === enlargement(cy, strict) ? a2 : 1;
-    };
-    const whole = same(true), k = Math.max(whole, same(false));
-    if (k === 1) for (const t of SIZES) for (const e of [1, 2]) {
-      const a2 = repeatedEdgeFit(cx, w, t, e), b2 = repeatedEdgeFit(cy, h, t, e);
-      if (a2 > 0.85 && b2 > 0.85) found2.push({ tw: t, th: t, margin: e, gap: e * 2, score: Math.min(a2, b2) * 0.97, why: "repeated edges around each tile" });
-    }
-    const named = /(?:^|[^0-9])(\d{1,3})\s*[x×]\s*(\d{1,3})(?:[^0-9]|$)/i.exec(filename);
-    const hint2 = named && named[1] === named[2] ? +named[1] : 0;
-    for (const t of SIZES) {
-      const fits = w % t === 0 && h % t === 0;
-      if (!fits && (w % t > t / 2 || h % t > t / 2) || w < t || h < t || t % k || t / whole < 4) continue;
-      const ex = w > t ? explained(cx, t, k) : 0, ey = h > t ? explained(cy, t, k) : 0;
-      let score = w > t && h > t ? (ex + ey) / 2 : Math.max(ex, ey);
-      if (!fits) score *= 0.6;
-      let why = "edges line up";
-      if (hint2 === t && fits) {
-        score += 0.35;
-        why = "size is in the file name";
-      }
-      if (t === 16 || t === 32 || t === 48) score += 0.02;
-      found2.push({ tw: t, th: t, margin: 0, gap: 0, score, why });
-    }
-    if (w === h && w <= 64 && found2.every((g) => g.score < 0.1)) found2.push({ tw: w, th: h, margin: 0, gap: 0, score: 0.2, why: "single tile" });
-    found2.sort((a2, b2) => b2.score - a2.score);
-    const guesses = [];
-    for (const g of found2) {
-      if (guesses.some((o) => o.tw === g.tw && o.th === g.th && o.gap > 0 === g.gap > 0)) continue;
-      guesses.push(g);
-      if (guesses.length === 3) break;
-    }
-    if (!guesses.length) guesses.push({ tw: Math.min(16, w), th: Math.min(16, h), margin: 0, gap: 0, score: 0, why: "default" });
-    const [a, b] = guesses;
-    return { guesses, sure: a.score > 0.12 && (!b || a.score > b.score * 1.35) };
-  }
-  function guessSolid(p2, g) {
-    const { cols, rows: rows2 } = tileCount(g, p2.width, p2.height);
-    const solid = [];
-    for (let r = 0; r < rows2; r++) for (let c = 0; c < cols; c++) {
-      let filled = 0, water = 0;
-      const x0 = g.margin + c * (g.tw + g.gap), y0 = g.margin + r * (g.th + g.gap), n3 = g.tw * g.th;
-      for (let y = 0; y < g.th; y++) for (let x = 0; x < g.tw; x++) {
-        const i = ((y0 + y) * p2.width + x0 + x) * 4;
-        if (p2.data[i + 3] < 128) continue;
-        filled++;
-        if (p2.data[i + 2] > p2.data[i] * 1.5 && p2.data[i + 2] > p2.data[i + 1] * 1.1) water++;
-      }
-      if (filled > n3 * 0.45 && filled < n3 * 0.995 || water > n3 * 0.8) solid.push(r * cols + c);
-    }
-    return solid;
-  }
-
-  // src/editor/joins.ts
-  function edgeFinder(p2, g) {
-    const { cols, rows: rows2 } = tileCount(g, p2.width, p2.height), { tw, th } = g, d = p2.data, hw = tw >> 1, hh = th >> 1;
-    const px = (c, r, x, y) => ((g.margin + (r + Math.floor(y / th)) * (th + g.gap) + y % th) * p2.width + g.margin + (c + Math.floor(x / tw)) * (tw + g.gap) + x % tw) * 4;
-    const color = (c, r, x, y, w, h) => {
-      const s = [0, 0, 0, 0];
-      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-        const k = px(c, r, x + i, y + j), a = d[k + 3] / 255;
-        s[0] += d[k] * a;
-        s[1] += d[k + 1] * a;
-        s[2] += d[k + 2] * a;
-        s[3] += a * 255;
-      }
-      return s.map((v) => v / (w * h));
-    };
-    const far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) + Math.abs(a[3] - b[3]) * 2;
-    const step2 = (a, b) => {
-      const x = d[a + 3] / 255, y = d[b + 3] / 255;
-      return Math.abs(d[a] * x - d[b] * y) + Math.abs(d[a + 1] * x - d[b + 1] * y) + Math.abs(d[a + 2] * x - d[b + 2] * y) + Math.abs(x - y) * 255;
-    };
-    const seam = (c, r, ax, ay, bx, by, dx, dy, n3) => {
-      let s = 0;
-      for (let i = 0; i < n3; i++) s += step2(px(c, r, ax + dx * i, ay + dy * i), px(c, r, bx + dx * i, by + dy * i));
-      return s / n3;
-    };
-    const inside2 = (c, r, w, h) => c >= 0 && r >= 0 && c + w <= cols && r + h <= rows2;
-    const zoom = [4, 3, 2].find((k) => {
-      if (tw % k || th % k || g.gap || g.margin % k) return false;
-      for (let y = 0; y < p2.height; y += k) for (let x = 1; x < p2.width; x++) {
-        const a = (y * p2.width + x) * 4;
-        if (x % k && step2(a, a - 4)) return false;
-      }
-      return true;
-    }) ?? 1;
-    const grain2 = (c, r, x, y, w, h) => {
-      let s = 0, n3 = 0;
-      for (let j = 0; j < h; j++) for (let i = 1; i < w; i++) {
-        s += step2(px(c, r, x + i, y + j), px(c, r, x + i - 1, y + j));
-        n3++;
-      }
-      for (let j = 1; j < h; j++) for (let i = 0; i < w; i++) {
-        s += step2(px(c, r, x + i, y + j), px(c, r, x + i, y + j - 1));
-        n3++;
-      }
-      return s / n3 * zoom;
-    };
-    function block(c, r, x0, y0, W2, H, mx, my, mw, mh) {
-      const mid = color(c, r, mx, my, mw, mh);
-      if (mid[3] < 200) return 0;
-      const calm = grain2(c, r, mx, my, mw, mh) * 1.8 + 12;
-      const wraps = [
-        seam(c, r, mx + mw - 1, my, mx, my, 0, 1, mh),
-        seam(c, r, mx, my + mh - 1, mx, my, 1, 0, mw),
-        seam(c, r, mx + mw - 1, y0, mx, y0, 0, 1, my - y0),
-        seam(c, r, mx + mw - 1, my + mh, mx, my + mh, 0, 1, y0 + H - my - mh),
-        seam(c, r, x0, my + mh - 1, x0, my, 1, 0, mx - x0),
-        seam(c, r, mx + mw, my + mh - 1, mx + mw, my, 1, 0, x0 + W2 - mx - mw),
-        seam(c, r, mx, my - 1, mx, my, 1, 0, mw),
-        seam(c, r, mx, my + mh, mx, my + mh - 1, 1, 0, mw),
-        seam(c, r, mx - 1, my, mx, my, 0, 1, mh),
-        seam(c, r, mx + mw, my, mx + mw - 1, my, 0, 1, mh)
-      ];
-      if (Math.max(...wraps) > calm * 2.2 || wraps.reduce((a, b) => a + b) / wraps.length > calm) return 0;
-      const t = Math.max(1, tw >> 4), rim = [color(c, r, x0, my, t, mh), color(c, r, x0 + W2 - t, my, t, mh), color(c, r, mx, y0, mw, t), color(c, r, mx, y0 + H - t, mw, t)];
-      const edge = Math.min(...rim.map((q) => far(q, mid)));
-      if (edge < 36) return 0;
-      const same = [0, 1, 2].every((i) => rim.every((q, k) => k === 3 || far(q, rim[i]) < Math.max(70, edge * 0.8)));
-      if (!same) return 0;
-      return edge;
-    }
-    const score3 = (c, r) => inside2(c, r, 3, 3) ? block(c, r, 0, 0, tw * 3, th * 3, tw, th, tw, th) : 0;
-    const score2 = (c, r) => inside2(c, r, 2, 3) ? block(c, r, 0, th, tw * 2, th * 2, hw, th + hh, tw, th) : 0;
-    function inner(c, r) {
-      const mid = color(c, r, tw, th, tw, th), out = color(c, r, 0, 0, Math.max(1, tw >> 3), Math.max(1, th >> 3)), q = Math.max(2, tw >> 3), qv = Math.max(2, th >> 3);
-      const missing = (a, b) => {
-        const near = [[0, 0], [tw - q, 0], [0, th - qv], [tw - q, th - qv]].map(([x, y]) => {
-          const k = color(a, b, x, y, q, qv);
-          return far(k, out) < far(k, mid);
-        });
-        return near.filter(Boolean).length === 1 ? near.indexOf(true) : -1;
-      };
-      let best, dist = 99;
-      for (let b = Math.max(0, r - 3); b <= Math.min(rows2 - 2, r + 4); b++) for (let a = Math.max(0, c - 3); a <= Math.min(cols - 2, c + 4); a++) {
-        if (a < c + 3 && a + 2 > c && b < r + 3 && b + 2 > r) continue;
-        const got = [0, 1, 2, 3].map((i) => missing(a + i % 2, b + (i >> 1)));
-        if (new Set(got).size < 4 || got.includes(-1)) continue;
-        const way = Math.abs(a - c - 1) + Math.abs(b - r);
-        if (way < dist) {
-          dist = way;
-          best = [0, 1, 2, 3].map((k) => {
-            const i = got.indexOf(k);
-            return (b + (i >> 1)) * cols + a + i % 2;
-          });
-        }
-      }
-      return best;
-    }
-    return {
-      /** The block the person marked by hand. */
-      mark(c, r, w, h) {
-        return w === 3 && h === 3 ? { kind: "3x3", c, r, inner: inner(c, r) } : w === 2 && h === 3 ? { kind: "2x3", c, r } : w === 4 && h === 1 ? { kind: "row", c, r } : null;
-      },
-      all() {
-        const hits = [];
-        for (let r = 0; r + 3 <= rows2; r++) for (let c = 0; c + 2 <= cols; c++) {
-          const a = score3(c, r);
-          if (a) hits.push({ f: { kind: "3x3", c, r }, s: a + 40, w: 3 });
-          if (c % 2 === 0 && r % 3 === 0) {
-            const b = score2(c, r);
-            if (b) hits.push({ f: { kind: "2x3", c, r }, s: b, w: 2 });
-          }
-        }
-        const kept = [];
-        for (const h of hits.sort((a, b) => b.s - a.s)) if (!kept.some((k) => h.f.c < k.f.c + k.w && k.f.c < h.f.c + h.w && Math.abs(h.f.r - k.f.r) < 3)) kept.push(h);
-        const found2 = kept.slice(0, 32).map((h) => h.f).sort((a, b) => a.r - b.r || a.c - b.c).map((f) => f.kind === "3x3" ? { ...f, inner: inner(f.c, f.r) } : f);
-        const corners = new Set(found2.flatMap((f) => f.inner ?? [])), taken = (f) => [0, 1, 2, 3, 4, 5].some((i) => corners.has((f.r + (i >> 1)) * cols + f.c + i % 2));
-        return found2.filter((f) => f.kind !== "2x3" || !taken(f));
-      }
-    };
-  }
-
-  // src/editor/objects.ts
-  function findObjects(p2, g) {
-    const { cols, rows: rows2 } = tileCount(g, p2.width, p2.height), n3 = cols * rows2, d = p2.data;
-    const at2 = (c, r, x, y) => ((g.margin + r * (g.th + g.gap) + y) * p2.width + g.margin + c * (g.tw + g.gap) + x) * 4;
-    const clear2 = new Uint8Array(n3), up = Array.from({ length: n3 }, (_, i) => i);
-    const root = (i) => up[i] === i ? i : up[i] = root(up[i]);
-    for (let i = 0; i < n3; i++) {
-      const c = i % cols, r = Math.floor(i / cols);
-      scan: for (let y = 0; y < g.th; y++) for (let x = 0; x < g.tw; x++) if (d[at2(c, r, x, y) + 3] < 128) {
-        clear2[i] = 1;
-        break scan;
-      }
-    }
-    const joined2 = (a, b, len) => {
-      let both = 0, one = 0, diff = 0;
-      for (let k = 0; k < len; k++) {
-        const i = a(k), j = b(k), x = d[i + 3] > 127, y = d[j + 3] > 127;
-        if (x && y) {
-          both++;
-          diff += Math.abs(d[i] - d[j]) + Math.abs(d[i + 1] - d[j + 1]) + Math.abs(d[i + 2] - d[j + 2]);
-        } else if (x !== y) one++;
-      }
-      return both > 0 && one <= len * 0.25 && diff / both < 75;
-    };
-    for (let r = 0; r < rows2; r++) for (let c = 0; c < cols; c++) {
-      const i = r * cols + c;
-      if (c + 1 < cols && (clear2[i] || clear2[i + 1]) && joined2((k) => at2(c, r, g.tw - 1, k), (k) => at2(c + 1, r, 0, k), g.th)) up[root(i)] = root(i + 1);
-      if (r + 1 < rows2 && (clear2[i] || clear2[i + cols]) && joined2((k) => at2(c, r, k, g.th - 1), (k) => at2(c, r + 1, k, 0), g.tw)) up[root(i)] = root(i + cols);
-    }
-    const box = /* @__PURE__ */ new Map();
-    for (let i = 0; i < n3; i++) {
-      const k = root(i), c = i % cols, r = Math.floor(i / cols), b = box.get(k);
-      if (!b) box.set(k, [c, r, c, r]);
-      else {
-        b[0] = Math.min(b[0], c);
-        b[1] = Math.min(b[1], r);
-        b[2] = Math.max(b[2], c);
-        b[3] = Math.max(b[3], r);
-      }
-    }
-    return [...box.values()].map(([a, b, c, e]) => [a, b, c - a + 1, e - b + 1]).filter(([, , w, h]) => w * h > 1 && w <= 8 && h <= 8);
-  }
-
-  // src/editor/dom.ts
-  var $ = (id) => document.getElementById(id);
-  var el = (tag, props = {}, ...kids) => {
-    const e = document.createElement(tag);
-    for (const [k, v] of Object.entries(props)) k.includes("-") || k === "list" ? e.setAttribute(k, String(v)) : e[k] = v;
-    e.append(...kids);
-    return e;
-  };
-  var icon = (d, size2 = 24) => `<svg viewBox="0 0 24 24" width="${size2}" height="${size2}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-  var iconButton = (label, d, onclick, className = "icon") => {
-    const b = el("button", { type: "button", className, title: label, "aria-label": label, onclick });
-    b.innerHTML = icon(d, 20);
-    return b;
-  };
-
-  // src/editor/events.ts
-  var ARROWS = [["l", "Left", "M19 12H5M11 6l-6 6 6 6"], ["u", "Up", "M12 19V5M6 11l6-6 6 6"], ["d", "Down", "M12 5v14M6 13l6 6 6-6"], ["r", "Right", "M5 12h14M13 6l6 6-6 6"]];
-  var UP = "M12 19V5M6 11l6-6 6 6";
-  var DOWN2 = "M12 5v14M6 13l6 6 6-6";
-  var COPY = "M9 9h11v11H9zM5 15H4V4h11v1";
-  var BIN = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13";
-  var PASTE = "M8 5H5v16h14V5h-3M8 3h8v4H8z";
-  var clip = [];
-  var seq = 0;
-  function used(p2, kind) {
-    const count2 = /* @__PURE__ */ new Map();
-    for (const m2 of p2.maps) for (const e of m2.events) names(e.steps, e.when, (k, n3) => {
-      if (k === kind && n3) count2.set(n3, (count2.get(n3) ?? 0) + 1);
-    });
-    return new Map([...count2].sort((a, b) => a[0].localeCompare(b[0])));
-  }
-  function rename(p2, kind, from, to) {
-    for (const m2 of p2.maps) for (const e of m2.events) names(e.steps, e.when, (k, n3, put) => {
-      if (k === kind && n3 === from) put(to);
-    });
-  }
-  function eventEditor(host) {
-    let who = null, open2 = null, pane;
-    const key = (extra) => `ev${who?.id ?? "hero"}-${host.map().id}-${extra}`;
-    const again = (focus) => {
-      const top = pane.scrollTop;
-      draw(pane, who);
-      pane.scrollTop = top;
-      if (focus) {
-        const c = pane.querySelector(`[data-step="${ids2.get(focus)}"]`);
-        c?.scrollIntoView({ block: "nearest" });
-        (c?.querySelector("textarea,input,select") ?? c)?.focus();
-      }
-    };
-    const ids2 = /* @__PURE__ */ new WeakMap(), idOf = (s) => {
-      let n3 = ids2.get(s);
-      if (!n3) ids2.set(s, n3 = ++seq);
-      return n3;
-    };
-    const change = (fn) => {
-      host.edit(fn);
-    };
-    const suggest = (kind) => {
-      const id = "list-" + kind;
-      pane.querySelector("#" + id) ?? pane.append(el("datalist", { id }, ...[...used(host.p(), kind).keys()].map((n3) => el("option", { value: n3 }))));
-      return id;
-    };
-    const nameBox = (kind, value, put, merge, label) => {
-      const box = el("input", { type: "text", value, placeholder: kind === "switch" ? "Name, like: met the king" : "Name, like: gold", maxLength: 40, "aria-label": label, "list": suggest(kind) });
-      box.oninput = () => {
-        const v = box.value.replace(/[{}]/g, "");
-        host.edit(() => put(v), merge);
-      };
-      return box;
-    };
-    const picker = (from, value, put, label) => {
-      const s = el("select", { "aria-label": label }, ...from.map(([v, t]) => el("option", { value: String(v), textContent: t, selected: String(v) === String(value) })));
-      s.onchange = () => put(s.value);
-      return s;
-    };
-    const valueBox = (value, put, merge, label, min, max) => {
-      const box = el("input", { type: "text", value: String(value ?? 0), inputMode: "text", "aria-label": label, "list": suggest("number"), className: "short" });
-      box.oninput = () => {
-        const v = box.value.trim(), n3 = Number(v);
-        host.edit(() => put(v === "" ? 0 : Number.isFinite(n3) ? Math.max(min ?? -1e9, Math.min(max ?? 1e9, n3)) : v.replace(/[{}]/g, "")), merge);
-      };
-      return box;
-    };
-    const itemBox = (value, put, done) => {
-      const list2 = host.p().items, now = list2.find((i) => i.id === value), s = el("select", { "aria-label": "Item" }, ...now ? [] : [el("option", { value: "", selected: true, textContent: value ? "Deleted item" : "Pick an item" })], ...list2.map((i) => el("option", { value: String(i.id), textContent: i.name, selected: i === now })), el("option", { value: "new", textContent: "Make a new item…" }));
-      s.onchange = () => {
-        if (s.value === "new") {
-          const id = host.newItem();
-          change(() => put(id));
-        } else change(() => put(Number(s.value)));
-        done();
-      };
-      return el("div", { className: "pickitem" }, ...now ? [host.itemIcon(now.icon)] : [], s);
-    };
-    const skillBox = (value, put, done) => {
-      const list2 = host.p().skills, now = list2.find((k) => k.id === value), s = el("select", { "aria-label": "Skill" }, ...now ? [] : [el("option", { value: "", selected: true, textContent: value ? "Deleted skill" : "Pick a skill" })], ...list2.map((k) => el("option", { value: String(k.id), textContent: k.name, selected: k === now })), el("option", { value: "new", textContent: "Make a new skill…" }));
-      s.onchange = () => {
-        const id = s.value === "new" ? host.newSkill() : Number(s.value);
-        change(() => put(id));
-        done();
-      };
-      return s;
-    };
-    function looks(value, put, more = [], beasts = true) {
-      const row = el("div", { className: "looks" }, ...more);
-      LOOKS.forEach((l, i) => {
-        const cv = el("canvas", { width: 16, height: 24 });
-        cv.getContext("2d").drawImage(host.people, 16, i * 24, 16, 24, 0, 0, 16, 24);
-        row.append(el("button", { type: "button", "aria-label": l.name, title: l.name, "aria-pressed": value === i, onclick: () => put(i) }, cv));
-      });
-      if (beasts) for (const m2 of host.p().monsters) row.append(el("button", { type: "button", "aria-label": m2.name, title: m2.name, "aria-pressed": value === BEAST + m2.id, onclick: () => put(BEAST + m2.id) }, host.beast(m2.id)));
-      return row;
-    }
-    function condition(c, put, merge, first, drop) {
-      const row = el("div", { className: "cond" });
-      const kinds = [["switch", "Switch"], ["number", "Number"], ["item", "Has item"], ...first ? [["first", "First time only"]] : []];
-      row.append(picker(kinds, c.test, (v) => {
-        change(() => put(v === "switch" ? { test: "switch", name: "", is: true } : v === "number" ? { test: "number", name: "", op: "≥", value: 1 } : v === "item" ? { test: "item", item: 0, count: 1 } : { test: "first" }));
-        again();
-      }, "Kind of check"));
-      if (c.test === "switch") row.append(nameBox("switch", c.name, (v) => {
-        c.name = v;
-      }, merge + "n", "Switch name"), picker([["true", "is on"], ["false", "is off"]], c.is, (v) => change(() => {
-        c.is = v === "true";
-      }), "On or off"));
-      if (c.test === "number") row.append(nameBox("number", c.name, (v) => {
-        c.name = v;
-      }, merge + "n", "Number name"), picker(OPS.map((o) => [o, o]), c.op, (v) => change(() => {
-        c.op = v;
-      }), "Compare"), valueBox(c.value, (v) => {
-        c.value = v;
-      }, merge + "v", "Compare with"));
-      if (c.test === "item") {
-        const n3 = el("input", { type: "number", className: "short", min: "1", max: "99", value: String(c.count), "aria-label": "At least this many" });
-        n3.oninput = () => {
-          const v = Math.round(Number(n3.value));
-          if (v >= 1) host.edit(() => {
-            c.count = Math.min(99, v);
-          }, merge + "c");
-        };
-        row.append(itemBox(c.item, (v) => {
-          c.item = v;
-        }, () => again()), n3);
-      }
-      if (drop) row.append(iconButton("Remove this condition", "M6 6l12 12M18 6L6 18", drop));
-      return row;
-    }
-    function field(s, f) {
-      const merge = key(idOf(s) + f.key), put = (v) => {
-        s[f.key] = v;
-      }, lab = (n3) => [el("label", {}, f.label, n3)];
-      switch (f.kind) {
-        case "long": {
-          const t = el("textarea", { value: s[f.key] ?? "", rows: 2, placeholder: f.label, "aria-label": f.label });
-          t.oninput = () => {
-            host.edit(() => put(t.value), merge);
-            grow(t);
-          };
-          requestAnimationFrame(() => grow(t));
-          return [t];
-        }
-        case "text": {
-          const ev = who;
-          if (f.optional && s[f.key] === void 0) return [el("button", { type: "button", className: "link", textContent: `${f.label}: ${ev.look >= 0 && !ev.tile ? ev.name : "nobody"}`, onclick: () => {
-            change(() => put(ev.look >= 0 ? ev.name : ""));
-            again(s);
-          } })];
-          const i = el("input", { type: "text", value: s[f.key] ?? "", maxLength: 40 });
-          i.oninput = () => host.edit(() => put(i.value), merge);
-          return lab(i);
-        }
-        case "switch":
-        case "number":
-          return [nameBox(f.kind, String(s[f.key] ?? ""), put, merge, f.label)];
-        case "value":
-          return lab(valueBox(s[f.key], put, merge, f.label, f.min, f.max));
-        case "pick":
-          return [picker(f.from, s[f.key], (v) => {
-            change(() => put(v));
-            if (STEPS[s.do].fields.some((q) => q.only)) again(s);
-          }, f.label)];
-        case "look":
-          return [looks(Number(s[f.key]), (n3) => {
-            change(() => put(n3));
-            again();
-          })];
-        case "item":
-          return [itemBox(Number(s[f.key]), put, () => again(s))];
-        case "foes":
-          return [host.group(s[f.key] ?? [], put, () => again(s))];
-        case "skill":
-          return [skillBox(Number(s[f.key]), put, () => again(s))];
-        case "cond":
-          return [condition(s[f.key], (c) => put(c), merge, true)];
-        case "path": {
-          const show2 = el("span", { className: "path" }), paint = () => {
-            show2.textContent = String(s[f.key]).replace(/[dlur]/g, (k) => ({ d: "↓", l: "←", u: "↑", r: "→" })[k]) || "Tap the arrows";
-          };
-          paint();
-          return [el("div", { className: "arrows" }, ...ARROWS.map(([k, n3, d]) => iconButton(n3, d, () => {
-            change(() => put(String(s[f.key]) + k));
-            paint();
-          })), iconButton("Remove last", "M21 5H9l-6 7 6 7h12zM12 9l6 6M18 9l-6 6", () => {
-            change(() => put(String(s[f.key]).slice(0, -1)));
-            paint();
-          })), show2];
-        }
-        case "place": {
-          const to = s[f.key], m2 = to && host.p().maps.find((q) => q.id === to.map), ev = who;
-          const out = [el("button", { type: "button", className: "soft wide", textContent: m2 ? `${m2.name} (${to.x + 1}, ${to.y + 1})` : to ? "That map was deleted. Pick again" : "Pick the spot", onclick: () => host.pickPlace(m2 ? to : null, (v) => {
-            change(() => put(v));
-            again(s);
-          }) })];
-          if (!m2) out.push(el("button", { type: "button", className: "soft wide", textContent: "Make a new room for it", onclick: () => host.makeRoom(ev, s) }));
-          else if (!m2.events.some((e) => e.steps.some((q) => q.do === "go" && q.to?.map === host.map().id))) out.push(el("button", { type: "button", className: "soft wide", textContent: "Add the way back", onclick: () => host.wayBack(ev, to) }));
-          return out;
-        }
-        case "steps":
-          return [el("div", { className: "branch" }, el("b", { textContent: f.label }), stepList(s[f.key]))];
-        case "options": {
-          const list2 = s[f.key];
-          return [
-            ...list2.map((o, i) => {
-              const t = el("input", { type: "text", value: o.text, maxLength: 80, "aria-label": `Answer ${i + 1}` });
-              t.oninput = () => host.edit(() => {
-                o.text = t.value;
-              }, merge + i);
-              return el("div", { className: "branch" }, el("div", { className: "answer" }, t, ...list2.length > 1 ? [iconButton("Remove this answer", "M6 6l12 12M18 6L6 18", () => {
-                change(() => {
-                  list2.splice(i, 1);
-                });
-                again();
-              })] : []), stepList(o.steps));
-            }),
-            ...list2.length < 6 ? [el("button", { type: "button", className: "link", textContent: "Add an answer", onclick: () => {
-              change(() => {
-                list2.push({ text: "Maybe", steps: [] });
-              });
-              again();
-            } })] : []
-          ];
-        }
-      }
-    }
-    const grow = (t) => {
-      t.style.height = "auto";
-      t.style.height = Math.min(260, t.scrollHeight + 2) + "px";
-    };
-    function stepList(list2) {
-      const box = el("div", { className: "steps" });
-      list2.forEach((s, i) => {
-        const def = STEPS[s.do], on2 = open2 === s;
-        const head = el("div", { className: "head" }, el("button", { type: "button", className: "title", textContent: def?.label ?? `Unknown: ${s.do}`, "aria-expanded": on2, title: "Move, copy or remove", onclick: () => {
-          open2 = on2 ? null : s;
-          again();
-        } }));
-        if (on2) head.append(
-          iconButton("Move up", UP, () => {
-            if (i) {
-              change(() => {
-                list2.splice(i - 1, 0, ...list2.splice(i, 1));
-              });
-              again();
-            }
-          }),
-          iconButton("Move down", DOWN2, () => {
-            if (i < list2.length - 1) {
-              change(() => {
-                list2.splice(i + 1, 0, ...list2.splice(i, 1));
-              });
-              again();
-            }
-          }),
-          iconButton("Copy", COPY, () => {
-            clip = [structuredClone(s)];
-            host.say("Step copied. Paste it in any event.");
-            again();
-          }),
-          iconButton("Remove", BIN, () => {
-            change(() => {
-              list2.splice(i, 1);
-            });
-            open2 = null;
-            again();
-          })
-        );
-        box.append(el("div", { className: "step", "data-step": idOf(s), "data-do": s.do, tabIndex: -1 }, head, ...(def?.fields ?? []).filter((f) => !f.only || f.only(s)).flatMap((f) => field(s, f))));
-      });
-      box.append(adder(list2));
-      return box;
-    }
-    function adder(list2) {
-      const box = el("input", { type: "text", placeholder: "Type a line, or a step like “if” or “walk”", "aria-label": "Add a step", autocomplete: "off" }), menu2 = el("div", { className: "menu", hidden: true });
-      let at2 = 0, hits = [];
-      const find = () => {
-        const q = box.value.trim().toLowerCase(), all = Object.entries(STEPS).filter(([, d]) => !d.off);
-        const good = (label, words) => label.toLowerCase().startsWith(q) ? 2 : q.length > 1 && words.split(" ").some((w) => w.startsWith(q)) ? 1 : 0;
-        hits = all.map(([k, d]) => [good(d.label, d.words), k, d]).filter((h) => h[0] && !(q && h[1] === "say")).sort((a, b) => b[0] - a[0]).map(([, , d]) => [d.label, d.make]);
-        if (q) hits.push([`Say “${box.value.trim()}”`, () => ({ do: "say", text: box.value.trim() })]);
-        at2 = Math.min(at2, hits.length - 1);
-        show2();
-      };
-      const add = (make3) => {
-        const s = make3();
-        change(() => {
-          list2.push(s);
-        });
-        open2 = null;
-        again(s);
-        if (s.do === "say" && s.text) {
-          const c = pane.querySelector(`[data-step="${ids2.get(s)}"]`)?.parentElement?.querySelector(":scope>.add input");
-          c?.focus({ preventScroll: true });
-          c?.scrollIntoView({ block: "nearest" });
-        }
-      };
-      const show2 = () => {
-        menu2.hidden = !hits.length;
-        menu2.replaceChildren(...hits.map(([t, make3], i) => el("button", { type: "button", textContent: t, className: i === at2 ? "at" : "", onpointerdown: (e) => e.preventDefault(), onclick: () => add(make3) })));
-      };
-      box.oninput = () => {
-        at2 = 0;
-        find();
-      };
-      box.onfocus = () => {
-        at2 = 0;
-        find();
-        if (innerWidth < 701) box.scrollIntoView({ block: "start" });
-      };
-      box.onblur = () => {
-        menu2.hidden = true;
-      };
-      box.onkeydown = (e) => {
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-          e.preventDefault();
-          at2 = (at2 + (e.key === "ArrowUp" ? hits.length - 1 : 1)) % Math.max(1, hits.length);
-          show2();
-        }
-        if (e.key === "Enter" && hits[at2] && box.value.trim()) {
-          e.preventDefault();
-          add(hits[at2][1]);
-        }
-        if (e.key === "Escape") box.blur();
-      };
-      return el("div", { className: "add" }, el("div", { className: "answer" }, box, ...clip.length ? [iconButton("Paste step", PASTE, () => {
-        const c = structuredClone(clip);
-        change(() => {
-          list2.push(...c);
-        });
-        again(c[0]);
-      })] : []), menu2);
-    }
-    function draw(into, target) {
-      if (target !== who) open2 = null;
-      who = target;
-      pane = into;
-      if (!who) {
-        pane.replaceChildren(el("p", { className: "help", textContent: "Tap someone or something on the map to edit it. Tap an empty square to add a person, sign, chest or door there." }));
-        return;
-      }
-      pane.replaceChildren();
-      const title = el("input", { id: "pname", type: "text", value: who.name, maxLength: 40 });
-      title.oninput = () => host.edit(() => {
-        who.name = title.value;
-      }, key("name"));
-      if (!("steps" in who)) {
-        const h = who;
-        pane.append(el("label", {}, "Player name", title), looks(h.look, (n3) => {
-          change(() => {
-            h.look = n3;
-          });
-          again();
-        }, [], false), el("p", { className: "help flat", textContent: "This is the player. The game starts where they stand. Drag them, or go to another map and use Start here." }), ...host.kit());
-        return;
-      }
-      const ev = who;
-      const tile = host.pickedTile(), extra = [el("button", { type: "button", "aria-pressed": ev.look < 0 && !ev.tile, textContent: "Nothing", onclick: () => {
-        change(() => {
-          ev.look = -1;
-          delete ev.tile;
-        });
-        again();
-      } })];
-      if (ev.tile) extra.push(el("button", { type: "button", "aria-pressed": true, "aria-label": "Current tile" }, host.tileCanvas(ev.tile)));
-      if (tile && tile !== ev.tile) extra.push(el("button", { type: "button", "aria-label": "Use the tile picked in Paint", title: "Use the tile picked in Paint", "aria-pressed": false, onclick: () => {
-        change(() => {
-          ev.tile = tile;
-          ev.look = -1;
-        });
-        again();
-      } }, host.tileCanvas(tile)));
-      const starts = picker([["act", "The player presses Talk"], ["touch", "The player steps on it"], ["start", "By itself"]], ev.trigger, (v) => {
-        change(() => {
-          ev.trigger = v;
-        });
-        again();
-      }, "Starts when");
-      const wander = el("input", { type: "checkbox", id: "pwander", checked: ev.wander, onchange: () => change(() => {
-        ev.wander = wander.checked;
-      }) });
-      const when = el(
-        "div",
-        { className: "whens" },
-        ...ev.when.map((c, i) => condition(c, (n3) => {
-          ev.when[i] = n3;
-        }, key("when" + i), false, () => {
-          change(() => {
-            ev.when.splice(i, 1);
-          });
-          again();
-        })),
-        el("button", { type: "button", className: "link", textContent: ev.when.length ? "And another condition" : "Only there when…", onclick: () => {
-          change(() => {
-            ev.when.push({ test: "switch", name: "", is: true });
-          });
-          again();
-        } })
-      );
-      pane.append(
-        el("div", { className: "answer" }, el("label", {}, "Name", title), iconButton("Copy this", COPY, () => host.copy(ev)), iconButton("Remove this", BIN, () => host.remove(ev), "icon bad")),
-        looks(ev.tile ? -2 : ev.look, (n3) => {
-          change(() => {
-            ev.look = n3;
-            delete ev.tile;
-          });
-          again();
-        }, extra),
-        el("label", {}, "Starts when", starts),
-        ...ev.look >= 0 && !ev.tile ? [el("label", { className: "check" }, wander, "Wander around")] : [],
-        when,
-        el("h3", { textContent: "What happens" }),
-        stepList(ev.steps)
-      );
-    }
-    return { draw, copied: () => clip.length };
-  }
-
   // src/engine/check.ts
   var count = 0;
   var pause2 = () => new Promise((ok) => {
@@ -4282,14 +4282,14 @@ claude-share{flex:none}
     const cv = document.createElement("canvas");
     cv.style.cssText = "position:fixed;left:-9999px;top:0;width:390px;height:700px";
     document.body.append(cv);
-    let choice2 = null, broken = "";
-    const game2 = new Game(p2, art2, cv, { say() {
+    let choice = null, broken = "";
+    const game = new Game(p2, art2, cv, { say() {
     }, typed: () => true, choose: (c) => {
-      choice2 = c;
+      choice = c;
     }, fault: (_, m2) => {
       broken ||= m2;
     } }, void 0, { manual: true });
-    const r = game2.runners[0];
+    const r = game.runners[0];
     let seed = 7;
     const roll = (n3) => {
       seed = seed * 16807 % 2147483647;
@@ -4301,22 +4301,22 @@ claude-share{flex:none}
       for (let t = 0; t < seconds && !broken && !until() && !stopped(); t += 1 / 30) {
         const n3 = Math.round(t * 30);
         if (n3 % 12 === 0) {
-          if (held) game2.release(held);
+          if (held) game.release(held);
           held = walk ? DIRS2[roll(4)] : null;
-          if (held) game2.press(held);
+          if (held) game.press(held);
         }
         if (n3 % 9 === 4) {
-          if (choice2) game2.pick(roll(choice2.options.length));
-          else game2.act();
+          if (choice) game.pick(roll(choice.options.length));
+          else game.act();
         }
         if (n3 % 7 === 3 && keys.length) {
           const k = keys[roll(keys.length)];
           if (r.buttons[k]?.shown || down[k]) {
             down[k] = !down[k];
-            game2.button(id, k, down[k]);
+            game.button(id, k, down[k]);
           }
         }
-        game2.frame(1 / 30);
+        game.frame(1 / 30);
         out.seconds += 1 / 30;
         for (const from = performance.now(); !r.idle && !broken; ) {
           await pause2();
@@ -4327,14 +4327,14 @@ claude-share{flex:none}
       }
       for (const k of keys) if (down[k]) {
         down[k] = false;
-        game2.button(id, k, false);
+        game.button(id, k, false);
       }
       if (held) {
-        game2.release(held);
+        game.release(held);
         held = null;
       }
     }
-    const quiet = () => !game2.current && !game2.where.busy;
+    const quiet = () => !game.current && !game.where.busy;
     try {
       await run2(15, () => false, true);
       await run2(60, quiet, false);
@@ -4356,8 +4356,8 @@ claude-share{flex:none}
         for (const s of [step2, second]) {
           await run2(20, quiet, false);
           if (broken || stopped()) break;
-          const h = game2.where, ev = { id: TESTS, name: "Test", look: -1, x: h.x, y: h.y, dir: "down", wander: false, trigger: "act", when: [], steps: [s] };
-          game2.trial(ev);
+          const h = game.where, ev = { id: TESTS, name: "Test", look: -1, x: h.x, y: h.y, dir: "down", wander: false, trigger: "act", when: [], steps: [s] };
+          game.trial(ev);
           await run2(60, quiet, false);
           if (!broken && !quiet()) {
             out.notes.push(`The step "${def.label}" was still going after a minute. It may be waiting for the player, or it may never end.`);
@@ -4366,7 +4366,7 @@ claude-share{flex:none}
         }
       }
       await run2(3, () => false, true);
-      for (const l of game2.log) {
+      for (const l of game.log) {
         if (l.match(/^There is no (map|item) called/) && !out.notes.includes(l + ".")) out.notes.push(l + ".");
       }
       if (broken) out.errors.push(broken);
@@ -4375,7 +4375,7 @@ claude-share{flex:none}
         if (r.slow > 400) out.notes.push("It answers slowly, so the game may stutter.");
       }
     } finally {
-      game2.stop();
+      game.stop();
       cv.remove();
       dropSteps((k) => k.startsWith(id + "."));
     }
@@ -4750,14 +4750,14 @@ ${box.value.trim() || "(say what you want here)"}
       }, g.fault ? "go" : "soft");
       const code = el("textarea", { rows: 12, value: g.code, spellcheck: false, className: "code", "aria-label": "Code" }), out = el("p", { role: "status", className: "help flat" });
       let sure = false;
-      const buttons2 = Object.values(g.meta.buttons).filter((b) => b.key).map((b) => `${b.label}: ${b.key.toUpperCase()} key`), steps = Object.values(g.meta.steps).map((s) => s.label);
+      const buttons = Object.values(g.meta.buttons).filter((b) => b.key).map((b) => `${b.label}: ${b.key.toUpperCase()} key`), steps = Object.values(g.meta.steps).map((s) => s.label);
       const can = el("p", { className: "help flat", hidden: true, textContent: "This view cannot ask Claude by itself. Open the app from Claude to change plugins." });
       sheet(
         el("div", { className: "top" }, el("h2", { textContent: g.meta.name }), el("label", { className: "check" }, onOff(g), g.on ? "On" : "Off")),
         el("p", { textContent: g.meta.about }),
         ...g.fault ? [el("p", { className: "bad", textContent: `Switched off because it broke: ${g.fault}` })] : [],
         ...message && !g.fault ? [el("p", { className: "help flat", role: "status", textContent: message })] : [],
-        ...g.meta.how ? [el("div", { className: "how" }, el("b", { textContent: "How to use it" }), el("p", { textContent: g.meta.how }), ...steps.length ? [el("p", { textContent: `New ${steps.length === 1 ? "step" : "steps"}: ${steps.join(", ")}` })] : [], ...buttons2.length ? [el("p", { textContent: `On a keyboard: ${buttons2.join(", ")}` })] : [])] : [],
+        ...g.meta.how ? [el("div", { className: "how" }, el("b", { textContent: "How to use it" }), el("p", { textContent: g.meta.how }), ...steps.length ? [el("p", { textContent: `New ${steps.length === 1 ? "step" : "steps"}: ${steps.join(", ")}` })] : [], ...buttons.length ? [el("p", { textContent: `On a keyboard: ${buttons.join(", ")}` })] : [])] : [],
         ...Object.entries(g.meta.settings).map(([k, s]) => setting(g, k, s)),
         el("div", { className: "stack" }, el("label", {}, g.fault ? "What should Claude fix?" : "What should be different?", box), ...busy ? [progress()] : [el("div", { className: "row" }, ask)], can),
         el("details", {}, el("summary", { textContent: "Code" }), el("div", { className: "stack" }, code, el("div", { className: "row" }, soft("Test and keep my changes", () => bring(code.value, "Changed by hand", id, out))), out)),
@@ -4992,7 +4992,7 @@ ${box.value.trim() || "(say what you want here)"}
       i.oninput = () => host.edit(() => put(i.value), merge);
       return el("label", {}, label, i);
     };
-    const choice2 = (label, from, value, put) => {
+    const choice = (label, from, value, put) => {
       const s = el("select", {}, ...from.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === value })));
       s.onchange = () => put(s.value);
       return el("label", {}, label, s);
@@ -5109,7 +5109,7 @@ ${box.value.trim() || "(say what you want here)"}
         el("div", { className: "row nums" }, num("HP", "hp", 99999), num("Attack", "attack"), num("Defense", "defense"), num("Speed", "speed")),
         est,
         el("h3", { textContent: "In a fight" }),
-        choice2("Weak to", elements("Nothing"), m2.weak, (v) => set((q) => {
+        choice("Weak to", elements("Nothing"), m2.weak, (v) => set((q) => {
           q.weak = v;
         })),
         el("label", { className: "check" }, heavy, "Gets ready for big blows"),
@@ -5123,7 +5123,7 @@ ${box.value.trim() || "(say what you want here)"}
         }, gives(s)))),
         el("h3", { textContent: "When it is beaten" }),
         el("div", { className: "row nums" }, num("Experience", "xp", 99999), num("Coins", "coins", 99999)),
-        el("div", { className: "row" }, choice2("Leaves behind", [["0", "Nothing"], ...P().items.map((i) => [String(i.id), i.name])], String(m2.drop), (v) => {
+        el("div", { className: "row" }, choice("Leaves behind", [["0", "Nothing"], ...P().items.map((i) => [String(i.id), i.name])], String(m2.drop), (v) => {
           set((q) => {
             q.drop = Number(v);
           });
@@ -5205,7 +5205,7 @@ ${box.value.trim() || "(say what you want here)"}
           if (q) q.level = n3;
         }, key + "l")),
         el("p", { className: "help flat", textContent: `${s.kind === "hit" ? "Uses attack, and defense takes some off." : s.kind === "magic" ? "Ignores attack and defense, and grows by a tenth each level." : "Grows by a tenth each level. The player can also use it from the menu."} Level 0 means it is never learned by level.` }),
-        ...s.kind === "heal" ? [] : [choice2("Element", elements("None"), s.element, (v) => set((q) => {
+        ...s.kind === "heal" ? [] : [choice("Element", elements("None"), s.element, (v) => set((q) => {
           q.element = v;
         }))],
         el("label", { className: "check" }, all, s.kind === "heal" ? "A monster heals its whole group with it" : "Hits every monster"),
@@ -5265,7 +5265,7 @@ ${box.value.trim() || "(say what you want here)"}
           } }),
           el("div", { className: "row" }, ...w.groups.length ? [number("Steps between fights, about", w.every, 1, 999, (n3) => {
             have().every = n3;
-          }, "wild" + m2.id)] : [], choice2("Battle background", SCENES.map((s) => [s, PLACES[s]]), w.scene ?? "auto", (v) => host.edit(() => {
+          }, "wild" + m2.id)] : [], choice("Battle background", SCENES.map((s) => [s, PLACES[s]]), w.scene ?? "auto", (v) => host.edit(() => {
             have().scene = v;
           })))
         );
@@ -5274,65 +5274,6 @@ ${box.value.trim() || "(say what you want here)"}
       return box;
     }
     return { list: list2, detail, add, skills, skill, addSkill, group, wild };
-  }
-
-  // src/engine/backdrop.ts
-  var mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-  var rgb = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
-  var grain = (x, y) => {
-    let n3 = x * 374761393 + y * 668265263 | 0;
-    n3 = Math.imul(n3 ^ n3 >>> 13, 1274126177);
-    return ((n3 ^ n3 >>> 16) >>> 0) / 4294967296;
-  };
-  var hills = (x, seed) => Math.sin(x * 0.021 + seed) * 7 + Math.sin(x * 0.053 + seed * 2.3) * 4 + Math.sin(x * 0.011 + seed * 5) * 6;
-  function backdrop(w, h, horizon, scene, tile) {
-    const cv = document.createElement("canvas");
-    cv.width = w;
-    cv.height = h;
-    const ctx2 = cv.getContext("2d"), img = ctx2.createImageData(w, h), px = img.data;
-    const set = (x, y, c) => {
-      const i = (y * w + x) * 4;
-      px[i] = c[0];
-      px[i + 1] = c[1];
-      px[i + 2] = c[2];
-      px[i + 3] = 255;
-    };
-    const night = scene === "night", far = rgb({ field: "#5f9f7c", night: "#141a3c", cave: "#1a1428", room: "#4a3240" }[scene]);
-    const sky = (night ? ["#0e1230", "#161c46", "#22295c", "#343a74"] : ["#4a9ae4", "#6ab4f0", "#92cef6", "#c2e6fa"]).map(rgb);
-    for (let y = 0; y < horizon; y++) for (let x = 0; x < w; x++) {
-      let c;
-      const up = horizon - y;
-      if (scene === "cave") {
-        const big = grain(Math.floor((x + Math.floor(y / 9) % 2 * 7) / 14), Math.floor(y / 9)), edge = y % 9 === 0 || (x + Math.floor(y / 9) % 2 * 7) % 14 === 0;
-        c = mix(rgb("#3a3050"), rgb("#564a6c"), big * 0.8);
-        if (edge) c = rgb("#2a2140");
-        const drop = 10 + hills(x * 9, 3) * 1.4 + (x % 23 < 7 ? (4 - Math.abs(x % 23 - 3)) * 5 : 0);
-        if (y < drop) c = rgb(y > drop - 2 ? "#2a2140" : "#161022");
-        if (up < 3) c = rgb("#231c35");
-      } else if (scene === "room") {
-        c = up < 5 ? rgb(up === 5 - 1 ? "#c98f56" : "#7a4638") : rgb(up < 26 ? x % 12 === 0 ? "#7a4638" : x % 12 === 1 ? "#b8784a" : "#a0623e" : up < 29 ? "#5a3430" : x % 16 < 2 || (x + 8) % 16 < 2 && (y >> 2) % 3 === 0 ? "#d8b98a" : "#ecd4a6");
-      } else {
-        c = sky[Math.min(3, Math.floor(y / horizon * 4 + ((x + y) % 2 ? 0.12 : -0.12) + 1e-3 < 0 ? 0 : y / horizon * 4 + ((x + y) % 2 ? 0.12 : -0.12)))];
-        if (night && grain(x, y) > 0.994) c = rgb("#e8ecff");
-        if (!night) {
-          const cy = Math.floor(horizon * 0.34), k = hills(x * 2.4, 9) - 5;
-          if (k > 0 && y > cy - k && y < cy + 3) c = rgb(y > cy ? "#dceefa" : "#ffffff");
-        }
-        if (up < 20 + hills(x, 1)) c = rgb(night ? "#1c2450" : "#6fb0a0");
-        if (up < 11 + hills(x * 1.7, 4) * 0.7 + (x % 5 < 3 ? 2 - Math.abs(x % 5 - 1) : 0) * 1.6) c = rgb(night ? "#121838" : "#2b7a58");
-      }
-      set(x, y, c);
-    }
-    const t = tile?.getContext("2d")?.getImageData(0, 0, 16, 16).data, plain = [102, 189, 78];
-    for (let y = horizon; y < h; y++) {
-      const near = (y - horizon + 4) / (h - horizon + 4), z = 1 / near, dark = Math.min(1, near * 1.5);
-      for (let x = 0; x < w; x++) {
-        const u = (Math.floor((x - w / 2) * z * 0.9) % 16 + 16) % 16, v = Math.floor(z * 46) % 16, i = (v * 16 + u) * 4, c = t && t[i + 3] > 128 ? [t[i], t[i + 1], t[i + 2]] : plain;
-        set(x, y, mix(far, night ? mix(c, [30, 34, 90], 0.55) : c, dark));
-      }
-    }
-    ctx2.putImageData(img, 0, 0);
-    return cv;
   }
 
   // src/engine/menu.ts
@@ -5609,6 +5550,65 @@ ${box.value.trim() || "(say what you want here)"}
     } };
   }
 
+  // src/engine/backdrop.ts
+  var mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  var rgb = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+  var grain = (x, y) => {
+    let n3 = x * 374761393 + y * 668265263 | 0;
+    n3 = Math.imul(n3 ^ n3 >>> 13, 1274126177);
+    return ((n3 ^ n3 >>> 16) >>> 0) / 4294967296;
+  };
+  var hills = (x, seed) => Math.sin(x * 0.021 + seed) * 7 + Math.sin(x * 0.053 + seed * 2.3) * 4 + Math.sin(x * 0.011 + seed * 5) * 6;
+  function backdrop(w, h, horizon, scene, tile) {
+    const cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h;
+    const ctx2 = cv.getContext("2d"), img = ctx2.createImageData(w, h), px = img.data;
+    const set = (x, y, c) => {
+      const i = (y * w + x) * 4;
+      px[i] = c[0];
+      px[i + 1] = c[1];
+      px[i + 2] = c[2];
+      px[i + 3] = 255;
+    };
+    const night = scene === "night", far = rgb({ field: "#5f9f7c", night: "#141a3c", cave: "#1a1428", room: "#4a3240" }[scene]);
+    const sky = (night ? ["#0e1230", "#161c46", "#22295c", "#343a74"] : ["#4a9ae4", "#6ab4f0", "#92cef6", "#c2e6fa"]).map(rgb);
+    for (let y = 0; y < horizon; y++) for (let x = 0; x < w; x++) {
+      let c;
+      const up = horizon - y;
+      if (scene === "cave") {
+        const big = grain(Math.floor((x + Math.floor(y / 9) % 2 * 7) / 14), Math.floor(y / 9)), edge = y % 9 === 0 || (x + Math.floor(y / 9) % 2 * 7) % 14 === 0;
+        c = mix(rgb("#3a3050"), rgb("#564a6c"), big * 0.8);
+        if (edge) c = rgb("#2a2140");
+        const drop = 10 + hills(x * 9, 3) * 1.4 + (x % 23 < 7 ? (4 - Math.abs(x % 23 - 3)) * 5 : 0);
+        if (y < drop) c = rgb(y > drop - 2 ? "#2a2140" : "#161022");
+        if (up < 3) c = rgb("#231c35");
+      } else if (scene === "room") {
+        c = up < 5 ? rgb(up === 5 - 1 ? "#c98f56" : "#7a4638") : rgb(up < 26 ? x % 12 === 0 ? "#7a4638" : x % 12 === 1 ? "#b8784a" : "#a0623e" : up < 29 ? "#5a3430" : x % 16 < 2 || (x + 8) % 16 < 2 && (y >> 2) % 3 === 0 ? "#d8b98a" : "#ecd4a6");
+      } else {
+        c = sky[Math.min(3, Math.floor(y / horizon * 4 + ((x + y) % 2 ? 0.12 : -0.12) + 1e-3 < 0 ? 0 : y / horizon * 4 + ((x + y) % 2 ? 0.12 : -0.12)))];
+        if (night && grain(x, y) > 0.994) c = rgb("#e8ecff");
+        if (!night) {
+          const cy = Math.floor(horizon * 0.34), k = hills(x * 2.4, 9) - 5;
+          if (k > 0 && y > cy - k && y < cy + 3) c = rgb(y > cy ? "#dceefa" : "#ffffff");
+        }
+        if (up < 20 + hills(x, 1)) c = rgb(night ? "#1c2450" : "#6fb0a0");
+        if (up < 11 + hills(x * 1.7, 4) * 0.7 + (x % 5 < 3 ? 2 - Math.abs(x % 5 - 1) : 0) * 1.6) c = rgb(night ? "#121838" : "#2b7a58");
+      }
+      set(x, y, c);
+    }
+    const t = tile?.getContext("2d")?.getImageData(0, 0, 16, 16).data, plain = [102, 189, 78];
+    for (let y = horizon; y < h; y++) {
+      const near = (y - horizon + 4) / (h - horizon + 4), z = 1 / near, dark = Math.min(1, near * 1.5);
+      for (let x = 0; x < w; x++) {
+        const u = (Math.floor((x - w / 2) * z * 0.9) % 16 + 16) % 16, v = Math.floor(z * 46) % 16, i = (v * 16 + u) * 4, c = t && t[i + 3] > 128 ? [t[i], t[i + 1], t[i + 2]] : plain;
+        set(x, y, mix(far, night ? mix(c, [30, 34, 90], 0.55) : c, dark));
+      }
+    }
+    ctx2.putImageData(img, 0, 0);
+    return cv;
+  }
+
   // src/engine/fight.ts
   var make2 = (tag, cls = "", ...kids) => {
     const e = document.createElement(tag);
@@ -5776,8 +5776,8 @@ ${box.value.trim() || "(say what you want here)"}
     function status() {
       if (!bout) return;
       const me = bout.battle.self, t = me.stats(), low = shown.hp <= t.hp * 0.25;
-      const face2 = who.querySelector(".face") ?? host.face(bout.look);
-      who.replaceChildren(face2, make2("div", "bars", make2("div", "title", make2("b", "", bout.name), make2("span", "", `Level ${me.level}`)), bar("HP", shown.hp, t.hp, low ? "hp low" : "hp"), bar("MP", shown.mp, t.mp, "mp")));
+      const face = who.querySelector(".face") ?? host.face(bout.look);
+      who.replaceChildren(face, make2("div", "bars", make2("div", "title", make2("b", "", bout.name), make2("span", "", `Level ${me.level}`)), bar("HP", shown.hp, t.hp, low ? "hp low" : "hp"), bar("MP", shown.mp, t.mp, "mp")));
       [...marks.children].forEach((b, i) => {
         const f = bout.battle.foes[i], hp = Math.max(0, shown.foes[i]);
         b.hidden = hp <= 0;
@@ -6103,8 +6103,194 @@ ${box.value.trim() || "(say what you want here)"}
     }
   }
 
+  // src/engine/shell.ts
+  var $2 = (id) => document.getElementById(id);
+  var make3 = (tag, cls = "", ...kids) => {
+    const e = document.createElement(tag);
+    e.className = cls;
+    e.append(...kids);
+    return e;
+  };
+  function gameShell(host) {
+    const { art: art2 } = host;
+    let game = null;
+    let typing = 0, full = "";
+    function speech(s) {
+      const box = $2("speech"), out = box.querySelector("p");
+      clearInterval(typing);
+      box.hidden = !s;
+      if (!s) return;
+      box.querySelector("strong").textContent = s.name;
+      full = s.text;
+      let n3 = 0;
+      box.classList.remove("done");
+      out.textContent = "";
+      const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const tick = () => {
+        n3 = quick ? full.length : n3 + 1;
+        out.textContent = full.slice(0, n3);
+        if (n3 >= full.length) {
+          clearInterval(typing);
+          box.classList.add("done");
+        }
+      };
+      tick();
+      typing = window.setInterval(tick, 24);
+    }
+    function typed() {
+      const box = $2("speech");
+      if (box.classList.contains("done")) return true;
+      clearInterval(typing);
+      box.querySelector("p").textContent = full;
+      box.classList.add("done");
+      return false;
+    }
+    function choice(c) {
+      const box = $2("choices");
+      if (!c) {
+        box.hidden = true;
+        box.replaceChildren();
+        return;
+      }
+      box.hidden = false;
+      box.replaceChildren(...c.text ? [make3("p", "", c.text)] : [], ...c.options.map((o, i) => {
+        const b = make3("button", i === c.at ? "at" : "", o);
+        b.type = "button";
+        b.onclick = () => game?.pick(i);
+        return b;
+      }));
+    }
+    let hinting = 0;
+    function hint(s) {
+      const h = $2("note");
+      h.textContent = s;
+      h.hidden = !s;
+      clearTimeout(hinting);
+      if (s) hinting = window.setTimeout(() => {
+        h.hidden = true;
+      }, 2200 + s.length * 45);
+    }
+    function buttons(list2) {
+      $2("extra").replaceChildren(...list2.map((b) => {
+        const k = make3("button", "", b.label), up = () => game?.button(b.plugin, b.id, false);
+        k.type = "button";
+        k.tabIndex = -1;
+        k.onpointerdown = (e) => {
+          e.preventDefault();
+          k.setPointerCapture(e.pointerId);
+          game?.button(b.plugin, b.id, true);
+        };
+        k.onpointerup = k.onpointercancel = up;
+        return k;
+      }));
+    }
+    const cut = (cls, img, x, y, w, h) => {
+      const c = make3("canvas", cls);
+      c.width = w;
+      c.height = h;
+      c.ariaHidden = "true";
+      c.getContext("2d").drawImage(img, x, y, w, h, 0, 0, w, h);
+      return c;
+    };
+    const icon2 = (n3) => cut("pic", art2.icons, n3 * 16, 0, 16, 16), face = (look) => cut("face", art2.people, 16, Math.min(look, art2.people.height / 24 - 1) * 24, 16, 24);
+    const saves = () => Promise.all([0, 1, 2].map((n3) => host.saves.get(host.p().key, n3)));
+    const fight = fightScreen({ root: $2("battle"), icon: icon2, face, sound, pic: (q) => art2.pic(q), saves, load: (s) => load2(s), restart: () => play2() });
+    const menu = gameMenu({ root: $2("menu"), game: () => game, icon: icon2, face, sound, closed: () => {
+      document.activeElement?.blur();
+    }, saves, save: (n3, s) => host.saves.put(host.p().key, n3, s), load: (s) => load2(s) });
+    const openMenu = () => {
+      if (game && !menu.show()) hint("The menu opens once this is over.");
+    };
+    function clear2() {
+      menu.close();
+      fight.close();
+      if (!game) return;
+      game.stop();
+      game = null;
+      speech(null);
+      hint("");
+      buttons([]);
+      choice(null);
+      host.ended?.();
+    }
+    function play2(start) {
+      clear2();
+      $2("game").hidden = false;
+      game = new Game(host.p(), art2, $2("screen"), { say: speech, typed, battle: (b) => {
+        hint("");
+        fight.show(b);
+      }, choose: choice, sound, hint, buttons, fault: (id, why) => hint(host.fault?.(id, why) ?? "") }, start);
+      document.activeElement?.blur();
+      host.began?.(game);
+      return game;
+    }
+    function stop() {
+      clear2();
+      $2("game").hidden = true;
+      host.left?.();
+    }
+    function load2(s) {
+      const p2 = host.p(), known = p2.maps.some((q) => q.id === s.map);
+      play2(known ? { map: s.map, x: s.x, y: s.y, dir: s.dir, saved: s } : { map: p2.hero.map, x: p2.hero.x, y: p2.hero.y, saved: s });
+      if (!known) hint("That map is gone, so you are back at the start.");
+    }
+    $2("menuBtn").onclick = openMenu;
+    $2("talk").onpointerdown = (e) => {
+      e.preventDefault();
+      game?.act();
+    };
+    $2("speech").onclick = () => game?.act();
+    const pad = $2("pad");
+    let thumb = null;
+    const steer = (e) => {
+      const b = pad.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2, d = Math.hypot(x, y) < 14 ? null : Math.abs(x) > Math.abs(y) ? x < 0 ? "left" : "right" : y < 0 ? "up" : "down";
+      if (d === thumb) return;
+      if (thumb) game?.release(thumb);
+      if (d) game?.press(d);
+      thumb = d;
+      for (const k of pad.children) k.classList.toggle("on", k.dataset.d === d);
+    };
+    pad.addEventListener("pointerdown", (e) => {
+      pad.setPointerCapture(e.pointerId);
+      steer(e);
+    });
+    pad.addEventListener("pointermove", (e) => {
+      if (pad.hasPointerCapture(e.pointerId)) steer(e);
+    });
+    for (const n3 of ["pointerup", "pointercancel"]) pad.addEventListener(n3, () => {
+      if (thumb) game?.release(thumb);
+      thumb = null;
+      for (const k of pad.children) k.classList.remove("on");
+    });
+    $2("game").addEventListener("contextmenu", (e) => e.preventDefault());
+    function key(e) {
+      if ($2("game").hidden) return false;
+      if (fight.open) fight.key(e);
+      else if (menu.open) menu.key(e);
+      else if ((e.key === "Escape" || e.code === "KeyX" && !e.ctrlKey && !e.metaKey && !e.altKey) && !e.repeat && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName ?? "")) {
+        e.preventDefault();
+        openMenu();
+      }
+      return true;
+    }
+    return {
+      play: play2,
+      stop,
+      load: load2,
+      hint,
+      key,
+      get game() {
+        return game;
+      },
+      /** The play screen is up, whatever is on it */
+      get open() {
+        return !$2("game").hidden;
+      }
+    };
+  }
+
   // src/editor/debug.ts
-  function debugPanel(root, game2) {
+  function debugPanel(root, game) {
     let timer2 = 0, open2 = false, drawn = "";
     const body = el("div", { className: "panel", hidden: true }), toggle2 = el("button", { type: "button", className: "soft", textContent: "Debug", "aria-expanded": false, onclick: () => {
       open2 = !open2;
@@ -6114,14 +6300,14 @@ ${box.value.trim() || "(say what you want here)"}
       tick();
     } });
     const pause3 = el("button", { type: "button", className: "soft", onclick: () => {
-      const g = game2();
+      const g = game();
       g.paused = !g.paused;
       tick();
     } }), next = el("button", { type: "button", className: "soft", textContent: "Do next step", onclick: () => {
-      game2().stepOnce();
+      game().stepOnce();
     } });
     const ghost = el("input", { type: "checkbox", onchange: () => {
-      game2().ghost = ghost.checked;
+      game().ghost = ghost.checked;
     } });
     const running = el("div", { className: "running" }), vars = el("div", { className: "vars" }), log = el("ol", { className: "log" });
     body.append(el("div", { className: "row" }, pause3, next), el("label", { className: "check" }, ghost, "Walk through walls"), running, vars, log);
@@ -6137,7 +6323,7 @@ ${box.value.trim() || "(say what you want here)"}
       return steps.flatMap((s) => [el("div", { className: s === at2 ? "at" : "", style: `padding-left:${6 + deep * 12}px`, textContent: line2(s) }), ...(STEPS[s.do]?.fields ?? []).flatMap((f) => f.kind === "steps" ? list2(s[f.key], at2, deep + 1) : f.kind === "options" ? s[f.key].flatMap((o) => list2(o.steps, at2, deep + 1)) : [])]);
     }
     function tick() {
-      const g = game2();
+      const g = game();
       if (!g || !open2) return;
       pause3.textContent = g.paused ? "Carry on" : "Pause";
       next.disabled = !g.paused || !g.current;
@@ -6276,8 +6462,8 @@ ${box.value.trim() || "(say what you want here)"}
   function updater(host) {
     const box = $("update"), inClaude = "claude" in window, web = !inClaude && /^https?:$/.test(location.protocol);
     let found2 = "", later = "", last = 0;
-    const popup = (title, text2, ...buttons2) => {
-      box.replaceChildren(el("div", {}, el("b", { textContent: title }), el("span", { textContent: text2 })), el("div", { className: "end" }, ...buttons2));
+    const popup = (title, text2, ...buttons) => {
+      box.replaceChildren(el("div", {}, el("b", { textContent: title }), el("span", { textContent: text2 })), el("div", { className: "end" }, ...buttons));
       box.hidden = false;
     };
     const hide = () => {
@@ -6416,7 +6602,6 @@ ${box.value.trim() || "(say what you want here)"}
   var m;
   var view;
   var tool = "paint";
-  var game = null;
   var art = new Art();
   var cam = { x: 0, y: 0 };
   var cell = 32;
@@ -6676,7 +6861,7 @@ ${box.value.trim() || "(say what you want here)"}
   }
   function drawMap() {
     requestAnimationFrame(drawMap);
-    if (!dirty || game || !p) return;
+    if (!dirty || shell.open || !p) return;
     dirty = false;
     const dpr = devicePixelRatio || 1, w = Math.round(map.clientWidth * dpr), h = Math.round(map.clientHeight * dpr);
     if (map.width !== w || map.height !== h) {
@@ -7337,8 +7522,8 @@ ${box.value.trim() || "(say what you want here)"}
     dirty = true;
     const to = c ?? (at2 && { x: at2[0], y: at2[1] });
     if (!to) return;
-    const x = (to.x + 0.5) * cell - cam.x, y = (to.y + 0.5) * cell - cam.y, w = map.clientWidth * devicePixelRatio, h = map.clientHeight * devicePixelRatio, pad2 = cell * 1.5;
-    if (x < cell || y < pad2 || x > w - cell || y > h - cell) {
+    const x = (to.x + 0.5) * cell - cam.x, y = (to.y + 0.5) * cell - cam.y, w = map.clientWidth * devicePixelRatio, h = map.clientHeight * devicePixelRatio, pad = cell * 1.5;
+    if (x < cell || y < pad || x > w - cell || y > h - cell) {
       cam.x += x - w / 2;
       cam.y += y - h / 2;
       clampCam();
@@ -7501,7 +7686,7 @@ ${box.value.trim() || "(say what you want here)"}
         show2(false);
       }
     } }));
-    const buttons2 = found2.guesses.map((q) => {
+    const buttons = found2.guesses.map((q) => {
       const c = el("canvas", { width: 96, height: 96 }), x = c.getContext("2d");
       x.imageSmoothingEnabled = q.tw > 32;
       const n3 = tileCount(q, w, h);
@@ -7545,7 +7730,7 @@ ${box.value.trim() || "(say what you want here)"}
       const others = [...new Set(p.tilesets.map((t) => t.tw))].filter((t) => t !== g.tw && t % g.tw && g.tw % t);
       warn.textContent = others.length ? `Your map already uses ${others.join(" and ")}-pixel tiles. These will be scaled to match, and the pixels may look uneven side by side.` : "";
       warn.hidden = !others.length;
-      buttons2.forEach((b, i) => b.setAttribute("aria-pressed", String(found2.guesses[i].tw === g.tw && found2.guesses[i].gap === g.gap)));
+      buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(found2.guesses[i].tw === g.tw && found2.guesses[i].gap === g.gap)));
       if (setInputs) ["tw", "gap", "margin"].forEach((k, i) => {
         nums[i].value = String(g[k]);
       });
@@ -7573,7 +7758,7 @@ ${box.value.trim() || "(say what you want here)"}
       { className: "sheet" },
       el("h2", { textContent: found2.sure ? "Tileset ready" : "Which one looks right?" }),
       el("p", { textContent: found2.sure ? "The lines should sit exactly between the tiles." : "This image could be cut more than one way. Pick the preview where each square holds one whole tile." }),
-      ...buttons2.length > 1 ? [el("div", { className: "guesses" }, ...buttons2)] : [],
+      ...buttons.length > 1 ? [el("div", { className: "guesses" }, ...buttons)] : [],
       el("div", { className: "preview" }, shot),
       info,
       warn,
@@ -7598,11 +7783,11 @@ ${box.value.trim() || "(say what you want here)"}
   addEventListener("dragover", (e) => e.preventDefault());
   addEventListener("drop", (e) => {
     e.preventDefault();
-    if (!game) takeFile(e.dataTransfer?.files[0]);
+    if (!shell.open) takeFile(e.dataTransfer?.files[0]);
   });
   addEventListener("paste", (e) => {
     const f = [...e.clipboardData?.files ?? []].find((x) => x.type.startsWith("image/"));
-    if (f && !game) importImage(f);
+    if (f && !shell.open) importImage(f);
   });
   async function openFile(f) {
     try {
@@ -7759,12 +7944,12 @@ ${box.value.trim() || "(say what you want here)"}
         { className: "row" },
         el("button", { className: "soft", textContent: "Save to file", onclick: saveFile }),
         el("button", { className: "soft", textContent: "Open file", onclick: () => $("open").click() }),
-        ...[["New project", () => blankProject(30, 24)], ["Load sample village", sampleProject]].map(([t, make3]) => el("button", { className: "soft", textContent: t, onclick() {
+        ...[["New project", () => blankProject(30, 24)], ["Load sample village", sampleProject]].map(([t, make4]) => el("button", { className: "soft", textContent: t, onclick() {
           if (!sure) {
             sure = true;
             this.textContent = "Replace this project?";
             this.onclick = () => {
-              use(make3());
+              use(make4());
               close();
             };
           }
@@ -7851,9 +8036,9 @@ ${box.value.trim() || "(say what you want here)"}
       finishStroke();
       return flush();
     },
-    playing: () => !!game,
+    playing: () => shell.open,
     history: () => settingsSheet(dlg, update, close, "history"),
-    state: () => p ? { project: p.key, map: m.id, ...cam, cell, saved: game?.snapshot() ?? null } : null
+    state: () => p ? { project: p.key, map: m.id, ...cam, cell, saved: shell.game?.snapshot() ?? null } : null
   });
   $("settings").onclick = () => settingsSheet(dlg, update, close);
   function comeBack(d) {
@@ -7868,64 +8053,33 @@ ${box.value.trim() || "(say what you want here)"}
     }
     if (s.saved && p.maps.some((q) => q.id === s.saved.map)) play({ map: s.saved.map, x: s.saved.x, y: s.saved.y, dir: s.saved.dir, saved: s.saved });
   }
-  var typing = 0;
-  var full = "";
-  function speech(s) {
-    const box = $("speech"), out = box.querySelector("p");
-    clearInterval(typing);
-    box.hidden = !s;
-    if (!s) return;
-    box.querySelector("strong").textContent = s.name;
-    full = s.text;
-    let n3 = 0;
-    box.classList.remove("done");
-    out.textContent = "";
-    const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const tick = () => {
-      n3 = quick ? full.length : n3 + 1;
-      out.textContent = full.slice(0, n3);
-      if (n3 >= full.length) {
-        clearInterval(typing);
-        box.classList.add("done");
-      }
-    };
-    tick();
-    typing = window.setInterval(tick, 24);
-  }
-  function typed() {
-    const box = $("speech");
-    if (box.classList.contains("done")) return true;
-    clearInterval(typing);
-    box.querySelector("p").textContent = full;
-    box.classList.add("done");
-    return false;
-  }
-  var debug = debugPanel($("debug"), () => game);
-  function choice(c) {
-    const box = $("choices");
-    if (!c) {
-      box.hidden = true;
-      box.replaceChildren();
-      return;
-    }
-    const text2 = el("p", { textContent: c.text });
-    box.hidden = false;
-    box.replaceChildren(...c.text ? [text2] : [], ...c.options.map((o, i) => el("button", { type: "button", textContent: o, className: i === c.at ? "at" : "", onclick: () => game?.pick(i) })));
-  }
+  var broke = "";
+  var trying = null;
+  var debug = debugPanel($("debug"), () => shell.game);
+  var shell = gameShell({
+    p: () => p,
+    art,
+    saves: { get: (key, n3) => store.getGame(key, n3), put: (key, n3, s) => store.putGame(key, n3, s) },
+    began: (g) => {
+      window.game = g;
+      debug.start();
+    },
+    ended: () => debug.stop(),
+    left: () => {
+      if (broke) say2(broke);
+      broke = "";
+      dirty = true;
+      update.offer();
+      const back = trying;
+      trying = null;
+      back?.();
+    },
+    fault: (id, why) => broke = `${plugins.broke(id, why)} broke and was switched off. Open Plugins to have it fixed.`
+  });
   function play(start) {
     finishStroke();
     flush();
-    $("game").hidden = false;
-    game = new Game(p, art, $("screen"), { say: speech, typed, battle: (b) => {
-      hint("");
-      fight.show(b);
-    }, choose: choice, sound, hint, buttons, fault: (id, why) => {
-      broke = `${plugins.broke(id, why)} broke and was switched off. Open Plugins to have it fixed.`;
-      hint(broke);
-    } }, start);
-    document.activeElement?.blur();
-    window.game = game;
-    debug.start();
+    return shell.play(start);
   }
   function playHere() {
     const cx = Math.floor((cam.x + map.width / 2) / cell), cy = Math.floor((cam.y + map.height / 2) / cell), flags = flagSets(p);
@@ -7940,53 +8094,10 @@ ${box.value.trim() || "(say what you want here)"}
     if (best) play({ map: m.id, x: best[0], y: best[1] });
     else say2("There is no free square to stand on here.");
   }
-  var broke = "";
-  var hinting = 0;
-  function hint(s) {
-    const h = $("note");
-    h.textContent = s;
-    h.hidden = !s;
-    clearTimeout(hinting);
-    if (s) hinting = window.setTimeout(() => {
-      h.hidden = true;
-    }, 2200 + s.length * 45);
-  }
-  function buttons(list2) {
-    $("extra").replaceChildren(...list2.map((b) => {
-      const k = el("button", { type: "button", textContent: b.label, tabIndex: -1 }), up = () => game?.button(b.plugin, b.id, false);
-      k.onpointerdown = (e) => {
-        e.preventDefault();
-        k.setPointerCapture(e.pointerId);
-        game?.button(b.plugin, b.id, true);
-      };
-      k.onpointerup = k.onpointercancel = up;
-      return k;
-    }));
-  }
-  var face = (look) => {
-    const c = el("canvas", { width: 16, height: 24, className: "face", "aria-hidden": "true" });
-    c.getContext("2d").drawImage(art.people, 16, Math.min(look, art.people.height / 24 - 1) * 24, 16, 24, 0, 0, 16, 24);
-    return c;
-  };
-  var fight = fightScreen({
-    root: $("battle"),
-    icon: itemIcon,
-    face,
-    sound,
-    pic: (q) => art.pic(q),
-    saves: () => Promise.all([0, 1, 2].map((n3) => store.getGame(p.key, n3))),
-    load: (s) => loadGame(s),
-    restart: () => {
-      stopPlay();
-      play();
-    }
-  });
-  var trying = null;
   function tryFight(foes) {
     const back = foes[0];
     close();
-    play();
-    const g = game;
+    const g = play();
     g.trial({ id: -1, name: "Try a fight", look: -1, x: 0, y: 0, dir: "down", wander: false, trigger: "act", when: [], steps: [{ do: "battle", foes, run: true, lose: "on", win: [], lost: [] }] });
     trying = () => {
       projectSheet();
@@ -7994,89 +8105,19 @@ ${box.value.trim() || "(say what you want here)"}
       dlg.showModal();
     };
     const seen = window.setInterval(() => {
-      if (game !== g) {
+      if (shell.game !== g) {
         clearInterval(seen);
         return;
       }
       if (!g.current && !g.fighting) {
         clearInterval(seen);
-        stopPlay();
+        shell.stop();
       }
     }, 100);
   }
-  var menu = gameMenu({
-    root: $("menu"),
-    game: () => game,
-    icon: itemIcon,
-    face,
-    sound,
-    closed: () => {
-      document.activeElement?.blur();
-    },
-    saves: () => Promise.all([0, 1, 2].map((n3) => store.getGame(p.key, n3))),
-    save: (n3, s) => store.putGame(p.key, n3, s),
-    load: (s) => loadGame(s)
-  });
-  function loadGame(s) {
-    const known = p.maps.some((q) => q.id === s.map);
-    stopPlay();
-    play(known ? { map: s.map, x: s.x, y: s.y, dir: s.dir, saved: s } : { map: p.hero.map, x: p.hero.x, y: p.hero.y, saved: s });
-    if (!known) hint("That map is gone, so you are back at the start.");
-  }
-  var openMenu = () => {
-    if (game && !menu.show()) hint("The menu opens once this is over.");
-  };
-  $("menuBtn").onclick = openMenu;
-  function stopPlay() {
-    menu.close();
-    fight.close();
-    game?.stop();
-    game = null;
-    speech(null);
-    hint("");
-    buttons([]);
-    if (broke) say2(broke);
-    broke = "";
-    choice(null);
-    debug.stop();
-    $("game").hidden = true;
-    dirty = true;
-    update.offer();
-    const back = trying;
-    trying = null;
-    back?.();
-  }
   $("here").onclick = playHere;
   $("play").onclick = () => play();
-  $("stop").onclick = stopPlay;
-  $("talk").onpointerdown = (e) => {
-    e.preventDefault();
-    game?.act();
-  };
-  $("speech").onclick = () => game?.act();
-  var pad = $("pad");
-  var thumb = null;
-  var steer = (e) => {
-    const b = pad.getBoundingClientRect(), x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2, d = Math.hypot(x, y) < 14 ? null : Math.abs(x) > Math.abs(y) ? x < 0 ? "left" : "right" : y < 0 ? "up" : "down";
-    if (d === thumb) return;
-    if (thumb) game?.release(thumb);
-    if (d) game?.press(d);
-    thumb = d;
-    for (const k of pad.children) k.classList.toggle("on", k.dataset.d === d);
-  };
-  pad.addEventListener("pointerdown", (e) => {
-    pad.setPointerCapture(e.pointerId);
-    steer(e);
-  });
-  pad.addEventListener("pointermove", (e) => {
-    if (pad.hasPointerCapture(e.pointerId)) steer(e);
-  });
-  for (const n3 of ["pointerup", "pointercancel"]) pad.addEventListener(n3, () => {
-    if (thumb) game?.release(thumb);
-    thumb = null;
-    for (const k of pad.children) k.classList.remove("on");
-  });
-  $("game").addEventListener("contextmenu", (e) => e.preventDefault());
+  $("stop").onclick = shell.stop;
   $("layer").append(...["auto", ...LAYERS].map((l) => el("option", { value: l, textContent: LAYER_NAMES[l] })));
   $("layer").onchange = (e) => {
     wanted = e.target.value;
@@ -8119,21 +8160,7 @@ ${box.value.trim() || "(say what you want here)"}
   $("zout").onclick = () => zoomAt(1 / 1.3, map.width / 2, map.height / 2);
   var writing = (e) => /INPUT|TEXTAREA|SELECT/.test(e.target.tagName ?? "");
   addEventListener("keydown", (e) => {
-    if (game) {
-      if (fight.open) {
-        fight.key(e);
-        return;
-      }
-      if (menu.open) {
-        menu.key(e);
-        return;
-      }
-      if ((e.key === "Escape" || e.code === "KeyX" && !e.ctrlKey && !e.metaKey && !e.altKey) && !e.repeat && !writing(e)) {
-        e.preventDefault();
-        openMenu();
-      }
-      return;
-    }
+    if (shell.key(e)) return;
     if (dlg.open || writing(e)) return;
     if (e.ctrlKey || e.metaKey) {
       const k = e.key.toLowerCase();
