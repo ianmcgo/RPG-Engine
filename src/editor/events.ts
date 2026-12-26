@@ -18,6 +18,7 @@ export interface Host {
   kit(): HTMLElement[];
   itemIcon(n: number): HTMLElement; /** Makes an item, opens it, and gives its number */ newItem(): number;
   /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number;
+  /** Picks a song or a sound, with a button to hear it */ song(value: string, put: (v: string) => void, label: string, from: [string, string][]): HTMLElement; noise(value: string, put: (v: string) => void, label: string): HTMLElement;
   remove(ev: GameEvent): void; copy(ev: GameEvent): void;
 }
 const ARROWS: [string, string, string][] = [['l', 'Left', 'M19 12H5M11 6l-6 6 6 6'], ['u', 'Up', 'M12 19V5M6 11l6-6 6 6'], ['d', 'Down', 'M12 5v14M6 13l6 6 6-6'], ['r', 'Right', 'M5 12h14M13 6l6 6-6 6']];
@@ -91,6 +92,8 @@ export function eventEditor(host: Host) {
       case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
       case 'goods': return [goodsBox((s[f.key] ?? []) as number[], put, () => again(s))];
+      case 'song': return lab(host.song(String(s[f.key] ?? ''), v => change(() => put(v)), f.label, f.from as [string, string][]));
+      case 'sound': return [host.noise(String(s[f.key] ?? ''), v => change(() => put(v)), f.label)];
       case 'cond': return [condition(s[f.key] as Cond, c => put(c), merge, true)];
       case 'path': {
         const show = el('span', { className: 'path' }), paint = () => { show.textContent = String(s[f.key]).replace(/[dlur]/g, k => ({ d: '↓', l: '←', u: '↑', r: '→' })[k]!) || 'Tap the arrows'; }; paint();

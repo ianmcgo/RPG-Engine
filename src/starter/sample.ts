@@ -6,6 +6,7 @@ import { ICON_NAMES } from './icons';
 import { Project, GameMap, GameEvent, Layer, Tileset, pack, newKey } from '../engine/project';
 import { adopt, joinAll, joinSet } from '../engine/join';
 import { newTitle } from '../engine/title';
+import { newScore } from '../engine/music';
 import type { Step } from '../engine/steps';
 import { COLS, ROWS, TILE } from './art';
 
@@ -67,7 +68,7 @@ export const CHEST = pack(1, at(4, 6)), CHEST_OPEN = pack(1, at(10, 7));
 
 export function blankProject(w: number, h: number, name = 'My RPG'): Project {
   const t = starterTileset(), tilesets = [t, ...starterJoins(2, t)];
-  return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), vars: [], title: newTitle(), key: newKey(), maps: [newMap(1, 'First map', w, h, 'grass', tilesets)], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
+  return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), vars: [], title: newTitle(), music: newScore(), clips: [], key: newKey(), maps: [{ ...newMap(1, 'First map', w, h, 'grass', tilesets), music: 'village' }], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
 }
 
 const give = (item: number, more: Record<string, unknown> = {}): Step => ({ do: 'item', op: 'give', item, count: 1, tell: true, ...more });
@@ -131,7 +132,7 @@ export function sampleProject(): Project {
   b.lay(COUNTER, 1, 4, 5, 1, 'object'); b.put('object', 14, 4, 1, 2, 2, 2); b.put('object', 8, 4, 7, 3); b.put('object', 9, 5, 7, 4); b.put('ground', 13, 6, 5, 1); b.join();
   b.r.events.push(newEvent(2, 'Merchant', 6, 4, { look: 3, dir: 'down', steps: [
     say('Potions, steel and yesterday’s bread. {coins} coins will get you something, I’m sure.'), { do: 'shop', goods: [1, 2, 3, 5, 6, 7, 8, 9], sell: true, percent: 100 }] }));
-  wood(p, tools); cave(p, tools); return p;
+  a.r.music = b.r.music = 'home'; wood(p, tools); cave(p, tools); return p;
 }
 type Tools = (m: GameMap) => { put(l: Layer, c: number, r: number, x: number, y: number, w?: number, h?: number): void; lay(set: number, x: number, y: number, w: number, h: number, l?: Layer): void; join(): void };
 const battle = (foes: number[], more: Record<string, unknown> = {}): Step => ({ do: 'battle', foes, run: true, lose: 'over', win: [{ do: 'remove' }], lost: [], ...more });
@@ -145,7 +146,7 @@ function wood(p: Project, tools: Tools) {
   for (const [x, y] of [[0, 0], [3, 0], [6, 1], [8, 3], [0, 4], [4, 4], [14, 0], [15, 4], [9, 11], [0, 13], [0, 16], [7, 16], [10, 16], [13, 16], [16, 15], [19, 16], [22, 15], [24, 11], [24, 6], [24, 1], [21, 0], [17, 0], [14, 12], [8, 7]]) put('object', (x * 3 + y) % 5 < 2 ? 0 : 2, 4, x, y, 2, 3);
   for (const [c, r, x, y] of [[4, 4, 9, 9], [6, 4, 15, 11], [5, 4, 18, 13], [7, 4, 10, 2], [4, 4, 23, 9]]) put('object', c, r, x, y); put('object', 6, 6, 19, 12, 2, 1);
   for (const [n, x, y] of [[3, 10, 14], [4, 5, 13], [5, 16, 13], [3, 21, 13], [5, 3, 7]]) put('detail', n, 0, x, y);
-  join(); m.wild = { every: 20, groups: [[1], [1, 1], [2], [2, 1], [3]] };
+  join(); m.music = 'wood'; m.wild = { every: 20, groups: [[1], [1, 1], [2], [2, 1], [3]] };
   const rest = [say('Cold, clear water. You feel much better.'), { do: 'heal', op: 'full', value: 10 }];
   m.events = [
     newEvent(1, 'Road to Mossford', 12, 0, { trigger: 'touch', steps: [go(1, 13, 19, 'up')] }), newEvent(2, 'Cave mouth', 20, 7, { trigger: 'touch', steps: [go(5, 8, 11, 'up')] }),
@@ -159,9 +160,9 @@ function wood(p: Project, tools: Tools) {
 function cave(p: Project, tools: Tools) {
   const m = newMap(5, 'Hollow cave', 17, 13, 'cave', p.tilesets), { put, lay, join } = tools(m); p.maps.push(m);
   lay(CAVE, 1, 6, 5, 2); lay(CAVE, 11, 6, 5, 2); m.detail[12 * 17 + 8] = 0; put('detail', 15, 6, 8, 12); for (const [x, y] of [[6, 3], [10, 3], [6, 9], [10, 9]]) put('object', 5, 6, x, y); for (const [x, y] of [[2, 9], [14, 10], [13, 3]]) put('object', 9, 3, x, y); join();
-  m.wild = { every: 22, groups: [[2, 2], [3, 2], [4], [5]] };
+  m.music = 'cave'; m.wild = { every: 22, groups: [[2, 2], [3, 2], [4], [5]] };
   m.events = [
     newEvent(1, 'Way out', 8, 12, { trigger: 'touch', steps: [go(4, 20, 8, 'down')] }),
-    newEvent(2, 'The Duck', 8, 3, { look: BEAST + 9, steps: [say('Quack.'), say('So. Tobin sent you. Nobody reads chapter nine and walks away.'), battle([9], { run: false, win: [say('Fine. It was me. It was always me.'), { do: 'switch', name: 'The duck confessed', on: 'on' }, { do: 'remove' }] })] }),
+    newEvent(2, 'The Duck', 8, 3, { look: BEAST + 9, steps: [say('Quack.'), say('So. Tobin sent you. Nobody reads chapter nine and walks away.'), battle([9], { run: false, song: 'boss', win: [say('Fine. It was me. It was always me.'), { do: 'switch', name: 'The duck confessed', on: 'on' }, { do: 'remove' }] })] }),
   ];
 }

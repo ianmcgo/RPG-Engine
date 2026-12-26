@@ -19,6 +19,8 @@ import { starterMonsters, starterSkills } from '../starter/monsters';
 import { gameShell } from '../engine/shell';
 import { starterItems, starterKit } from '../starter/items';
 import { titleSheet } from './titles';
+import { musicScreens } from './music';
+import { scoreMaps } from '../engine/music';
 import { debugPanel } from './debug';
 import { store } from './store';
 import { updater, settingsSheet } from './updates';
@@ -89,14 +91,15 @@ const pictures: string[] = [], picture = (url: string) => { const n = pictures.i
 /** Small settings (characters, tilesets, name) are undone by keeping a copy from before and after. */
 function edit(fn: () => void, merge = '') {
   // Pictures stay out of the copies and leave a number behind, because they are long.
-  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, skills: p.skills, vars: p.vars, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
+  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, skills: p.skills, vars: p.vars, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
   const images = new Map(p.tilesets.map(t => [t.id, t.image]));
   const before = snap(); fn(); p.tilesets.forEach(t => images.set(t.id, t.image)); let after = snap();
   if (before === after) return;
   art.beasts(p);
   const back = (s: string) => {
     const d = JSON.parse(s); d.tilesets.forEach((t: Tileset) => { t.image = images.get(t.id)!; });
-    p.name = d.name; p.hero = d.hero; p.items = d.items; p.skills = d.skills; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; } }
+    p.name = d.name; p.hero = d.hero; p.items = d.items; p.skills = d.skills; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; if (q.music === undefined) delete mine.music; else mine.music = q.music; } }
+    p.music = d.music; p.clips = d.clips.map((c: { data: number }) => ({ ...c, data: pictures[c.data] }));
     chosen = chosen && ('id' in chosen ? m.events.find(c => c.id === (chosen as GameEvent).id) ?? null : p.hero); art.joins(p); if (!tileset()) current = p.tilesets[0].id; view.refresh(); drawAll();
   };
   const last = past[past.length - 1] as Change & { merge?: string; set?: (s: string) => void };
@@ -115,6 +118,7 @@ async function use(next: Project) {
   // Projects from before there were items get the starter ones, so the menu has something to show.
   if (next.bare) { next.items = starterItems(); next.hero.kit = starterKit(); delete next.bare; }
   if (next.tame) { next.monsters = starterMonsters(); next.skills = starterSkills(); delete next.tame; }
+  if (next.mute) { scoreMaps(next); delete next.mute; }
   next.plugins = tidy(next.plugins);
   await art.all(next); p = next; syncSteps(p); past.length = future.length = 0; current = p.tilesets[0].id; stamp = { set: current, c: 0, r: 0, w: 1, h: 1 };
   m = p.maps.find(q => q.id === p.hero.map) ?? p.maps[0]; places.clear(); open(m, true); changed();
@@ -400,7 +404,9 @@ const events = eventEditor({
   kit: items.kit, itemIcon, newItem: () => { const id = items.add(); items.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
   p: () => p, map: () => m, edit, say, people: art.people, tileCanvas, redraw: () => { dirty = true; },
   pickedTile: () => stamp.set === 1 && !stamp.c && !stamp.r || stamp.join || stamp.clip ? CHEST : pack(stamp.set, stamp.r * p.tilesets.find(t => t.id === stamp.set)!.cols + stamp.c),
-  pickPlace, makeRoom, wayBack,
+  pickPlace, makeRoom, wayBack, noise: (...a) => music.noise(...a),
+  // “The map’s own” and “the usual” can be listened to as well.
+  song: (v, put, label, from) => music.song(v, put, label, from, k => k === 'none' ? '' : k || (from.some(o => o[0] === 'none') ? m.music ?? '' : p.music.battle)),
   remove: ev => { edit(() => { m.events = m.events.filter(o => o !== ev); }); choose(null); },
   copy: ev => { copied = structuredClone(ev); say('Copied. Tap an empty square, then Paste.'); choose(null); },
 });
@@ -553,6 +559,7 @@ const plugins = pluginScreens({
   },
 });
 const variables = variableScreens({ p: () => p, dlg, edit, back: projectSheet, goTo(q, ev) { close(); show(q.id); setTool('people'); choose(ev); cam = { x: Math.round((ev.x + .5) * cell - map.width / 2), y: Math.round((ev.y + .5) * cell - map.height / 2) }; clampCam(); dirty = true; } });
+const music = musicScreens({ p: () => p, dlg, edit, back: projectSheet, player: () => shell.music });
 /** Maps first, because that is what this is opened for most. */
 function projectSheet() {
   const list = el('div', { className: 'maps' }, ...p.maps.map(q => el('div', { className: 'answer' },
@@ -563,6 +570,7 @@ function projectSheet() {
   const vars = known(p);
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'Maps' }), list, el('button', { className: 'soft', textContent: 'New map', onclick: newMapSheet }),
     el('h2', { textContent: 'Title screen' }), el('p', { className: 'help flat', textContent: 'The first thing a player sees, with your game’s name, New game and Continue.' }), el('button', { className: 'soft', textContent: 'Edit title screen', onclick: titles }),
+    el('h2', { textContent: 'Music and sounds' }), el('p', { className: 'help flat', textContent: 'What plays on the title screen, in battles and at the end, and files of your own.' }), el('button', { className: 'soft', textContent: 'Edit music and sounds', onclick: music.sheet }),
     el('h2', { textContent: 'Items' }), el('p', { className: 'help flat', textContent: p.items.length ? `${p.items.slice(0, 6).map(i => i.name).join(', ')}${p.items.length > 6 ? ` and ${p.items.length - 6} more` : ''}. What the player starts with is in the Events tool, on the player.` : 'Potions, swords, keys and anything else the player can carry.' }), el('button', { className: 'soft', textContent: 'Edit items', onclick: items.list }),
     el('h2', { textContent: 'Monsters and battles' }), el('p', { className: 'help flat', textContent: p.monsters.length ? `${p.monsters.slice(0, 6).map(q => q.name).join(', ')}${p.monsters.length > 6 ? ` and ${p.monsters.length - 6} more` : ''}.` : 'What the player can fight, and what everyone can do in a fight.' }), el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Edit monsters', onclick: monsters.list }), el('button', { className: 'soft', textContent: 'Edit skills', onclick: monsters.skills })),
     el('h2', { textContent: 'Plugins' }), ...(p.plugins.length || plugins.busy() ? [el('div', { className: 'maps' }, ...plugins.list())] : [el('p', { className: 'help flat', textContent: 'Tell Claude what your game should do, like weather, fishing or a pet, and it writes that for you.' })]), el('button', { className: 'soft', textContent: 'New plugin', onclick: plugins.fresh }),
@@ -576,7 +584,8 @@ function projectSheet() {
 function mapSheet() {
   const name = el('input', { id: 'mname', value: m.name, maxLength: 40, oninput: () => { edit(() => { m.name = name.value || 'Map'; }, 'map' + m.id); $('title').textContent = m.name; } }), w = size('mw', m.w), h = size('mh', m.h), err = sizeError(), q = m;
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'This map' }), el('label', {}, 'Name', name),
-    el('div', { className: 'row' }, el('label', {}, 'Width', w), el('label', {}, 'Height', h), el('button', { className: 'soft', textContent: 'Resize', onclick: () => { const s = sized(w, h, err); if (s) { resize(s[0], s[1]); close(); } } })), err, monsters.wild(q),
+    el('div', { className: 'row' }, el('label', {}, 'Width', w), el('label', {}, 'Height', h), el('button', { className: 'soft', textContent: 'Resize', onclick: () => { const s = sized(w, h, err); if (s) { resize(s[0], s[1]); close(); } } })), err,
+    el('div', { className: 'when' }, el('span', { textContent: 'Music' }), music.song(q.music ?? 'keep', v => edit(() => { if (v === 'keep') delete q.music; else q.music = v; }), 'Music', [['keep', 'Keep what was playing'], ['', 'Silence']], v => v === 'keep' ? '' : v)), monsters.wild(q),
     el('div', { className: 'end' }, el('button', { className: 'soft', textContent: 'Copy map', onclick: () => { const c = { ...structuredClone(q), id: nextId(p.maps), name: q.name + ' copy' }; addMap(c); close(); open(c); } }),
       ...(p.maps.length > 1 ? [el('button', { className: 'soft bad', textContent: 'Delete map', onclick: () => { close(); removeMap(q); if (p.maps.includes(q)) return; say(`${q.name} is gone. Undo brings it back.`); } })] : []), el('button', { className: 'go', textContent: 'Done', onclick: close }))));
 }
@@ -586,7 +595,7 @@ function newMapSheet() {
   const row = el('div', { className: 'chips' }, ...kinds.filter(k => has || k[0] === 'empty').map(([k, t, a, b]) => el('button', { type: 'button', className: 'chip', 'aria-pressed': k === kind, textContent: t, onclick(this: HTMLElement) { kind = k; for (const c of row.children) c.setAttribute('aria-pressed', String(c === this)); w.value = String(a); h.value = String(b); } })));
   if (!has) kind = 'empty';
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'New map' }), el('label', {}, 'Name', name), row, el('div', { className: 'row' }, el('label', {}, 'Width', w), el('label', {}, 'Height', h)), err,
-    el('div', { className: 'end' }, el('button', { className: 'soft', textContent: 'Back', onclick: projectSheet }), el('button', { className: 'go', textContent: 'Add map', onclick: () => { const s = sized(w, h, err); if (!s) return; const q = newMap(nextId(p.maps), name.value || 'Map', s[0], s[1], kind, p.tilesets); addMap(q); close(); open(q); } }))));
+    el('div', { className: 'end' }, el('button', { className: 'soft', textContent: 'Back', onclick: projectSheet }), el('button', { className: 'go', textContent: 'Add map', onclick: () => { const s = sized(w, h, err); if (!s) return; const q = newMap(nextId(p.maps), name.value || 'Map', s[0], s[1], kind, p.tilesets), song = ({ grass: 'field', cave: 'cave' } as Record<string, string>)[kind]; if (song) q.music = song; addMap(q); close(); open(q); } }))));
 }
 dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
 
@@ -658,4 +667,4 @@ const ro = new ResizeObserver(() => { if (p) { clampCam(); drawPal(); dirty = tr
   try { await use(start ?? sampleProject()); } catch { await use(sampleProject()); }
   setTool('paint'); comeBack(await kept); drawMap(); update.start(!!start); document.fonts?.ready.then(() => { dirty = true; });
 })();
-Object.assign(window, { debug: { get p() { return p; }, get m() { return m; }, open: (id: number) => show(id), sample: sampleProject, art, get cell() { return cell; }, get cam() { return cam; }, use, blankProject, redraw: () => { dirty = true; } } });
+Object.assign(window, { debug: { get music() { return shell.music; }, get p() { return p; }, get m() { return m; }, open: (id: number) => show(id), sample: sampleProject, art, get cell() { return cell; }, get cam() { return cam; }, use, blankProject, redraw: () => { dirty = true; } } });

@@ -21,7 +21,7 @@ export function tidyTitle(d: unknown): Title {
   return { line: String(t.line ?? '').slice(0, 80), map: Number(t.map) || 0, ...(typeof t.image === 'string' && t.image.startsWith('data:image/') ? { image: t.image } : {}), always: !!t.always };
 }
 export interface Ending { title: string; text: string }
-export interface TitleHost { root: HTMLElement; p(): Project; art: Art; sound(kind: string): void; saves(): Promise<(Saved | null)[]>; start(): void; load(s: Saved): void }
+export interface TitleHost { root: HTMLElement; p(): Project; art: Art; sound(kind: string): void; music(when: 'title' | 'ending'): void; saves(): Promise<(Saved | null)[]>; start(): void; load(s: Saved): void }
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -54,7 +54,7 @@ export function titleScreen(host: TitleHost) {
     }
     if (rolling) { up += dt * (hurry ? 260 : 46); roll.style.transform = `translateY(${-up}px)`; if (up > roll.offsetHeight + host.root.clientHeight * .9) last_words(); }
   }
-  function show(kind: 'title' | 'end') { open = kind; host.root.hidden = false; host.root.className = kind; host.root.parentElement?.classList.add('titled'); behind(); cancelAnimationFrame(raf); from = performance.now(); last = 0; undo = null; rolling = hurry = false; roll.hidden = true; box.hidden = false; raf = requestAnimationFrame(draw); }
+  function show(kind: 'title' | 'end') { open = kind; host.music(kind === 'end' ? 'ending' : 'title'); host.root.hidden = false; host.root.className = kind; host.root.parentElement?.classList.add('titled'); behind(); cancelAnimationFrame(raf); from = performance.now(); last = 0; undo = null; rolling = hurry = false; roll.hidden = true; box.hidden = false; raf = requestAnimationFrame(draw); }
 
   // ---- The title
   function title() {

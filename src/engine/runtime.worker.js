@@ -37,7 +37,7 @@
     isWall: (x, y) => x < 0 || y < 0 || x >= s.map.w || y >= s.map.h || !!(solid && solid[y * s.map.w + x]),
     isFree: (x, y) => !game.isWall(x, y) && !(s.player.x === x && s.player.y === y) && !s.people.some(p => p.x === x && p.y === y && p.look >= 0),
     speed: n => cmd('speed', num(n)), freeze: on => cmd('freeze', !!on), shake: n => cmd('shake', num(n)),
-    tint: (color, strength = 0.4) => cmd('tint', str(color), num(strength)), sound: k => cmd('sound', k), hint: t => cmd('hint', game.text(t)),
+    tint: (color, strength = 0.4) => cmd('tint', str(color), num(strength)), sound: k => cmd('sound', k), music: k => cmd('music', str(k)), hint: t => cmd('hint', game.text(t)),
     turn: (who, dir) => cmd('turn', who, str(dir)), look: (who, n) => cmd('look', who, num(n)), hide: who => cmd('hide', who, true), show: who => cmd('hide', who, false),
     button: (id, v) => cmd('button', str(id), typeof v === 'object' ? { ...v } : { shown: !!v }), startEvent: who => cmd('event', who),
     run(fn) { const it = typeof fn === 'function' ? fn(game) : fn; if (!it?.next) throw new Error('game.run needs a function*'); const call = 's' + ++sceneId; scenes.set(call, it); send({ t: 'scene', call, cmds: take() }); },

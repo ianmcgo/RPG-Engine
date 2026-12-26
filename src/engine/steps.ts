@@ -9,7 +9,7 @@ export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : 
 export interface Option { text: string; steps: Step[] }
 
 /** How the editor shows one value of a step. */
-export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'goods';
+export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'song' | 'sound' | 'goods';
 export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean }
 
 /** What a step may ask the running game to do. */
@@ -27,6 +27,8 @@ export interface Play {
   /** Opens a shop until the player leaves, and says how many things were bought. `percent` is how its prices compare to the usual ones. */
   shop(goods: number[], sells: boolean, percent: number): Generator<Wait, number, void>;
   teach(skill: number): string;
+  /** Changes the music until the player goes to a map with its own. Without a song, goes back to the map's. */
+  tune(song: string | null): void; sound(kind: string): void; /** Music for the next fight only */ fightSong(song: string | null): void;
   /** Ends the game: the credits roll, and then the title comes back. */
   finish(title: string, text: string): Generator<Wait, void, void>;
   readonly me: string;
@@ -104,10 +106,10 @@ export const STEPS: Record<string, StepDef> = {
   },
   battle: {
     label: 'Battle', words: 'fight monster enemy boss encounter combat attack',
-    fields: [{ key: 'foes', kind: 'foes', label: 'Against' }, { key: 'run', kind: 'pick', label: 'Running away', from: [[true, 'The player can run'], [false, 'No running away']] }, { key: 'lose', kind: 'pick', label: 'If the player loses', from: [['over', 'Losing is game over'], ['on', 'Losing carries on, with 1 HP']] }, { key: 'win', kind: 'steps', label: 'After winning' }, { key: 'lost', kind: 'steps', label: 'After losing', only: s => s.lose === 'on' }],
+    fields: [{ key: 'foes', kind: 'foes', label: 'Against' }, { key: 'run', kind: 'pick', label: 'Running away', from: [[true, 'The player can run'], [false, 'No running away']] }, { key: 'lose', kind: 'pick', label: 'If the player loses', from: [['over', 'Losing is game over'], ['on', 'Losing carries on, with 1 HP']] }, { key: 'song', kind: 'song', label: 'Music', from: [['', 'The usual battle music']] }, { key: 'win', kind: 'steps', label: 'After winning' }, { key: 'lost', kind: 'steps', label: 'After losing', only: s => s.lose === 'on' }],
     make: () => ({ do: 'battle', foes: [], run: true, lose: 'over', win: [], lost: [] }),
     // Running away ends the event, so nothing after the fight happens as if it was won.
-    *run(s, g, all) { const how = yield* g.fight((s.foes ?? []) as number[], String(s.run) !== 'false', s.lose !== 'on'); return how === 'ran' ? 'stop' : yield* all(list(how === 'won' ? s.win : s.lost)); },
+    *run(s, g, all) { g.fightSong(s.song ? String(s.song) : null); const how = yield* g.fight((s.foes ?? []) as number[], String(s.run) !== 'false', s.lose !== 'on'); return how === 'ran' ? 'stop' : yield* all(list(how === 'won' ? s.win : s.lost)); },
   },
   teach: {
     label: 'Teach skill', words: 'learn magic spell ability', fields: [{ key: 'skill', kind: 'skill', label: 'Skill' }], make: () => ({ do: 'teach', skill: 0 }),
@@ -162,6 +164,11 @@ export const STEPS: Record<string, StepDef> = {
   },
   shake: { label: 'Shake screen', words: 'earthquake rumble', fields: [{ key: 'time', kind: 'value', label: 'Seconds', min: 0, max: 20 }], make: () => ({ do: 'shake', time: 1 }), *run(s, g) { g.shake(g.value(s.time)); } },
   stop: { label: 'Stop here', words: 'end exit event', fields: [], make: () => ({ do: 'stop' }), *run() { return 'stop'; } },
+  music: {
+    label: 'Play music', words: 'song tune bgm silence stop quiet', fields: [{ key: 'song', kind: 'song', label: 'Music', from: [['', 'The map’s own music'], ['none', 'Silence']] }], make: () => ({ do: 'music', song: 'sad' }),
+    *run(s, g) { const k = String(s.song ?? ''); g.tune(k === 'none' ? '' : k || null); },
+  },
+  sound: { label: 'Play sound', words: 'noise effect sfx se', fields: [{ key: 'sound', kind: 'sound', label: 'Sound' }], make: () => ({ do: 'sound', sound: 'good' }), *run(s, g) { g.sound(String(s.sound)); } },
   end: {
     label: 'End the game', words: 'ending credits finish roll the end complete win title',
     fields: [{ key: 'title', kind: 'text', label: 'Last words' }, { key: 'text', kind: 'long', label: 'Credits, with an empty line between parts' }],

@@ -50,6 +50,7 @@ Every part except `name` is optional.
 - `game.tint('#101840', 0.5)`: colours the whole view, strength 0 to 1. 0 takes it away.
 - `game.shake(0.4)`: seconds. `game.hint('Short note')`: a small message that goes away by itself.
 - `game.sound(kind)`: `'good'`, `'bad'`, `'coin'`, `'hit'`, `'step'`, `'open'`, `'splash'` or `'blip'`.
+- `game.music(name)`: `'village'`, `'home'`, `'field'`, `'wood'`, `'cave'`, `'castle'`, `'sad'`, `'battle'`, `'boss'`, `'win'`, `'title'` or `'ending'`, or the name of music the project has. `'none'` is silence and `'map'` goes back to the map's own. It repeats until the music changes.
 - `game.turn(who, dir)`, `game.look(who, number)`, `game.hide(who)`, `game.show(who)`. `who` is `'player'`, `'this'` (the event running the step), or a person's id or name.
 - A button's `key` is one letter or digit. The game itself uses W, A, S, D, E, Z and X, so never those.
 - `game.button('dash', false)` hides a button, `true` shows it, `{ label: 'New' }` renames it.
@@ -99,7 +100,7 @@ People come in these looks, by number: {{LOOKS}}.
 
 ## What a plugin cannot do
 
-It cannot play music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), change how battles work or look, make new monsters or skills, save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.
+It cannot make new music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), change how battles work or look, make new monsters or skills, save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.
 
 ## Rules for good plugins
 
