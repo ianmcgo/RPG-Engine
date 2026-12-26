@@ -38,8 +38,9 @@ export function moveFinder(p: Pixels, g: Grid) {
         const f = rest.shift()!, [w, h] = joinSize(f); found.push(f); let run: Found[] = [], step: [number, number] = [0, 0];
         for (const q of rest) {
           const dc = q.c - f.c, dr = q.r - f.r; if (q.kind !== f.kind || dc < 0 || dr < 0 || !!dc === !!dr) continue;
-          const line: Found[] = []; for (let k = 1; ; k++) { const o = rest.find(o => o.kind === f.kind && o.c === f.c + dc * k && o.r === f.r + dr * k); if (!o) break; const a = apart(f.c, f.r, o.c, o.r, w, h); if (a > 0.055 || a < 0.0005) break; line.push(o); }
-          if (line.length > Math.max(1, run.length)) { run = line; step = [dc, dr]; }
+          const line: Found[] = []; let last = f; for (let k = 1; ; k++) { const o = rest.find(o => o.kind === f.kind && o.c === f.c + dc * k && o.r === f.r + dr * k); if (!o) break; const a = apart(last.c, last.r, o.c, o.r, w, h); if (a > 0.045 || a < 0.0005) break; line.push(last = o); }
+          // Side by side is how it is usually done, so that wins over blocks under each other.
+          if (line.length > 1 && (dc && !step[0] || !!dc === !!step[0] && line.length > run.length)) { run = line; step = [dc, dr]; }
         }
         if (run.length < 2) continue;
         for (const o of run) rest.splice(rest.indexOf(o), 1); moves.push({ c: f.c, r: f.r, w, h, frames: run.length + 1, step, ms: 400, ...(run.length === 2 ? { back: true } : {}) });

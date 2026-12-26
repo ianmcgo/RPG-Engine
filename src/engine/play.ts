@@ -39,7 +39,7 @@ export interface Options { manual?: boolean }
 interface Running { who: Actor; run: Run; wait: Wait | null; step: Step | null }
 export interface Start { map: number; x: number; y: number; dir?: Dir; saved?: Saved }
 /** A saved game: everything that changes while playing. */
-export interface Saved { v: 1; at: number; place: string; level: number; time: number; map: number; x: number; y: number; dir: Dir; switches: [string, boolean][]; numbers: [string, number][]; done: string[]; gone: string[]; looks: [string, number][]; armed: number[]; hero: number; self: ReturnType<Self['pack']>; party?: PackedParty; song?: string }
+export interface Saved { v: 1; at: number; place: string; level: number; time: number; map: number; x: number; y: number; dir: Dir; switches: [string, boolean][]; numbers: [string, number][]; done: string[]; gone: string[]; looks: [string, number][]; armed: number[]; hero: number; self: ReturnType<Self['pack']>; party?: PackedParty; song?: string; /** What plugins keep, by their number */ plugins?: Record<number, string> }
 
 /** Names under which people keep money */
 const MONEY = /^(coins?|gold|money|cash|gil)$/i;
@@ -56,6 +56,8 @@ export class Game implements Play {
   // ---- Debugging
   paused = false; ghost = false; log: string[] = [];
   private once = false;
+  /** What plugins had saved, also those that are off now */
+  private kept: Record<number, string> = {};
 
   map!: GameMap;
   hero: Actor; /** The player */ self: Self; /** Everyone who travels along, the player first */ party: Party;
@@ -86,6 +88,7 @@ export class Game implements Play {
     this.enter(at.map); if (s?.song !== undefined && s.song !== this.song) { this.song = s.song; hooks.music?.(s.song); } if (s) this.armed = new Set(s.armed);
     this.hero.x = Math.min(this.hero.x, this.map.w - 1); this.hero.y = Math.min(this.hero.y, this.map.h - 1);
     this.runners = p.plugins.filter(g => g.on).map(g => new Runner(g.id, g.code, g.values, { cmd: (r, c) => this.command(r, c), fault: (r, m) => { this.note(`Plugin ${g.meta.name} stopped: ${m}`); hooks.fault?.(r.id, m); } }));
+    this.kept = { ...s?.plugins }; for (const r of this.runners) r.saved = this.kept[r.id] ?? '';
     for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m.count(i.id) })), party: this.party.all.map(q => { const t = q.stats(); return { id: q.id, name: q.name, look: q.look, level: q.level, hp: q.hp, mp: q.mp, maxHp: t.hp, maxMp: t.mp, effects: q.state.map(e => e.name) }; }), friends: p.friends.map(f => ({ id: f.id, name: f.name })), effects: p.effects.map(e => ({ id: e.id, name: e.name })), self: { level: m.level, hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, effects: m.state.map(e => e.name), attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
     const o = { signal: this.off.signal };
     if (options.manual) return;
@@ -226,7 +229,7 @@ export class Game implements Play {
   }
   *plugin(id: number, key: string, s: Step, all: (steps: Step[]) => Run): Run {
     const r = this.runners.find(q => q.id === id); if (!r || r.dead) { this.note('Skipped a step from a plugin that is off'); return; }
-    return yield* this.scene(r, r.step(key, JSON.parse(JSON.stringify(s))), all);
+    return yield* this.scene(r, r.step(key, JSON.parse(JSON.stringify(s)), this.now?.who.ev && this.now.who.ev.id >= 0 ? this.now.who.ev.id : null), all);
   }
   private runPlugins(dt: number) {
     if (!this.runners.length) return;
@@ -285,7 +288,7 @@ export class Game implements Play {
   /** The game's money, if it keeps any under a usual name */
   money(): [string, number] | null { const hit = [...this.numbers].find(([n]) => MONEY.test(n)); return hit ? [hit[0][0].toUpperCase() + hit[0].slice(1), hit[1]] : null; }
   snapshot(): Saved {
-    const h = this.hero; return { v: 1, at: Date.now(), place: this.map.name, level: this.self.level, time: this.time, map: this.map.id, x: h.x, y: h.y, dir: h.dir, switches: [...this.switches], numbers: [...this.numbers], done: [...this.done], gone: [...this.gone], looks: [...this.looks], armed: [...this.armed], hero: h.look, self: this.self.pack(), party: this.party.pack(), song: this.song };
+    const h = this.hero; return { v: 1, at: Date.now(), place: this.map.name, level: this.self.level, time: this.time, map: this.map.id, x: h.x, y: h.y, dir: h.dir, switches: [...this.switches], numbers: [...this.numbers], done: [...this.done], gone: [...this.gone], looks: [...this.looks], armed: [...this.armed], hero: h.look, self: this.self.pack(), party: this.party.pack(), song: this.song, plugins: { ...this.kept, ...Object.fromEntries(this.runners.filter(r => r.saved).map(r => [r.id, r.saved])) } };
   }
 
   // ---- Battles

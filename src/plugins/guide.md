@@ -39,7 +39,9 @@ Every part except `name` is optional.
 - `game.monsters`: every monster the project has: `[{ id, name }]`.
 - `game.getSwitch(name)`, `game.getNumber(name)`. Switches and numbers are shared with the person's events, so use the names the project already has when they fit. They need no setup and start as off and 0, unless the person gave them another start.
 - `game.value(v)`: turns a `value` field into a number. `game.text(t)`: fills in `{player}` and `{number name}`.
-- `game.holding('dash')`: is this plugin's button held down. `game.busy`: an event or scene is running. `game.time`: seconds since the start. `game.memory`: the plugin's own notes, any plain values.
+- `game.holding('dash')`: is this plugin's button held down. `game.busy`: an event or scene is running. `game.time`: seconds since the start. `game.memory`: the plugin's own notes, any plain values. They start afresh every time the game is opened.
+- `game.saved`: like `game.memory`, but kept in the player's saved games. It starts as `{}`, so fill it in `start` with `game.saved.hour ??= 9`. Plain values only, at most 100,000 letters as JSON.
+- `game.me`: the id of whoever the running event belongs to, for steps. Null when there is none.
 - `game.screen`: `{ w, h }` of the `hud` area in art pixels. On a phone about 160 wide.
 
 ## Changing the game (these happen at once)
@@ -103,13 +105,13 @@ People come in these looks, by number: {{LOOKS}}.
 
 ## What a plugin cannot do
 
-It cannot make new music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), change how battles work or look, make new monsters, skills, effects or party members, save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.
+It cannot make new music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), change how battles work or look, make new monsters, skills, effects or party members, make the game save, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.
 
 ## Rules for good plugins
 
 - Do the whole request, and nothing the person did not ask for.
 - Code must be complete, with no parts left to fill in.
 - `about` and `how` are read by someone who does not program. Say where to tap. To add a step: "Events tool, tap someone, type the step's name in the box under What happens."
-- Keep state in `game.memory`, not in variables outside `plugin(...)`.
+- Keep state in `game.memory`, or in `game.saved` if it must still be there after loading a saved game. Never keep it in variables outside `plugin(...)`.
 - Use short words on screen. Phones are the main screen.
 - Read a value that may be missing carefully: `game.person` can give null, and a `place` can be null.

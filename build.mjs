@@ -1,6 +1,13 @@
 import { build } from 'esbuild';
 import fs from 'node:fs';
-const read = f => fs.readFileSync(f, 'utf8'), base = { bundle: true, format: 'iife', target: 'es2022', charset: 'utf8', loader: { '.worker.js': 'text', '.plugin.js': 'text', '.md': 'text' }, write: false };
+import vm from 'node:vm';
+const read = f => fs.readFileSync(f, 'utf8');
+/** A built-in plugin with what it says about itself, so the editor can list it without running it. */
+function builtin(code) {
+  let meta; vm.runInNewContext(code, { plugin: d => { meta = { ...d, steps: Object.fromEntries(Object.entries(d.steps ?? {}).map(([k, v]) => [k, { ...v, runs: typeof v.run === 'function' }])) }; } });
+  return { code, meta };
+}
+const base = { bundle: true, format: 'iife', target: 'es2022', charset: 'utf8', loader: { '.worker.js': 'text', '.md': 'text' }, plugins: [{ name: 'builtin', setup(b) { b.onLoad({ filter: /\.plugin\.js$/ }, ({ path }) => ({ loader: 'json', contents: JSON.stringify(builtin(read(path))) })); } }], write: false };
 // Code that sits inside a page must not hold anything that looks like the start or end of a script.
 const inline = s => s.replaceAll('</script', '<\\/script').replaceAll('<script', '\\x3cscript').replaceAll('<!--', '\\x3c!--');
 const page = read('src/index.html'), css = read('src/style.css');

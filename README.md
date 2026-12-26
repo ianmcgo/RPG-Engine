@@ -6,7 +6,7 @@ An RPG making tool that runs in the browser as a single HTML file. Paint maps wi
 
 Open https://ianmcgo.github.io/RPG-Engine/, or `dist/index.html` in a browser. Projects are saved in that browser, and can also be saved to and opened from a file.
 
-The "Ask Claude" plugin writer only works when the page runs as a Claude artifact. Elsewhere, plugin code can be pasted in.
+Plugins: tap the map name, then Edit plugins. The built-in ones are there to switch on, and more can be added from a file or by pasting code. `src/plugins/guide.md` says how to write one, and the app can copy it.
 
 ## Build
 
@@ -25,8 +25,9 @@ Build first, then run a test from this folder, such as `node test/story.test.mjs
 
 ## Layout
 
+- `src/engine/moves.ts`: tiles that move, such as water (`moves` on a tileset). `src/editor/moves.ts` finds the frames in an imported sheet
 - `src/editor/`: the map, event, item, monster and plugin editors
 - `src/engine/`: the game itself
 - `src/player/`: the page that a shared game runs in. `build.mjs` builds it first and puts it inside the editor, which fills in the project
-- `src/plugins/`: bundled plugins, and `guide.md` on writing them
+- `src/plugins/`: the built-in plugins, listed in `src/editor/builtin.ts`, and `guide.md` on writing more
 - `src/starter/`: the starter tiles, icons and sample game, all drawn in code
