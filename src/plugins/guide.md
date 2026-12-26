@@ -36,7 +36,7 @@ Every part except `name` is optional.
 - `game.player` also has `level`, `hp`, `maxHp`, `mp`, `maxMp`, `attack`, `defense` and `speed`, with worn equipment counted.
 - `game.items`: every item the project has, carried or not: `[{ id, name, kind, count }]`. `kind` is `'use'`, `'gear'` or `'key'`. `game.count('Potion')`: how many the player has, 0 if none.
 - `game.monsters`: every monster the project has: `[{ id, name }]`.
-- `game.getSwitch(name)`, `game.getNumber(name)`. Switches and numbers are shared with the person's events, so use the names the project already has when they fit. They need no setup and start as off and 0.
+- `game.getSwitch(name)`, `game.getNumber(name)`. Switches and numbers are shared with the person's events, so use the names the project already has when they fit. They need no setup and start as off and 0, unless the person gave them another start.
 - `game.value(v)`: turns a `value` field into a number. `game.text(t)`: fills in `{player}` and `{number name}`.
 - `game.holding('dash')`: is this plugin's button held down. `game.busy`: an event or scene is running. `game.time`: seconds since the start. `game.memory`: the plugin's own notes, any plain values.
 - `game.screen`: `{ w, h }` of the `hud` area in art pixels. On a phone about 160 wide.

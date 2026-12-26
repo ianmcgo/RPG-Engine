@@ -1,7 +1,8 @@
 import type { Project, GameMap, GameEvent, Hero, Trigger } from '../engine/project';
-import { STEPS, OPS, Step, Cond, Field, Option, names } from '../engine/steps';
+import { STEPS, OPS, Step, Cond, Field, Option } from '../engine/steps';
 import { LOOKS } from '../starter/art';
 import { BEAST } from '../engine/foes';
+import { namesOf } from './variables';
 import { el, iconButton } from './dom';
 
 /** What the event editor needs from the rest of the app. */
@@ -23,14 +24,6 @@ const ARROWS: [string, string, string][] = [['l', 'Left', 'M19 12H5M11 6l-6 6 6 
 const UP = 'M12 19V5M6 11l6-6 6 6', DOWN = 'M12 5v14M6 13l6 6 6-6', COPY = 'M9 9h11v11H9zM5 15H4V4h11v1', BIN = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', PASTE = 'M8 5H5v16h14V5h-3M8 3h8v4H8z';
 let clip: Step[] = [], seq = 0;
 
-/** Every switch or number used anywhere in the project. Nothing has to be set up first. */
-export function used(p: Project, kind: 'switch' | 'number') {
-  const count = new Map<string, number>();
-  for (const m of p.maps) for (const e of m.events) names(e.steps, e.when, (k, n) => { if (k === kind && n) count.set(n, (count.get(n) ?? 0) + 1); });
-  return new Map([...count].sort((a, b) => a[0].localeCompare(b[0])));
-}
-export function rename(p: Project, kind: 'switch' | 'number', from: string, to: string) { for (const m of p.maps) for (const e of m.events) names(e.steps, e.when, (k, n, put) => { if (k === kind && n === from) put(to); }); }
-
 export function eventEditor(host: Host) {
   let who: GameEvent | Hero | null = null, open: Step | null = null, pane: HTMLElement;
   const key = (extra: string) => `ev${(who as GameEvent)?.id ?? 'hero'}-${host.map().id}-${extra}`;
@@ -39,7 +32,7 @@ export function eventEditor(host: Host) {
   const ids = new WeakMap<Step, number>(), idOf = (s: Step) => { let n = ids.get(s); if (!n) ids.set(s, n = ++seq); return n; };
   const change = (fn: () => void) => { host.edit(fn); };
 
-  const suggest = (kind: 'switch' | 'number') => { const id = 'list-' + kind; pane.querySelector('#' + id) ?? pane.append(el('datalist', { id }, ...[...used(host.p(), kind).keys()].map(n => el('option', { value: n })))); return id; };
+  const suggest = (kind: 'switch' | 'number') => { const id = 'list-' + kind; pane.querySelector('#' + id) ?? pane.append(el('datalist', { id }, ...namesOf(host.p(), kind).map(n => el('option', { value: n })))); return id; };
   const nameBox = (kind: 'switch' | 'number', value: string, put: (v: string) => void, merge: string, label: string) => {
     const box = el('input', { type: 'text', value, placeholder: kind === 'switch' ? 'Name, like: met the king' : 'Name, like: gold', maxLength: 40, 'aria-label': label, 'list': suggest(kind) });
     // Names are typed the same way they are shown in text, so braces are left out.
