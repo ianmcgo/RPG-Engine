@@ -1,4 +1,6 @@
 import type { Game, Saved } from './play';
+import { roam } from './keys';
+import { does } from './shop';
 import { Item, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stats, needed, TOP } from './items';
 
 export interface MenuHost {
@@ -19,7 +21,6 @@ export function gameMenu(host: MenuHost) {
   const button = (cls: string, fn: () => void, ...kids: (Node | string)[]) => { const b = make('button', cls, ...kids); b.type = 'button'; b.onclick = fn; return b; };
   const bar = (name: string, now: number, most: number, cls: string) => { const fill = make('i'); fill.style.width = `${most ? Math.max(0, Math.min(100, now / most * 100)) : 0}%`; return make('div', 'bar ' + cls, span('', name), make('div', 'track', fill), span('num', `${now}/${most}`)); };
   const signed = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n);
-  const does = (i: Item) => i.kind === 'use' ? [i.hp && `Restores ${i.hp} HP`, i.mp && `Restores ${i.mp} MP`].filter(Boolean).join(', ') : i.kind === 'gear' ? [SLOT_NAMES[i.slot], ...STATS.filter(s => i.adds[s]).map(s => `${STAT_NAMES[s]} ${signed(i.adds[s]!)}`)].join(', ') : '';
   const about = (i: Item, ...more: Node[]) => make('div', 'about', make('p', '', i.about || i.name), ...(does(i) ? [make('p', 'does', does(i))] : []), ...more);
   const row = (i: Item | undefined, name: string, end: string, fn: () => void, on = false) => { const b = button('row' + (on ? ' on' : ''), fn, i ? host.icon(i.icon) : make('span', 'noicon'), span('name', name), span('num', end)); return b; };
 
@@ -91,16 +92,7 @@ export function gameMenu(host: MenuHost) {
     const k = ({ KeyW: 'ArrowUp', KeyS: 'ArrowDown', KeyA: 'ArrowLeft', KeyD: 'ArrowRight', KeyX: 'Escape', Backspace: 'Escape' } as Record<string, string>)[e.code] ?? e.key;
     if (k === 'Escape') { e.preventDefault(); if (!e.repeat) back(); return true; }
     if (!k.startsWith('Arrow')) { if (['KeyZ', 'KeyE'].includes(e.code) && !e.repeat) { e.preventDefault(); (document.activeElement as HTMLElement)?.click?.(); } return true; }
-    e.preventDefault();
-    const at = document.activeElement as HTMLElement, inBody = body.contains(at), all = [...(inBody ? body : cmds).querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-    if (!all.length || !host.root.contains(at)) { cmds.querySelector<HTMLElement>('.on')?.focus(); return true; }
-    // Goes to the nearest button that way, so rows, columns and the strip on phones all work.
-    const pool = [...cmds.querySelectorAll<HTMLButtonElement>('button'), ...body.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')], r = at.getBoundingClientRect(), up = k === 'ArrowUp' || k === 'ArrowDown', way = k === 'ArrowDown' || k === 'ArrowRight' ? 1 : -1;
-    const mid = (q: DOMRect) => [q.left + q.width / 2, q.top + q.height / 2], [x, y] = mid(r); let best: HTMLElement | null = null, far = 1e9;
-    for (const b of pool) { if (b === at) continue; const q = b.getBoundingClientRect(), [bx, by] = mid(q), ahead = (up ? (way > 0 ? q.top - r.bottom : r.top - q.bottom) : (way > 0 ? q.left - r.right : r.left - q.right)); if (ahead < -4) continue; const across = up ? Math.max(0, Math.max(q.left, r.left) - Math.min(q.right, r.right)) : Math.max(0, Math.max(q.top, r.top) - Math.min(q.bottom, r.bottom)), d = ahead + across * 3 + Math.abs(up ? bx - x : by - y) * 0.1; if (up && across > 0 && cmds.contains(b) !== cmds.contains(at)) continue; if (d < far) { far = d; best = b; } }
-    // From the last to the first, within the same list.
-    if (!best && up) best = way > 0 ? all[0] : all[all.length - 1];
-    if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest' }); host.sound('step'); } return true;
+    roam(e, k, host.root, cmds, body, () => host.sound('step')); return true;
   }
   return { show, close: () => { if (open) shut(); }, key, get open() { return open; } };
 }

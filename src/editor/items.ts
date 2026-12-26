@@ -1,5 +1,5 @@
 import type { Project } from '../engine/project';
-import { Item, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stat, newItem, grown, MOST, TOP } from '../engine/items';
+import { Item, resale, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stat, newItem, grown, MOST, TOP } from '../engine/items';
 import { ICON_NAMES } from '../starter/icons';
 import { el, iconButton } from './dom';
 
@@ -11,7 +11,7 @@ export function itemScreens(host: ItemHost) {
   const { dlg } = host, get = (id: number) => host.p().items.find(i => i.id === id);
   const sheet = (...kids: Node[]) => { dlg.replaceChildren(el('div', { className: 'sheet' }, ...kids)); dlg.scrollTop = 0; };
   const number = (label: string, value: number, min: number, max: number, put: (n: number) => void, merge: string) => { const i = el('input', { type: 'number', value: String(value), min: String(min), max: String(max), inputMode: min < 0 ? 'text' : 'numeric' }); i.oninput = () => { const n = Math.round(Number(i.value || 0)); if (Number.isFinite(n)) host.edit(() => put(Math.max(min, Math.min(max, n))), merge); }; return el('label', {}, label, i); };
-  function add() { const id = Math.max(0, ...host.p().items.map(i => i.id)) + 1; host.edit(() => { host.p().items.push(newItem(id, 'New item')); }); return id; }
+  function add() { const id = Math.max(0, ...host.p().items.map(i => i.id)) + 1; host.edit(() => { host.p().items.push(newItem(id, 'New item', { price: 10 })); }); return id; }
 
   function list() {
     sheet(el('h2', { textContent: 'Items' }), el('div', { className: 'kinds' }, ...host.p().items.map(i => el('button', { type: 'button', className: 'soft item', onclick: () => detail(i.id, list) }, host.icon(i.icon), el('b', { textContent: i.name }), el('span', { textContent: short(i) })))),
@@ -24,12 +24,14 @@ export function itemScreens(host: ItemHost) {
     const name = el('input', { type: 'text', id: 'iname', value: i.name, maxLength: 40 }); name.oninput = () => set(q => { q.name = name.value.trim() || 'Item'; }, 'n');
     const about = el('input', { type: 'text', value: i.about, maxLength: 200, placeholder: 'Shown in the menu' }); about.oninput = () => set(q => { q.about = about.value; }, 'a');
     const again = () => { const t = dlg.scrollTop; detail(id, done); dlg.scrollTop = t; };
+    const half = el('p', { className: 'help flat' }), pays = () => { const q = get(id)!, n = resale(q); half.textContent = q.kind === 'key' ? 'Key items can be bought in a shop, but never sold.' : n ? `Shops buy it back for ${n}.` : 'At 0 a shop gives it away, and nobody buys it back.'; }; pays();
     const kinds: [Item['kind'], string][] = [['use', 'Use it up'], ['gear', 'Wear it'], ['key', 'Just have it']];
     sheet(el('h2', { textContent: fresh ? 'New item' : i.name }), el('label', {}, 'Name', name), el('label', {}, 'Description', about),
       el('div', { className: 'icons' }, ...ICON_NAMES.map((n, k) => { const b = el('button', { type: 'button', title: n, 'aria-label': n, 'aria-pressed': k === i.icon, onclick: () => { set(q => { q.icon = k; }); again(); } }, host.icon(k)); return b; })),
       el('div', { className: 'chips' }, ...kinds.map(([k, t]) => el('button', { type: 'button', className: 'chip', 'aria-pressed': i.kind === k, textContent: t, onclick: () => { set(q => { q.kind = k; }); again(); } }))),
       ...(i.kind === 'use' ? [el('div', { className: 'row' }, number('Gives HP', i.hp, 0, 9999, n => set(q => { q.hp = n; }, 'h'), key + 'h'), number('Gives MP', i.mp, 0, 9999, n => set(q => { q.mp = n; }, 'm'), key + 'm'))] : []),
       ...(i.kind === 'gear' ? [el('div', { className: 'chips' }, ...SLOTS.map((s: Slot) => el('button', { type: 'button', className: 'chip', 'aria-pressed': i.slot === s, textContent: SLOT_NAMES[s], onclick: () => { set(q => { q.slot = s; }); again(); } }))), el('div', { className: 'row nums' }, ...STATS.map((s: Stat) => number(`${STAT_NAMES[s]} +`, i.adds[s] ?? 0, -999, 999, n => set(q => { if (n) q.adds[s] = n; else delete q.adds[s]; }, s), key + s)))] : []),
+      el('div', { className: 'row nums' }, number('Price', i.price, 0, 999999, n => { set(q => { q.price = n; }, 'c'); pays(); }, key + 'c')), half,
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = host.p(); p.items = p.items.filter(q => q.id !== id); }); done(); } }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: done })));
     if (fresh) { name.focus(); name.select(); }
   }

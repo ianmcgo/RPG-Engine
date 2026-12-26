@@ -16,6 +16,7 @@ import { BEAST, Monster } from '../engine/foes';
 import { fightScreen } from '../engine/fight';
 import { starterMonsters, starterSkills } from '../starter/monsters';
 import { gameMenu } from '../engine/menu';
+import { shopScreen } from '../engine/shop';
 import { starterItems, starterKit } from '../starter/items';
 import type { Saved } from '../engine/play';
 import { sound } from '../engine/sound';
@@ -421,6 +422,7 @@ function drawPerson() {
     ['Sign', 'Text on something you painted', () => add('Sign', { steps: [{ do: 'say', text: '' }] })],
     ['Chest', 'Gives something once', () => add('Chest', { tile: CHEST, steps: [{ do: 'if', test: { test: 'first' }, then: [{ do: 'say', text: 'You found 10 gold!' }, { do: 'number', name: 'gold', op: 'add', value: 10 }], else: [{ do: 'say', text: 'It’s empty.' }] }] })],
     ['Monster', 'Fights when touched', () => { const foe = p.monsters[0] ?? p.monsters.find(q => q.id === monsters.add())!; add(foe.name, { look: BEAST + foe.id, trigger: 'touch', wander: true, steps: [{ do: 'battle', foes: [foe.id], run: true, lose: 'over', win: [{ do: 'remove' }], lost: [] }] }); }],
+    ['Shop', 'Someone who buys and sells', () => add('Shopkeeper', { look: 3, steps: [{ do: 'say', text: 'Have a look around.' }, { do: 'shop', goods: p.items.filter(i => i.kind === 'use' && i.price > 0).slice(0, 4).map(i => i.id), sell: true, percent: 100 }] })],
     ['Scene', 'Starts by itself on this map', () => add('Scene', { trigger: 'start', steps: [{ do: 'if', test: { test: 'first' }, then: [], else: [] }] })],
   ];
   if (copied) kinds.unshift(['Paste', copied.name, () => { const { id: _, x: _x, y: _y, name, ...rest } = structuredClone(copied!); add(name, rest); }]);
@@ -617,7 +619,7 @@ function choice(c: Choice | null) {
   box.replaceChildren(...(c.text ? [text] : []), ...c.options.map((o, i) => el('button', { type: 'button', textContent: o, className: i === c.at ? 'at' : '', onclick: () => game?.pick(i) })));
 }
 function play(start?: Start) {
-  finishStroke(); flush(); $('game').hidden = false; game = new Game(p, art, $<HTMLCanvasElement>('screen'), { say: speech, typed, battle: b => { hint(''); fight.show(b); }, choose: choice, sound, hint, buttons, fault: (id, why) => { broke = `${plugins.broke(id, why)} broke and was switched off. Open Plugins to have it fixed.`; hint(broke); } }, start); (document.activeElement as HTMLElement)?.blur();
+  finishStroke(); flush(); $('game').hidden = false; game = new Game(p, art, $<HTMLCanvasElement>('screen'), { say: speech, typed, battle: b => { hint(''); fight.show(b); }, shop: v => { hint(''); shop.show(v); }, choose: choice, sound, hint, buttons, fault: (id, why) => { broke = `${plugins.broke(id, why)} broke and was switched off. Open Plugins to have it fixed.`; hint(broke); } }, start); (document.activeElement as HTMLElement)?.blur();
   (window as unknown as { game: Game }).game = game; debug.start();
 }
 /** Starts on the free square nearest the middle of what is on screen, so a far corner can be tried without walking there. */
@@ -642,6 +644,7 @@ function tryFight(foes: number[]) {
   const back = foes[0]; close(); play(); const g = game!; g.trial({ id: -1, name: 'Try a fight', look: -1, x: 0, y: 0, dir: 'down', wander: false, trigger: 'act', when: [], steps: [{ do: 'battle', foes, run: true, lose: 'on', win: [], lost: [] }] });
   trying = () => { projectSheet(); monsters.detail(back, monsters.list); dlg.showModal(); }; const seen = window.setInterval(() => { if (game !== g) { clearInterval(seen); return; } if (!g.current && !g.fighting) { clearInterval(seen); stopPlay(); } }, 100);
 }
+const shop = shopScreen({ root: $('shop'), icon: itemIcon, face, sound, closed: () => { (document.activeElement as HTMLElement)?.blur(); } });
 const menu = gameMenu({
   root: $('menu'), game: () => game, icon: itemIcon, face, sound, closed: () => { (document.activeElement as HTMLElement)?.blur(); },
   saves: () => Promise.all([0, 1, 2].map(n => store.getGame<Saved>(p.key, n))), save: (n, s) => store.putGame(p.key, n, s),
@@ -650,7 +653,7 @@ const menu = gameMenu({
 function loadGame(s: Saved) { const known = p.maps.some(q => q.id === s.map); stopPlay(); play(known ? { map: s.map, x: s.x, y: s.y, dir: s.dir, saved: s } : { map: p.hero.map, x: p.hero.x, y: p.hero.y, saved: s }); if (!known) hint('That map is gone, so you are back at the start.'); }
 const openMenu = () => { if (game && !menu.show()) hint('The menu opens once this is over.'); };
 $('menuBtn').onclick = openMenu;
-function stopPlay() { menu.close(); fight.close(); game?.stop(); game = null; speech(null); hint(''); buttons([]); if (broke) say(broke); broke = ''; choice(null); debug.stop(); $('game').hidden = true; dirty = true; update.offer(); const back = trying; trying = null; back?.(); }
+function stopPlay() { menu.close(); fight.close(); shop.close(); game?.stop(); game = null; speech(null); hint(''); buttons([]); if (broke) say(broke); broke = ''; choice(null); debug.stop(); $('game').hidden = true; dirty = true; update.offer(); const back = trying; trying = null; back?.(); }
 $('here').onclick = playHere;
 $('play').onclick = () => play(); $('stop').onclick = stopPlay;
 $('talk').onpointerdown = e => { e.preventDefault(); game?.act(); };
@@ -674,7 +677,7 @@ toggle('whole', on => { wholeObjects = on; }); toggle('walls', on => { editWalls
 $('zin').onclick = () => zoomAt(1.3, map.width / 2, map.height / 2); $('zout').onclick = () => zoomAt(1 / 1.3, map.width / 2, map.height / 2);
 const writing = (e: Event) => /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName ?? '');
 addEventListener('keydown', e => {
-  if (game) { if (fight.open) { fight.key(e); return; } if (menu.open) { menu.key(e); return; } if ((e.key === 'Escape' || e.code === 'KeyX' && !e.ctrlKey && !e.metaKey && !e.altKey) && !e.repeat && !writing(e)) { e.preventDefault(); openMenu(); } return; }
+  if (game) { if (fight.open) { fight.key(e); return; } if (shop.open) { shop.key(e); return; } if (menu.open) { menu.key(e); return; } if ((e.key === 'Escape' || e.code === 'KeyX' && !e.ctrlKey && !e.metaKey && !e.altKey) && !e.repeat && !writing(e)) { e.preventDefault(); openMenu(); } return; }
   if (dlg.open || writing(e)) return;
   if (e.ctrlKey || e.metaKey) { const k = e.key.toLowerCase(); if (k === 'z') { e.preventDefault(); e.shiftKey ? step(future, past, 'redo') : step(past, future, 'undo'); } if (k === 'y') { e.preventDefault(); step(future, past, 'redo'); } if (k === 's') { e.preventDefault(); saveFile(); } return; }
   if (e.code === 'Space' && !(e.target as HTMLElement).closest?.('button')) { space = true; e.preventDefault(); }

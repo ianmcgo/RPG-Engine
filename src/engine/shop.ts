@@ -1,0 +1,69 @@
+import { Item, MOST, SLOT_NAMES, STATS, STAT_NAMES, Self, resale } from './items';
+import { roam } from './keys';
+
+/** One visit to a shop, as the game hands it over. */
+export interface Visit {
+  /** Whose shop it is, or nothing */
+  name: string; look: number; goods: { item: Item; price: number }[];
+  /** Whether things can be sold here too */
+  sells: boolean; self: Self;
+  /** What the money is called, and how much there is */
+  coin: string; money(): number; pay(n: number): void;
+  /** How many things were bought */
+  bought: number; close(): void;
+}
+export interface ShopHost { root: HTMLElement; icon(n: number): HTMLElement; face(look: number): HTMLElement; sound(kind: string): void; closed(): void }
+const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
+const signed = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n);
+/** What an item does, in a few words. */
+export const does = (i: Item) => i.kind === 'use' ? [i.hp && `Restores ${i.hp} HP`, i.mp && `Restores ${i.mp} MP`].filter(Boolean).join(', ') : i.kind === 'gear' ? [SLOT_NAMES[i.slot], ...STATS.filter(s => i.adds[s]).map(s => `${STAT_NAMES[s]} ${signed(i.adds[s]!)}`)].join(', ') : '';
+
+/** The shop inside the game. Knows nothing about the editor, so exported games can use it too. */
+export function shopScreen(host: ShopHost) {
+  let v: Visit | null = null, tab: 'buy' | 'sell' = 'buy', picked = 0, count = 1, told = '', fresh = true;
+  const cmds = make('div', 'cmds'), side = make('div', 'side'), body = make('div', 'body');
+  host.root.append(make('div', 'box', make('div', 'left', cmds, side), body)); host.root.hidden = true;
+  const button = (key: string, cls: string, fn: () => void, ...kids: (Node | string)[]) => { const b = make('button', cls, ...kids); b.type = 'button'; b.onclick = fn; b.dataset.k = key; return b; };
+  const span = (cls: string, text: string) => make('span', cls, text);
+  const rows = () => tab === 'buy' ? v!.goods : [...v!.self.bag].map(([id]) => v!.self.item(id)!).filter(i => i && resale(i) > 0).sort((a, b) => a.id - b.id).map(item => ({ item, price: resale(item) }));
+  /** The most that can change hands at once */
+  const most = (g: { item: Item; price: number }) => { const have = v!.self.bag.get(g.item.id) ?? 0; return tab === 'sell' ? have : Math.min(MOST - have, g.price ? Math.floor(v!.money() / g.price) : MOST); };
+
+  function draw(focus?: string) {
+    if (!v) return; const q = v, me = q.self, top = body.querySelector('.list')?.scrollTop ?? 0, list = rows(), g = list.find(r => r.item.id === picked); if (!g) picked = 0;
+    cmds.replaceChildren(button('buy', tab === 'buy' ? 'on' : '', () => go('buy'), 'Buy'), ...(q.sells ? [button('sell', tab === 'sell' ? 'on' : '', () => go('sell'), 'Sell')] : []), button('leave', '', leave, 'Leave'));
+    side.replaceChildren(make('div', 'who', ...(q.look >= 0 ? [host.face(q.look)] : []), make('div', '', make('b', '', q.name || 'Shop'), span('money', `You have ${q.money()} ${q.coin}`))));
+    const kids: Node[] = list.length ? [make('div', 'list one', ...list.map(r => { const b = button('i' + r.item.id, 'row' + (r === g ? ' on' : ''), () => { picked = r.item.id; count = 1; told = ''; draw('[data-k=deal]'); }, host.icon(r.item.icon), span('name', r.item.name), ...(tab === 'sell' ? [span('num', `×${me.bag.get(r.item.id)}`)] : []), span('num price', r.price ? `${r.price} ${q.coin}` : 'Free')); if (tab === 'buy' && !most(r)) b.classList.add('dear'); return b; }))] : [make('p', 'none', tab === 'buy' ? 'Nothing for sale.' : 'Nothing in the bag that anyone would buy.')];
+    if (g) {
+      const i = g.item, max = most(g), have = me.count(i.id), slot = i.kind === 'gear' ? i.slot : null; count = Math.max(1, Math.min(count, max));
+      const step = (key: string, by: number, sign: string, name: string) => { const b = button(key, 'act step', () => { count = Math.max(1, Math.min(max, count + by)); host.sound('step'); draw(`[data-k=${key}],[data-k=deal]`); }, sign); b.setAttribute('aria-label', name); b.disabled = by < 0 ? count <= 1 : count >= max; return b; };
+      const deal = button('deal', 'act', () => trade(g), tab === 'buy' ? max ? g.price ? `Buy for ${g.price * count}` : 'Take' : me.bag.get(i.id) === MOST ? 'Bag is full' : 'Too expensive' : `Sell for ${g.price * count}`); deal.disabled = !max;
+      const now = me.stats(), next = slot && me.stats({ ...me.worn, [slot]: i.id }), change = next && STATS.filter(s => now[s] !== next[s]);
+      kids.push(make('div', 'about', make('p', '', i.about || i.name), ...(does(i) ? [make('p', 'does', does(i))] : []),
+        ...(tab === 'buy' && change ? [make('p', 'gains', ...(me.worn[slot!] === i.id ? ['You are wearing one.'] : change.length ? ['If worn: ', ...change.map(s => span(next![s] > now[s] ? 'up' : 'down', `${STAT_NAMES[s]} ${now[s]} ${next![s] > now[s] ? '▲' : '▼'} ${next![s]} `))] : ['No better or worse than what you wear.']))] : []),
+        make('p', 'does', told || `You have ${have}.`), make('div', 'deal', ...(max > 1 ? [step('less', -1, '−', 'One less'), span('many', String(count)), step('more', 1, '+', 'One more')] : []), deal)));
+    } else kids.push(make('div', 'about', make('p', 'does', told || (list.length ? 'Pick something to see what it does.' : ''))));
+    body.replaceChildren(...kids); const box = body.querySelector('.list'); if (box) box.scrollTop = fresh ? 0 : top; fresh = false;
+    if (focus) [...focus.split(','), '[data-k=deal]', '.row.on', '.row'].reduce<HTMLElement | null>((hit, s) => hit ?? host.root.querySelector<HTMLElement>(`${s}:not(:disabled)`), null)?.focus({ preventScroll: true });
+    if (!body.contains(document.activeElement) && !cmds.contains(document.activeElement)) cmds.querySelector<HTMLElement>('.on')?.focus({ preventScroll: true });
+    body.querySelector('.row.on')?.scrollIntoView({ block: 'nearest' });
+  }
+  function trade(g: { item: Item; price: number }) {
+    const q = v!, n = count; if (n > most(g)) return;
+    if (tab === 'buy') { q.pay(-g.price * n); q.self.give(g.item.id, n); q.bought += n; told = `Bought ${g.item.name}${n > 1 ? ` ×${n}` : ''}. You have ${q.self.count(g.item.id)} now.`; }
+    else { q.pay(g.price * n); q.self.give(g.item.id, -n); told = `Sold ${g.item.name}${n > 1 ? ` ×${n}` : ''}.`; }
+    count = 1; host.sound('coin'); draw('[data-k=deal]');
+  }
+  function go(to: 'buy' | 'sell') { tab = to; picked = 0; count = 1; told = ''; fresh = true; host.sound('blip'); draw('.row'); }
+  function leave() { host.sound('step'); shut(); }
+  function shut() { const q = v; if (!q) return; v = null; host.root.hidden = true; q.close(); host.closed(); }
+  function show(q: Visit) { v = q; tab = 'buy'; picked = 0; count = 1; told = ''; host.root.hidden = false; host.sound('open'); fresh = true; draw('.row'); }
+  function key(e: KeyboardEvent) {
+    if (!v || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = ({ KeyW: 'ArrowUp', KeyS: 'ArrowDown', KeyA: 'ArrowLeft', KeyD: 'ArrowRight', KeyX: 'Escape', Backspace: 'Escape' } as Record<string, string>)[e.code] ?? e.key;
+    if (k === 'Escape') { e.preventDefault(); if (e.repeat) return; if (picked) { const was = picked; picked = 0; told = ''; host.sound('step'); draw(`[data-k=i${was}]`); } else leave(); return; }
+    if (k.startsWith('Arrow')) { roam(e, k, host.root, cmds, body, () => host.sound('step')); return; }
+    if (['KeyZ', 'KeyE', 'Enter', 'Space'].includes(e.code)) { e.preventDefault(); const at = document.activeElement as HTMLElement | null; if (!e.repeat && at && host.root.contains(at)) at.click(); }
+  }
+  return { show, close: shut, key, get open() { return !!v; } };
+}

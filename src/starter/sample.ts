@@ -126,7 +126,7 @@ export function sampleProject(): Project {
   const b = inside(3, 'Blue house', 9, 8, [19, 9]);
   b.lay(COUNTER, 1, 4, 5, 1, 'object'); b.put('object', 14, 4, 1, 2, 2, 2); b.put('object', 8, 4, 7, 3); b.put('object', 9, 5, 7, 4); b.put('ground', 13, 6, 5, 1); b.join();
   b.r.events.push(newEvent(2, 'Merchant', 6, 4, { look: 3, dir: 'down', steps: [
-    { do: 'if', test: { test: 'number', name: 'coins', op: '≥', value: 5 }, then: [{ do: 'ask', text: 'A potion for 5 coins? You have {coins}.', options: [{ text: 'Buy one', steps: [{ do: 'number', name: 'coins', op: 'take', value: 5 }, give(1)] }, { text: 'No, thanks', steps: [] }] }], else: [say('Potions are 5 coins. Old Tobin pays well for lost things, I hear.')] }] }));
+    say('Potions, steel and yesterday’s bread. I buy things too.'), { do: 'shop', goods: [1, 2, 3, 5, 6, 7, 8, 9], sell: true, percent: 100 }] }));
   wood(p, tools); cave(p, tools); return p;
 }
 type Tools = (m: GameMap) => { put(l: Layer, c: number, r: number, x: number, y: number, w?: number, h?: number): void; lay(set: number, x: number, y: number, w: number, h: number, l?: Layer): void; join(): void };
