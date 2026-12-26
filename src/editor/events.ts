@@ -151,7 +151,7 @@ export function eventEditor(host: Host) {
       if (on) head.append(
         iconButton('Move up', UP, () => { if (i) { change(() => { list.splice(i - 1, 0, ...list.splice(i, 1)); }); again(); } }), iconButton('Move down', DOWN, () => { if (i < list.length - 1) { change(() => { list.splice(i + 1, 0, ...list.splice(i, 1)); }); again(); } }),
         iconButton('Copy', COPY, () => { clip = [structuredClone(s)]; host.say('Step copied. Paste it in any event.'); again(); }), iconButton('Remove', BIN, () => { change(() => { list.splice(i, 1); }); open = null; again(); }));
-      box.append(el('div', { className: 'step', 'data-step': idOf(s), 'data-do': s.do, tabIndex: -1 }, head, ...(def?.fields ?? []).filter(f => wanted(f, s)).flatMap(f => field(s, f))));
+      box.append(el('div', { className: 'step', 'data-step': idOf(s), 'data-do': s.do, tabIndex: -1 }, head, ...(def?.fields ?? []).filter(f => wanted(f, s)).flatMap(f => field(s, f)), ...(def?.note ? [el('p', { className: 'help flat', textContent: def.note })] : [])));
     });
     box.append(adder(list)); return box;
   }

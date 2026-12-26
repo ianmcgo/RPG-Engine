@@ -1,6 +1,7 @@
 import { explain, listed, mark } from './effects';
 import type { Game, Saved } from './play';
 import { roam } from './keys';
+import { PAGES } from './rules';
 import { does } from './shop';
 import { PARTY } from './party';
 import { Item, Self, acts, treats, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stats, needed, TOP } from './items';
@@ -9,8 +10,7 @@ export interface MenuHost {
   root: HTMLElement; game(): Game | null; icon(n: number): HTMLElement; face(look: number): HTMLElement; sound(kind: string): void;
   saves(): Promise<(Saved | null)[]>; save(slot: number, s: Saved): Promise<boolean>; load(s: Saved): void; closed(): void; /** Leaves the game for the title screen */ quit(): void;
 }
-type Tab = 'items' | 'equip' | 'status' | 'party' | 'save';
-const TABS: [Tab, string][] = [['items', 'Items'], ['equip', 'Equip'], ['status', 'Status'], ['party', 'Party'], ['save', 'Save']];
+type Tab = 'items' | 'equip' | 'status' | 'party' | 'save' | 'quit';
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 const span = (cls: string, text: string) => make('span', cls, text);
 export const clock = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}`;
@@ -20,6 +20,11 @@ export function gameMenu(host: MenuHost) {
   let open = false, tab: Tab = 'items', slot: Slot | null = null, picked: number | null = null, slots: (Saved | null)[] = [], sure = -1, told = '';
   /** Whose equipment and status is shown, the skill about to be used on someone, and who is about to change places */
   let at = 0, curing = 0, moving = 0;
+  /** Set while an event shows the save screen, with nothing else on it. Called once it closes. */
+  let done: (() => void) | null = null;
+  const off = (g: Game, k: string) => g.rules.hide.includes(k);
+  /** The pages there are now. Without Save, going back to the title needs a page of its own. */
+  const tabs = (g: Game): [Tab, string][] => done ? [['save', 'Save']] : [...PAGES.filter(([k]) => !off(g, k) && (k !== 'party' || g.party.all.length > 2)) as [Tab, string][], g.rules.save === 'any' || g.rules.save === 'maps' ? ['save', 'Save'] : ['quit', 'Quit']];
   const cmds = make('div', 'cmds'), side = make('div', 'side'), body = make('div', 'body'), box = make('div', 'box', make('div', 'left', cmds, side), body);
   host.root.append(box); host.root.hidden = true;
   const button = (cls: string, fn: () => void, ...kids: (Node | string)[]) => { const b = make('button', cls, ...kids); b.type = 'button'; b.onclick = fn; return b; };
@@ -32,13 +37,15 @@ export function gameMenu(host: MenuHost) {
   const row = (i: Item | undefined, name: string, end: string, fn: () => void, on = false) => { const b = button('row' + (on ? ' on' : ''), fn, i ? host.icon(i.icon) : make('span', 'noicon'), span('name', name), span('num', end)); return b; };
 
   function draw(focus?: string) {
-    const g = host.game(); if (!g || !open) return; const folk = g.party.all, me = folk[0], t = me.stats(), top = body.scrollTop; me.look = g.hero.look; if (!folk[at]) at = 0;
-    cmds.replaceChildren(...TABS.filter(([k]) => k !== 'party' || folk.length > 2).map(([k, n]) => { const b = button(tab === k ? 'on' : '', () => go(k), n); b.dataset.k = 'tab-' + k; return b; }), button('', close, 'Close'));
-    const money = g.money();
+    const g = host.game(); if (!g || !open) return; const folk = g.party.all, me = folk[0], top = body.scrollTop; me.look = g.hero.look; if (!folk[at]) at = 0;
+    cmds.replaceChildren(...tabs(g).map(([k, n]) => { const b = button(tab === k ? 'on' : '', () => go(k), n); b.dataset.k = 'tab-' + k; return b; }), button('', close, 'Close'));
+    const see = (k: string) => !off(g, k), money = see('money') && g.money(), who = see('who'), level = see('level');
+    const bars = (q: Self) => { const n = q.stats(); return [...(see('hp') ? [bar('HP', q.hp, n.hp, 'hp')] : []), ...(see('mp') ? [bar('MP', q.mp, n.mp, 'mp')] : [])]; };
     side.classList.toggle('many', folk.length > 1);
-    side.replaceChildren(...(folk.length > 1 ? [make('div', 'all', ...folk.slice(0, PARTY).map(q => { const n = q.stats(); return make('div', '', make('div', 'title', make('b', '', q.name), ...marks(q), span('', `Lv ${q.level}`)), bar('HP', q.hp, n.hp, 'hp'), bar('MP', q.mp, n.mp, 'mp')); }))] : [make('div', 'who', host.face(me.face), make('div', '', make('b', '', g.name), span('', `Level ${me.level}`), ...marks(me))), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp')]),
-      make('dl', '', ...([...(money ? [[money[0], String(money[1])]] : []), ['Place', g.map.name], ['Time', clock(g.time)]] as [string, string][]).flatMap(([a, b]) => [make('dt', '', a), make('dd', '', b)])));
-    body.replaceChildren(...({ items: drawItems, equip: drawEquip, status: drawStatus, party: drawParty, save: drawSave })[tab](g)); body.scrollTop = top;
+    side.replaceChildren(...(folk.length > 1 ? who || level || see('hp') || see('mp') ? [make('div', 'all', ...folk.slice(0, PARTY).map(q => make('div', '', make('div', 'title', make('b', '', q.name), ...marks(q), ...(level ? [span('', `Lv ${q.level}`)] : [])), ...bars(q))))] : [] : [...(who || level ? [make('div', 'who', ...(who ? [host.face(me.face)] : []), make('div', '', ...(who ? [make('b', '', g.name)] : []), ...(level ? [span('', `Level ${me.level}`)] : []), ...marks(me)))] : marks(me)), ...bars(me)]),
+      make('dl', '', ...([...(money ? [[money[0], String(money[1])]] : []), ...(see('place') ? [['Place', g.map.name]] : []), ...(see('time') ? [['Time', clock(g.time)]] : [])] as [string, string][]).flatMap(([a, b]) => [make('dt', '', a), make('dd', '', b)])));
+    if (!side.lastElementChild!.childElementCount) side.lastElementChild!.remove(); side.hidden = off(g, 'panel') || !side.childElementCount;
+    body.replaceChildren(...({ items: drawItems, equip: drawEquip, status: drawStatus, party: drawParty, save: drawSave, quit: () => [quit()] })[tab](g)); body.scrollTop = top;
     if (focus) (host.root.querySelector<HTMLElement>(`:is(${focus}):not(:disabled)`) ?? body.querySelector<HTMLElement>('.row.on') ?? body.querySelector<HTMLElement>('button') ?? cmds.querySelector<HTMLElement>('.on'))?.focus({ preventScroll: true });
   }
   /** Buttons to choose whose page this is. A party of one needs none. */
@@ -54,7 +61,7 @@ export function gameMenu(host: MenuHost) {
     /** Uses it, and then closes the menu if that starts something. */
     const use = (q: Self, focus: string) => { const i = now!, runs = acts(i); if (i.kind === 'use' && !q.use(i, runs)) { host.sound('bad'); return; } host.sound('good'); if (runs) { shut(); g.useItem(i); } else draw(focus); };
     const able = (q: Self) => acts(now!) || q.useful(now!);
-    const act = now && (now.kind !== 'key' || acts(now)) ? button('act', () => { if (now.kind === 'gear') { me.wear(now.slot, now.id); host.sound('blip'); picked = null; draw('.row'); } else use(me, '.act'); }, now.kind === 'gear' ? 'Wear it' : able(me) ? 'Use it' : 'No need now') : null;
+    const act = now && (now.kind === 'gear' ? !off(g, 'equip') : now.kind !== 'key' || acts(now)) ? button('act', () => { if (now.kind === 'gear') { me.wear(now.slot, now.id); host.sound('blip'); picked = null; draw('.row'); } else use(me, '.act'); }, now.kind === 'gear' ? 'Wear it' : able(me) ? 'Use it' : 'No need now') : null;
     if (act && now!.kind === 'use') act.disabled = !able(me);
     const folk = g.party.all, health = (q: Self) => { const t = q.stats(); const ill = q.state.filter(e => now!.cures?.includes(e.id)); return ill.length ? listed(ill.map(e => e.name)) : !now!.hp && now!.mp ? `${q.mp}/${t.mp} MP` : `${q.hp}/${t.hp} HP`; };
     const all = folk.length > 1 && act && (now!.kind === 'gear' || treats(now!)) ? now!.kind === 'gear' ? forWhom(folk, () => true, q => { q.wear(now!.slot, now!.id); host.sound('blip'); told = `${q.name} wears it now.`; picked = null; draw('.row'); }, q => STATS.filter(s => q.stats({ ...q.worn, [now!.slot]: now!.id })[s] !== q.stats()[s]).map(s => `${STAT_NAMES[s]} ${signed(q.stats({ ...q.worn, [now!.slot]: now!.id })[s] - q.stats()[s])}`).join(', ') || 'No change') : forWhom(folk, able, q => use(q, `[data-k="w${folk.indexOf(q)}"],.act`), health) : null;
@@ -96,19 +103,20 @@ export function gameMenu(host: MenuHost) {
     })), make('p', 'does', moving ? `Who changes places with ${folk[moving].name}?` : `Tap someone to change the order. The first ${PARTY} fight, and monsters go for the ones in front more often.`)];
   }
   function drawSave(g: Game) {
-    const when = (s: Saved) => new Date(s.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const when = (s: Saved) => new Date(s.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), may = !!done || g.maySave;
     return [make('div', 'list one', ...slots.map((s, n) => {
       const put = button('act', async () => { if (s && sure !== n) { sure = n; draw(`[data-k="s${n}"]`); return; } sure = -1; const v = g.snapshot(); if (await host.save(n, v)) { slots[n] = v; host.sound('good'); told = 'Saved.'; } else { host.sound('bad'); told = 'This browser is blocking storage, so it was not saved.'; } draw(`[data-k="s${n}"]`); }, s && sure === n ? 'Replace it?' : 'Save'); put.dataset.k = 's' + n;
-      return make('div', 'slot', make('div', '', make('b', '', s ? `${s.place}, level ${s.level}` : `Slot ${n + 1} is empty`), span('', s ? `${clock(s.time)} played, ${when(s)}` : '')), ...(s ? [button('act', () => { host.sound('open'); shut(); host.load(s); }, 'Load')] : []), put);
-    })), make('p', 'does', told || 'Saves are kept in this browser.'), quit()];
+      return make('div', 'slot', make('div', '', make('b', '', s ? off(g, 'level') ? s.place : `${s.place}, level ${s.level}` : `Slot ${n + 1} is empty`), span('', s ? `${clock(s.time)} played, ${when(s)}` : '')), ...(s ? [button('act', () => { host.sound('open'); shut(); host.load(s); }, 'Load')] : []), ...(may ? [put] : []));
+    })), make('p', 'does', told || (may ? 'Saves are kept in this browser.' : 'You can’t save here.')), ...(done ? [] : [quit()])];
   }
   function go(k: Tab) { tab = k; curing = moving = 0; slot = null; picked = null; sure = -1; told = ''; body.scrollTop = 0; host.sound('blip'); draw(k === 'status' && host.game()!.party.all.length < 2 ? `[data-k="tab-${k}"]` : '.body button'); }
-  function shut() { open = false; host.root.hidden = true; const g = host.game(); if (g) g.halted = false; host.closed(); }
+  function shut() { open = false; host.root.hidden = true; const g = host.game(); if (g) g.halted = false; const then = done; done = null; host.closed(); then?.(); }
   function close() { host.sound('step'); shut(); }
-  function show() {
-    const g = host.game(); if (!g || open || !g.calm) return false;
-    open = true; tab = 'items'; at = curing = moving = 0; slot = null; picked = null; told = ''; sure = -1; g.halt(); host.root.hidden = false; host.sound('open'); draw('[data-k="tab-items"]');
-    host.saves().then(s => { slots = s; if (tab === 'save') draw(); }); return true;
+  /** With `then`, an event shows only the save screen, and that is called once the player leaves it. */
+  function show(then?: () => void) {
+    const g = host.game(); if (!g || open || !then && !g.calm) return false;
+    open = true; done = then ?? null; tab = tabs(g)[0][0]; at = curing = moving = 0; slot = null; picked = null; told = ''; sure = -1; if (!done) g.halt(); host.root.hidden = false; host.sound('open'); draw(`[data-k="tab-${tab}"]`);
+    host.saves().then(s => { slots = s; if (open && tab === 'save') draw(done ? '[data-k=s0]' : `[data-k="tab-save"]`); }); return true;
   }
   /** One step back, and out of the menu from the list of commands. */
   function back() {

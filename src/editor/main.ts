@@ -4,7 +4,7 @@ import { Art, MapView, loadImage } from '../engine/render';
 import { joined, joinSet, kinOf, PATCH } from '../engine/join';
 import { compare, type Step } from '../engine/steps';
 import type { Game, Start, Saved } from '../engine/play';
-import { upgrade, blankProject, sampleProject, newMap, newEvent, Kind, CHEST } from '../starter/sample';
+import { upgrade, blankProject, sampleProject, newMap, newEvent, Kind, CHEST, SAVE_POINT } from '../starter/sample';
 import { detect, guessSolid, tileCount, Grid, Pixels } from './detect';
 import { edgeFinder } from './joins';
 import { moveFinder, moveSheet } from './moves';
@@ -26,6 +26,7 @@ import { starterEffects, starterMonsters, starterSkills } from '../starter/monst
 import { gameShell } from '../engine/shell';
 import { starterItems, starterKit } from '../starter/items';
 import { titleSheet } from './titles';
+import { rulesLine, rulesSheet } from './rules';
 import { musicScreens } from './music';
 import { scoreMaps } from '../engine/music';
 import { shareSheet } from './share';
@@ -101,14 +102,14 @@ const pictures: string[] = [], picture = (url: string) => { const n = pictures.i
 /** Small settings (characters, tilesets, name) are undone by keeping a copy from before and after. */
 function edit(fn: () => void, merge = '') {
   // Pictures stay out of the copies and leave a number behind, because they are long.
-  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, friends: p.friends, trail: p.trail, grows: p.grows, skills: p.skills, effects: p.effects, vars: p.vars, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), films: p.films.map(f => ({ ...f, data: picture(f.data) })), pics: p.pics.map(f => ({ ...f, data: picture(f.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
+  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, friends: p.friends, trail: p.trail, grows: p.grows, skills: p.skills, effects: p.effects, vars: p.vars, menu: p.menu, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), films: p.films.map(f => ({ ...f, data: picture(f.data) })), pics: p.pics.map(f => ({ ...f, data: picture(f.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music, saves: q.saves })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
   const images = new Map(p.tilesets.map(t => [t.id, t.image]));
   const before = snap(); fn(); p.tilesets.forEach(t => images.set(t.id, t.image)); let after = snap();
   if (before === after) return;
   art.beasts(p); art.gallery(p);
   const back = (s: string) => {
     const d = JSON.parse(s); d.tilesets.forEach((t: Tileset) => { t.image = images.get(t.id)!; });
-    p.name = d.name; p.hero = d.hero; p.items = d.items; p.friends = d.friends; if (d.trail === false) p.trail = false; else delete p.trail; if (d.grows === false) p.grows = false; else delete p.grows; p.skills = d.skills; p.effects = d.effects; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; if (q.music === undefined) delete mine.music; else mine.music = q.music; } }
+    p.name = d.name; p.menu = d.menu; p.hero = d.hero; p.items = d.items; p.friends = d.friends; if (d.trail === false) p.trail = false; else delete p.trail; if (d.grows === false) p.grows = false; else delete p.grows; p.skills = d.skills; p.effects = d.effects; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; if (q.saves) mine.saves = true; else delete mine.saves; if (q.music === undefined) delete mine.music; else mine.music = q.music; } }
     p.music = d.music; p.clips = d.clips.map((c: { data: number }) => ({ ...c, data: pictures[c.data] })); p.films = d.films.map((f: { data: number }) => ({ ...f, data: pictures[f.data] })); p.pics = d.pics.map((f: { data: number }) => ({ ...f, data: pictures[f.data] })); art.gallery(p);
     chosen = chosen && ('id' in chosen ? m.events.find(c => c.id === (chosen as GameEvent).id) ?? null : p.hero); art.joins(p); mend(); view.refresh(); drawAll();
   };
@@ -510,6 +511,7 @@ function drawPerson() {
     ['Your own picture', 'An item, or anything you upload', () => pics.pick(1, (look, name) => add(name, { look }))],
     ['Monster', 'Fights when touched', () => { const foe = p.monsters[0] ?? p.monsters.find(q => q.id === monsters.add())!; add(foe.name, { look: BEAST + foe.id, trigger: 'touch', wander: true, steps: [{ do: 'battle', foes: [foe.id], run: true, lose: 'over', win: [{ do: 'remove' }], lost: [] }] }); }],
     ['Shop', 'Someone who buys and sells', () => add('Shopkeeper', { look: 3, steps: [{ do: 'say', text: 'Have a look around.' }, { do: 'shop', goods: p.items.filter(i => i.kind === 'use' && i.price > 0).slice(0, 4).map(i => i.id), sell: true, percent: 100 }] })],
+    ['Save point', 'Opens the save screen', () => add('Save point', { tile: SAVE_POINT, steps: [{ do: 'save' }] })],
     ['Party member', 'Joins the player', () => { const f = p.friends.find(q => !q.start && !p.maps.some(o => JSON.stringify(o.events).includes(`"op":"join","who":${q.id},`))) ?? p.friends.find(q => q.id === friends.add())!;
       add(f.name, { look: f.look, steps: [{ do: 'ask', text: 'Can I come with you?', options: [{ text: 'Yes', steps: [{ do: 'party', op: 'join', who: f.id, tell: true }, { do: 'remove' }] }, { text: 'Not now', steps: [{ do: 'say', text: 'I’ll be here.' }] }] }] }); }],
     ['Scene', 'Starts by itself on this map', () => add('Scene', { trigger: 'start', steps: [{ do: 'if', test: { test: 'first' }, then: [], else: [] }] })],
@@ -657,6 +659,7 @@ function projectSheet() {
   const vars = known(p);
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'Maps' }), list, el('button', { className: 'soft', textContent: 'New map', onclick: newMapSheet }),
     el('h2', { textContent: 'Title screen' }), el('p', { className: 'help flat', textContent: 'The first thing a player sees, with your game’s name, New game and Continue.' }), el('button', { className: 'soft', textContent: 'Edit title screen', onclick: titles }),
+    el('h2', { textContent: 'In-game menu' }), el('p', { className: 'help flat', textContent: rulesLine(p) }), el('button', { className: 'soft', textContent: 'Edit menu and saving', onclick: () => { rulesSheet({ p: () => p, dlg, edit, back: projectSheet }); dlg.scrollTop = 0; } }),
     el('h2', { textContent: 'Music and sounds' }), el('p', { className: 'help flat', textContent: 'What plays on the title screen, in battles and at the end, and files of your own.' }), el('button', { className: 'soft', textContent: 'Edit music and sounds', onclick: music.sheet }),
     el('h2', { textContent: 'GIFs and videos' }), el('p', { className: 'help flat', textContent: p.films.length ? `${p.films.slice(0, 6).map(f => f.name).join(', ')}${p.films.length > 6 ? ` and ${p.films.length - 6} more` : ''}.` : 'Your own GIFs and MP4s, for events to show.' }), el('button', { className: 'soft', textContent: 'Edit GIFs and videos', onclick: films.sheet }),
     el('h2', { textContent: 'Items' }), el('p', { className: 'help flat', textContent: p.items.length ? `${p.items.slice(0, 6).map(i => i.name).join(', ')}${p.items.length > 6 ? ` and ${p.items.length - 6} more` : ''}. What the player starts with is in the Events tool, on the player.` : 'Potions, swords, keys and anything else the player can carry.' }), el('button', { className: 'soft', textContent: 'Edit items', onclick: items.list }),
@@ -675,7 +678,7 @@ function mapSheet() {
   const name = el('input', { id: 'mname', value: m.name, maxLength: 40, oninput: () => { edit(() => { m.name = name.value || 'Map'; }, 'map' + m.id); $('title').textContent = m.name; } }), w = size('mw', m.w), h = size('mh', m.h), err = sizeError(), q = m;
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'This map' }), el('label', {}, 'Name', name),
     el('div', { className: 'row' }, el('label', {}, 'Width', w), el('label', {}, 'Height', h), el('button', { className: 'soft', textContent: 'Resize', onclick: () => { const s = sized(w, h, err); if (s) { resize(s[0], s[1]); close(); } } })), err,
-    el('div', { className: 'when' }, el('span', { textContent: 'Music' }), music.song(q.music ?? 'keep', v => edit(() => { if (v === 'keep') delete q.music; else q.music = v; }), 'Music', [['keep', 'Keep what was playing'], ['', 'Silence']], v => v === 'keep' ? '' : v)), monsters.wild(q),
+    el('div', { className: 'when' }, el('span', { textContent: 'Music' }), music.song(q.music ?? 'keep', v => edit(() => { if (v === 'keep') delete q.music; else q.music = v; }), 'Music', [['keep', 'Keep what was playing'], ['', 'Silence']], v => v === 'keep' ? '' : v)), ...(p.menu.save === 'maps' ? [el('label', { className: 'check' }, el('input', { type: 'checkbox', id: 'msaves', checked: !!q.saves, onchange: (e: Event) => { const on = (e.target as HTMLInputElement).checked; edit(() => { if (on) q.saves = true; else delete q.saves; }); } }), 'The player can save here')] : []), monsters.wild(q),
     el('div', { className: 'end' }, el('button', { className: 'soft', textContent: 'Copy map', onclick: () => { const c = { ...structuredClone(q), id: nextId(p.maps), name: q.name + ' copy' }; addMap(c); close(); open(c); } }),
       ...(p.maps.length > 1 ? [el('button', { className: 'soft bad', textContent: 'Delete map', onclick: () => { close(); removeMap(q); if (p.maps.includes(q)) return; say(`${q.name} is gone. Undo brings it back.`); } })] : []), el('button', { className: 'go', textContent: 'Done', onclick: close }))));
 }

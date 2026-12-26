@@ -26,6 +26,7 @@ Build first, then run a test from this folder, such as `node test/story.test.mjs
 ## Layout
 
 - `src/engine/moves.ts`: tiles that move, such as water (`moves` on a tileset). `src/editor/moves.ts` finds the frames in an imported sheet
+- `src/engine/rules.ts`: which parts of the in-game menu are shown and where the player can save (`menu` on the project, `saves` on a map). Set in `src/editor/rules.ts`
 - `src/editor/`: the map, event, item, monster and plugin editors
 - `src/engine/`: the game itself
 - `src/player/`: the page that a shared game runs in. `build.mjs` builds it first and puts it inside the editor, which fills in the project
