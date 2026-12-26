@@ -2,15 +2,15 @@ import type { Dir } from './project';
 
 /** What an event does, one step after another. Adding an entry to STEPS adds a step to the engine and to the editor. */
 export interface Step { do: string; [key: string]: unknown }
-export type Cond = { test: 'switch'; name: string; is: boolean } | { test: 'number'; name: string; op: Op; value: number | string } | { test: 'item'; item: number; count: number } | { test: 'first' };
+export type Cond = { test: 'switch'; name: string; is: boolean } | { test: 'number'; name: string; op: Op; value: number | string } | { test: 'item'; item: number; count: number } | { test: 'party'; who: number; is: boolean } | { test: 'first' };
 export type Op = '=' | '≠' | '>' | '≥' | '<' | '≤';
 export const OPS: Op[] = ['≥', '=', '≠', '>', '<', '≤'];
 export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : op === '≠' ? a !== b : op === '>' ? a > b : op === '≥' ? a >= b : op === '<' ? a < b : a <= b;
 export interface Option { text: string; steps: Step[] }
 
 /** How the editor shows one value of a step. */
-export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'goods';
-export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean }
+export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'goods' | 'friend';
+export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean }
 
 /** What a step may ask the running game to do. */
 export interface Play {
@@ -21,14 +21,17 @@ export interface Play {
   go(map: number, x: number, y: number, dir: Dir | ''): void; fade(dark: boolean): void; readonly fading: boolean;
   walk(who: string, d: Dir): boolean; walking(who: string): boolean; turn(who: string, d: Dir | 'player'): void;
   look(n: number): void; remove(): void; shake(seconds: number): void;
-  give(item: number, count: number): string; heal(what: 'hp' | 'mp' | 'full', n: number): void; gain(n: number): number; readonly level: number;
+  give(item: number, count: number): string; heal(what: 'hp' | 'mp' | 'full', n: number): void; /** Gives back what to tell the player */ gain(n: number): string[];
   /** Runs a fight and says how it went. With `over`, losing ends the game instead. */
   fight(foes: number[], canRun: boolean, over: boolean): Generator<Wait, 'won' | 'lost' | 'ran', void>;
   /** Opens a shop until the player leaves, and says how many things were bought. `percent` is how its prices compare to the usual ones. */
   shop(goods: number[], sells: boolean, percent: number): Generator<Wait, number, void>;
-  teach(skill: number): string;
   /** Ends the game: the credits roll, and then the title comes back. */
   finish(title: string, text: string): Generator<Wait, void, void>;
+  /** Gives back the name of the skill, and whoever learned it unless that is the player on their own. */
+  teach(skill: number, who: number): [string, string] | null;
+  /** Gives back their name, or nothing if that changed nothing. */
+  company(who: number, join: boolean): string;
   readonly me: string;
   /** Runs a step that a plugin added */
   plugin(id: number, key: string, s: Step, all: (steps: Step[]) => Run): Run;
@@ -94,7 +97,7 @@ export const STEPS: Record<string, StepDef> = {
   },
   xp: {
     label: 'Give experience', words: 'xp level up exp reward', fields: [{ key: 'value', kind: 'value', label: 'How much', min: 0, max: 99999 }], make: () => ({ do: 'xp', value: 10 }),
-    *run(s, g) { if (g.gain(g.value(s.value))) { g.speak('', `Level up! You are level ${g.level} now.`); yield { until: () => !g.speaking }; } },
+    *run(s, g) { const told = g.gain(g.value(s.value)); for (let i = 0; i < told.length; i += 4) { g.speak('', told.slice(i, i + 4).join('\n')); yield { until: () => !g.speaking }; } },
   },
   shop: {
     label: 'Shop', words: 'buy sell store merchant trade market price',
@@ -109,9 +112,15 @@ export const STEPS: Record<string, StepDef> = {
     // Running away ends the event, so nothing after the fight happens as if it was won.
     *run(s, g, all) { const how = yield* g.fight((s.foes ?? []) as number[], String(s.run) !== 'false', s.lose !== 'on'); return how === 'ran' ? 'stop' : yield* all(list(how === 'won' ? s.win : s.lost)); },
   },
+  party: {
+    label: 'Party', words: 'join leave member friend companion team ally recruit',
+    fields: [{ key: 'op', kind: 'pick', label: 'Join or leave', from: [['join', 'Joins the party'], ['leave', 'Leaves the party']] }, { key: 'who', kind: 'friend', label: 'Who' }, { key: 'tell', kind: 'pick', label: 'Message', from: [[true, 'Say so'], [false, 'Say nothing']] }],
+    make: () => ({ do: 'party', op: 'join', who: 0, tell: true }),
+    *run(s, g) { const name = g.company(Number(s.who), s.op !== 'leave'); if (name && String(s.tell) !== 'false') { g.speak('', s.op === 'leave' ? `${name} left the party.` : `${name} joined the party!`); yield { until: () => !g.speaking }; } },
+  },
   teach: {
-    label: 'Teach skill', words: 'learn magic spell ability', fields: [{ key: 'skill', kind: 'skill', label: 'Skill' }], make: () => ({ do: 'teach', skill: 0 }),
-    *run(s, g) { const name = g.teach(Number(s.skill)); if (name) { g.speak('', `Learned ${name}!`); yield { until: () => !g.speaking }; } },
+    label: 'Teach skill', words: 'learn magic spell ability', fields: [{ key: 'who', kind: 'friend', label: 'Who learns it', hero: true }, { key: 'skill', kind: 'skill', label: 'Skill' }], make: () => ({ do: 'teach', who: 0, skill: 0 }),
+    *run(s, g) { const did = g.teach(Number(s.skill), Number(s.who ?? 0)); if (did) { g.speak('', did[1] ? `${did[1]} learned ${did[0]}!` : `Learned ${did[0]}!`); yield { until: () => !g.speaking }; } },
   },
   go: {
     label: 'Go to map', words: 'transfer teleport door enter exit move player',
@@ -179,7 +188,7 @@ export function visit(steps: Step[], fn: (s: Step) => void) {
 }
 /** Every place a switch or number is named, with a way to rename it there. */
 export function names(steps: Step[], when: Cond[], fn: (kind: 'switch' | 'number', name: string, put: (n: string) => void) => void) {
-  const cond = (c: Cond) => { if (c.test === 'first' || c.test === 'item') return; fn(c.test, c.name, n => { c.name = n; }); if (c.test === 'number' && typeof c.value === 'string') fn('number', c.value, n => { c.value = n; }); };
+  const cond = (c: Cond) => { if (c.test === 'first' || c.test === 'item' || c.test === 'party') return; fn(c.test, c.name, n => { c.name = n; }); if (c.test === 'number' && typeof c.value === 'string') fn('number', c.value, n => { c.value = n; }); };
   when.forEach(cond);
   visit(steps, s => { for (const f of STEPS[s.do]?.fields ?? []) {
     if (f.kind === 'switch' || f.kind === 'number') fn(f.kind, String(s[f.key] ?? ''), n => { s[f.key] = n; });

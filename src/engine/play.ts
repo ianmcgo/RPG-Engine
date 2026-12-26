@@ -3,6 +3,7 @@ import { Project, GameMap, GameEvent, Dir, Tileset, Trigger, flagSets, isSolid, 
 import { Art, MapView } from './render';
 import { DIRS, Draw, Cmd, OpCall, Runner } from './plugins';
 import { Self } from './items';
+import { PARTY, Party, PackedParty } from './party';
 import { Battle, Result } from './battle';
 import { BEAST, Scene } from './foes';
 import type { Bout } from './fight';
@@ -35,7 +36,7 @@ export interface Options { manual?: boolean }
 interface Running { who: Actor; run: Run; wait: Wait | null; step: Step | null }
 export interface Start { map: number; x: number; y: number; dir?: Dir; saved?: Saved }
 /** A saved game: everything that changes while playing. */
-export interface Saved { v: 1; at: number; place: string; level: number; time: number; map: number; x: number; y: number; dir: Dir; switches: [string, boolean][]; numbers: [string, number][]; done: string[]; gone: string[]; looks: [string, number][]; armed: number[]; hero: number; self: ReturnType<Self['pack']> }
+export interface Saved { v: 1; at: number; place: string; level: number; time: number; map: number; x: number; y: number; dir: Dir; switches: [string, boolean][]; numbers: [string, number][]; done: string[]; gone: string[]; looks: [string, number][]; armed: number[]; hero: number; self: ReturnType<Self['pack']>; party?: PackedParty }
 
 /** Names under which people keep money */
 const MONEY = /^(coins?|gold|money|cash|gil)$/i;
@@ -54,7 +55,9 @@ export class Game implements Play {
   private once = false;
 
   map!: GameMap;
-  hero: Actor; self: Self;
+  hero: Actor; /** The player */ self: Self; /** Everyone who travels along, the player first */ party: Party;
+  /** The squares the player walked over last, newest first, for the ones who walk behind */
+  private trail: [number, number][] = [];
   /** The fight that is on, which covers the map */
   fighting: Bout | null = null; private steps = 0;
   /** The shop that is open */
@@ -74,13 +77,13 @@ export class Game implements Play {
     const h = p.hero, at = start ?? h;
     this.hero = { key: '', ev: null, look: h.look, tile: 0, x: at.x, y: at.y, dir: start?.dir ?? h.dir, t: 0, moving: false, walked: 0, wait: 0, there: true };
     this.flags = flagSets(p); this.sets = new Map(p.tilesets.map(t => [t.id, t]));
-    this.self = new Self(p.items, h.kit, p.skills);
+    this.party = new Party(p); this.self = this.party.lead;
     const s = start?.saved, first = starts(p); this.switches = new Map(first.switches); this.numbers = new Map(first.numbers);
-    if (s) { /* Variables added since the game was saved keep their start. */ for (const [n, on] of s.switches) this.switches.set(n, on); for (const [n, v] of s.numbers) this.numbers.set(n, v); this.done = new Set(s.done); this.gone = new Set(s.gone); this.looks = new Map(s.looks); this.time = s.time; this.hero.look = s.hero; this.self.unpack(s.self); }
+    if (s) { /* Variables added since the game was saved keep their start. */ for (const [n, on] of s.switches) this.switches.set(n, on); for (const [n, v] of s.numbers) this.numbers.set(n, v); this.done = new Set(s.done); this.gone = new Set(s.gone); this.looks = new Map(s.looks); this.time = s.time; this.hero.look = s.hero; this.party.unpack(s.self, s.party); }
     this.enter(at.map); if (s) this.armed = new Set(s.armed);
     this.hero.x = Math.min(this.hero.x, this.map.w - 1); this.hero.y = Math.min(this.hero.y, this.map.h - 1);
     this.runners = p.plugins.filter(g => g.on).map(g => new Runner(g.id, g.code, g.values, { cmd: (r, c) => this.command(r, c), fault: (r, m) => { this.note(`Plugin ${g.meta.name} stopped: ${m}`); hooks.fault?.(r.id, m); } }));
-    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m.count(i.id) })), self: { level: m.level, hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
+    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m.count(i.id) })), party: this.party.all.map(q => { const t = q.stats(); return { id: q.id, name: q.name, look: q.look, level: q.level, hp: q.hp, mp: q.mp, maxHp: t.hp, maxMp: t.mp }; }), friends: p.friends.map(f => ({ id: f.id, name: f.name })), self: { level: m.level, hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
     const o = { signal: this.off.signal };
     if (options.manual) return;
     addEventListener('keydown', e => {
@@ -178,7 +181,8 @@ export class Game implements Play {
       case 'add': this.setNumber(String(a), (this.numbers.get(String(a)) ?? 0) + Number(b)); break;
       case 'give': { const i = this.self.item(a); if (i) this.give(i.id, Number(b)); else this.note(`There is no item called ${String(a)}`); break; }
       case 'heal': this.heal(b === 'mp' ? 'mp' : 'hp', Number(a)); break;
-      case 'xp': this.gain(Number(a)); break;
+      case 'xp': { const told = this.gain(Number(a)); if (told.length) this.hooks.hint?.(told[0]); break; }
+      case 'party': { const f = this.party.friend(a); if (f) this.member(f.id, !!b); else this.note(`There is nobody called ${String(a)} who could join`); break; }
       case 'speed': r.speed = Math.max(0.1, Math.min(4, Number(a))); break;
       case 'freeze': r.frozen = !!a; break;
       case 'shake': this.shake(Math.min(10, Number(a))); break;
@@ -273,7 +277,7 @@ export class Game implements Play {
   /** The game's money, if it keeps any under a usual name */
   money(): [string, number] | null { const hit = [...this.numbers].find(([n]) => MONEY.test(n)); return hit ? [hit[0][0].toUpperCase() + hit[0].slice(1), hit[1]] : null; }
   snapshot(): Saved {
-    const h = this.hero; return { v: 1, at: Date.now(), place: this.map.name, level: this.self.level, time: this.time, map: this.map.id, x: h.x, y: h.y, dir: h.dir, switches: [...this.switches], numbers: [...this.numbers], done: [...this.done], gone: [...this.gone], looks: [...this.looks], armed: [...this.armed], hero: h.look, self: this.self.pack() };
+    const h = this.hero; return { v: 1, at: Date.now(), place: this.map.name, level: this.self.level, time: this.time, map: this.map.id, x: h.x, y: h.y, dir: h.dir, switches: [...this.switches], numbers: [...this.numbers], done: [...this.done], gone: [...this.gone], looks: [...this.looks], armed: [...this.armed], hero: h.look, self: this.self.pack(), party: this.party.pack() };
   }
 
   // ---- Battles
@@ -290,19 +294,19 @@ export class Game implements Play {
   *fight(ids: number[], canRun: boolean, over: boolean): Generator<Wait, Result, void> {
     const foes = ids.map(id => this.p.monsters.find(m => m.id === id)).filter(m => !!m); if (!foes.length) { this.note('Skipped a battle without monsters'); return 'won'; }
     if (!this.hooks.battle) return 'won';
-    this.held = []; this.hooks.sound?.('hit'); this.shake(0.3); this.fade(true); yield { until: () => !this.fading };
-    const before = this.self.pack(), start = () => new Battle(this.self, foes, this.p.skills, canRun), v = this.map.ground[this.hero.y * this.map.w + this.hero.x], floor = document.createElement('canvas'); floor.width = floor.height = 16; if (v) this.art.tile(floor.getContext('2d')!, this.sets, v, 0, 0, 16);
+    this.held = []; this.self.look = this.hero.look; this.hooks.sound?.('hit'); this.shake(0.3); this.fade(true); yield { until: () => !this.fading };
+    const before = this.self.pack(), had = this.party.pack(), start = () => new Battle(this.party.front, foes, this.p.skills, canRun), v = this.map.ground[this.hero.y * this.map.w + this.hero.x], floor = document.createElement('canvas'); floor.width = floor.height = 16; if (v) this.art.tile(floor.getContext('2d')!, this.sets, v, 0, 0, 16);
     const bout: Bout = {
-      battle: start(), scene: this.setting, floor: v ? floor : null, name: this.name, look: this.hero.look, over, close: () => { this.fighting = null; }, retry: () => { this.self.unpack(before); this.self.full(); return start(); },
+      battle: start(), scene: this.setting, floor: v ? floor : null, over, close: () => { this.fighting = null; }, retry: () => { this.party.unpack(before, had); this.party.full(); return start(); },
       reward: () => {
-        const w = bout.battle.spoils(), out: string[] = [], purse = this.purse(), knew = new Set(this.self.known), up = this.self.gain(w.xp); if (w.coins) this.setNumber(purse, (this.numbers.get(purse) ?? 0) + w.coins);
+        const w = bout.battle.spoils(), out: string[] = [], purse = this.purse(); this.party.rise(); const ups = this.party.gain(w.xp); if (w.coins) this.setNumber(purse, (this.numbers.get(purse) ?? 0) + w.coins);
         const got = [w.xp && `${w.xp} experience`, w.coins && `${w.coins} ${purse}`].filter(Boolean).join(' and '); if (got) out.push(`Got ${got}.`);
         for (const id of w.items) { const i = this.self.item(id); if (i) { this.self.give(id, 1); out.push(`Found ${i.name}.`); } }
-        if (up) out.push(`You are level ${this.self.level} now!`); for (const s of this.self.known) if (!knew.has(s)) out.push(`Learned ${s.name}.`); this.appear(); return out;
+        out.push(...ups); this.appear(); return out;
       },
     };
     this.fighting = bout; this.note(`Battle: ${foes.map(m => m.name).join(', ')}`); this.hooks.battle(bout); yield { until: () => !this.fighting };
-    const how = bout.battle.result ?? 'won'; if (how === 'lost') { this.self.heal('hp', 1); } this.note(`Battle ${how}`); this.fade(false); yield { until: () => !this.fading }; return how;
+    const how = bout.battle.result ?? 'won'; this.party.rise(); this.note(`Battle ${how}`); this.fade(false); yield { until: () => !this.fading }; return how;
   }
   *shop(ids: number[], sells: boolean, percent: number): Generator<Wait, number, void> {
     const goods = ids.map(id => this.self.item(id)).filter(i => !!i).map(item => ({ item, price: Math.max(0, Math.round(item.price * percent / 100)) }));
@@ -311,7 +315,13 @@ export class Game implements Play {
     const v: Visit = { name: this.me, look: who && !who.tile && who.look < BEAST ? who.look : -1, goods, sells, self: this.self, coin, money, pay: n => this.setNumber(coin, money() + n), bought: 0, close: () => { this.shopping = null; this.appear(); } };
     this.held = []; this.shopping = v; this.note('Shop opened'); this.hooks.shop(v); yield { until: () => !this.shopping }; this.note(`Shop closed, ${v.bought} bought`); return v.bought;
   }
-  teach(id: number) { const s = this.p.skills.find(q => q.id === id); if (!s) { this.note('That skill no longer exists'); return ''; } this.self.taught.add(id); this.self.marks++; this.hooks.sound?.('good'); return s.name; }
+  teach(id: number, who: number): [string, string] | null {
+    const s = this.p.skills.find(q => q.id === id), to = this.party.all.find(q => q.id === who); if (!s) { this.note('That skill no longer exists'); return null; } if (!to) { this.note('Whoever should learn that is not in the party'); return null; }
+    to.taught.add(id); this.self.marks++; this.hooks.sound?.('good'); return [s.name, this.party.all.length > 1 ? to.name : ''];
+  }
+  /** Lets someone join or leave, from a plugin or a step. */
+  private member(id: number, on: boolean) { if (on === this.party.has(id)) return false; if (on) this.party.join(id); else this.party.leave(id); this.appear(); return true; }
+  company(id: number, on: boolean) { const f = this.p.friends.find(q => q.id === id); if (!f) { this.note('That person no longer exists'); return ''; } if (!this.member(id, on)) { this.note(`${f.name} is ${on ? 'already' : 'not'} in the party`); return ''; } this.note(`${f.name} ${on ? 'joined' : 'left'}`); this.hooks.sound?.(on ? 'good' : 'step'); return f.name; }
 
   *finish(title: string, text: string): Generator<Wait, void, void> {
     this.note('The game ended'); if (!this.hooks.end) return;
@@ -320,13 +330,13 @@ export class Game implements Play {
 
   // ---- What steps can do
   give(id: number, n: number) { const i = this.self.item(id); if (!i) { this.note('That item no longer exists'); return ''; } this.self.give(i.id, n); this.note(`${i.name}: ${this.self.count(i.id)}`); if (n > 0) this.hooks.sound?.('coin'); this.appear(); return i.name; }
-  heal(what: 'hp' | 'mp' | 'full', n: number) { if (what === 'full') this.self.full(); else this.self.heal(what, n); if (n < 0 && what === 'hp') { this.shake(0.25); this.hooks.sound?.('hit'); } else this.hooks.sound?.('good'); this.note(`HP ${this.self.hp}, MP ${this.self.mp}`); }
-  gain(n: number) { const up = this.self.gain(n); this.note(`${n} experience`); if (up) { this.hooks.sound?.('good'); this.hooks.hint?.(`Level ${this.self.level}!`); } return up; }
-  get level() { return this.self.level; }
+  heal(what: 'hp' | 'mp' | 'full', n: number) { if (what === 'full') this.party.full(); else for (const q of this.party.all) q.heal(what, n); if (n < 0 && what === 'hp') { this.shake(0.25); this.hooks.sound?.('hit'); } else this.hooks.sound?.('good'); this.note(`HP ${this.self.hp}, MP ${this.self.mp}`); }
+  gain(n: number) { const told = this.party.gain(n); this.note(`${n} experience`); if (told.length) this.hooks.sound?.('good'); return told; }
   text(s: string) { return s.replace(/\{([^{}\n]+)\}/g, (_, n) => n === 'player' ? this.p.hero.name : String(this.numbers.get(n) ?? 0)); }
   value(v: unknown) { return typeof v === 'number' ? v : this.numbers.get(String(v)) ?? 0; }
   test(c: Cond): boolean {
     if (c.test === 'first') return !!this.now && !this.done.has(this.now.who.key);
+    if (c.test === 'party') return this.party.has(c.who) === c.is;
     if (c.test === 'item') return this.self.count(c.item) >= c.count;
     if (c.test === 'switch') return this.getSwitch(c.name) === c.is;
     return compare(this.value(c.name), c.op, this.value(c.value));
@@ -342,7 +352,7 @@ export class Game implements Play {
   go(map: number, x: number, y: number, dir: Dir | '') {
     if (!this.p.maps.some(m => m.id === map)) { this.note('That map no longer exists, so the player stayed here'); return; }
     if (map !== this.map.id) { if (this.now) this.done.add(this.now.who.key); this.enter(map); }
-    Object.assign(this.hero, { x: Math.min(x, this.map.w - 1), y: Math.min(y, this.map.h - 1), moving: false, t: 0 }); if (dir) this.hero.dir = dir;
+    Object.assign(this.hero, { x: Math.min(x, this.map.w - 1), y: Math.min(y, this.map.h - 1), moving: false, t: 0 }); if (dir) this.hero.dir = dir; this.trail = [];
     this.note(`Went to ${this.map.name}`);
   }
   fade(dark: boolean) { this.darkTo = dark ? 1 : 0; }
@@ -373,6 +383,7 @@ export class Game implements Play {
     if (!a.moving) return false;
     a.t += dt * speed; a.walked += dt * speed;
     if (a.t < 1) return false;
+    if (a === this.hero) { this.trail.unshift([a.x, a.y]); this.trail.length = Math.min(this.trail.length, PARTY); }
     const [dx, dy] = STEP[a.dir]; a.x += dx; a.y += dy; a.t -= 1; a.moving = false; return true;
   }
   private update(dt: number) {
@@ -410,6 +421,14 @@ export class Game implements Play {
     this.frames.push(performance.now() - now); if (this.frames.length > 600) this.frames.shift();
     this.raf = requestAnimationFrame(this.loop);
   };
+  /** The rest of the party, each where the one ahead just was. They are only seen: nobody bumps into them. */
+  private behind(): Actor[] {
+    const h = this.hero; if (this.p.trail === false) return [];
+    return this.party.front.slice(1).flatMap((q, i) => {
+      const from = this.trail[i]; if (!from) return []; const to = i ? this.trail[i - 1] : [h.x, h.y], dx = to[0] - from[0], dy = to[1] - from[1], t = h.moving ? h.t : 0;
+      const dir: Dir = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down'; return [{ ...h, look: q.look, tile: 0, dir, x: from[0] + dx * t, y: from[1] + dy * t, walked: h.walked }];
+    }).reverse();
+  }
   private draw() {
     const { cv, map: m } = this, dpr = devicePixelRatio || 1, w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -424,7 +443,7 @@ export class Game implements Play {
     this.view.draw(ctx, w, h, camX, camY, cell, () => {
       // People that plugins draw stand among the others, so whoever is lower on the map is in front.
       const extra = this.runners.flatMap(r => r.world.filter(d => d[0] === 'person')).map(([, look, x, y, dir, walking]) => ({ a: { look: Number(look), dir: DIRS.includes(dir as Dir) ? dir : 'down', tile: 0, walked: walking ? 0.01 + this.time * 4 : 0 } as Actor, s: [Number(x) * s, Number(y) * s] as [number, number] }));
-      const all = [this.hero, ...this.people.filter(a => a.there && (a.look >= 0 || a.tile))].map(a => ({ a, s: spot(a) })).concat(extra).sort((p, n) => p.s[1] - n.s[1]);
+      const all = [...this.behind().map(a => ({ a, s: [a.x * cell, a.y * cell] as [number, number] })), ...[this.hero, ...this.people.filter(a => a.there && (a.look >= 0 || a.tile))].map(a => ({ a, s: spot(a) }))].concat(extra).sort((p, n) => p.s[1] - n.s[1]);
       for (const { a, s: [x, y] } of all) {
         const big = a.look >= BEAST ? cell * 3 : 0; if (x < camX - cell - big || y < camY - cell || x > camX + w + big || y > camY + h + cell + big) continue;
         if (a.tile) { this.art.tile(ctx, this.sets, a.tile, x - camX, y - camY, cell); continue; }

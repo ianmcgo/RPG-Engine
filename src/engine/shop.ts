@@ -16,7 +16,7 @@ export interface ShopHost { root: HTMLElement; icon(n: number): HTMLElement; fac
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 const signed = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n);
 /** What an item does, in a few words. */
-export const does = (i: Item) => i.kind === 'use' ? [i.hp && `Restores ${i.hp} HP`, i.mp && `Restores ${i.mp} MP`].filter(Boolean).join(', ') : i.kind === 'gear' ? [SLOT_NAMES[i.slot], ...STATS.filter(s => i.adds[s]).map(s => `${STAT_NAMES[s]} ${signed(i.adds[s]!)}`)].join(', ') : '';
+export const does = (i: Item) => i.kind === 'use' ? [i.hp && `Restores ${i.hp} HP`, i.mp && `Restores ${i.mp} MP`, i.raises && 'Gets someone back up'].filter(Boolean).join(', ') : i.kind === 'gear' ? [SLOT_NAMES[i.slot], ...STATS.filter(s => i.adds[s]).map(s => `${STAT_NAMES[s]} ${signed(i.adds[s]!)}`)].join(', ') : '';
 
 /** The shop inside the game. Knows nothing about the editor, so exported games can use it too. */
 export function shopScreen(host: ShopHost) {
@@ -38,9 +38,12 @@ export function shopScreen(host: ShopHost) {
       const i = g.item, max = most(g), have = me.count(i.id), slot = i.kind === 'gear' ? i.slot : null; count = Math.max(1, Math.min(count, max));
       const step = (key: string, by: number, sign: string, name: string) => { const b = button(key, 'act step', () => { count = Math.max(1, Math.min(max, count + by)); host.sound('step'); draw(`[data-k=${key}],[data-k=deal]`); }, sign); b.setAttribute('aria-label', name); b.disabled = by < 0 ? count <= 1 : count >= max; return b; };
       const deal = button('deal', 'act', () => trade(g), tab === 'buy' ? max ? g.price ? `Buy for ${g.price * count}` : 'Take' : me.bag.get(i.id) === MOST ? 'Bag is full' : 'Too expensive' : `Sell for ${g.price * count}`); deal.disabled = !max;
-      const now = me.stats(), next = slot && me.stats({ ...me.worn, [slot]: i.id }), change = next && STATS.filter(s => now[s] !== next[s]);
+      const folk = me.pool.all, gains = tab === 'buy' && slot ? folk.map(m => {
+        const now = m.stats(), next = m.stats({ ...m.worn, [slot]: i.id }), change = STATS.filter(s => now[s] !== next[s]), who = folk.length > 1 ? `${m.name}: ` : change.length && m.worn[slot] !== i.id ? 'If worn: ' : '';
+        return make('p', 'gains', who, ...(m.worn[slot] === i.id ? [folk.length > 1 ? 'wears one' : 'You are wearing one.'] : change.length ? change.map(s => span(next[s] > now[s] ? 'up' : 'down', `${STAT_NAMES[s]} ${now[s]} ${next[s] > now[s] ? '▲' : '▼'} ${next[s]} `)) : [folk.length > 1 ? 'no change' : 'No better or worse than what you wear.']));
+      }) : [];
       kids.push(make('div', 'about', make('p', '', i.about || i.name), ...(does(i) ? [make('p', 'does', does(i))] : []),
-        ...(tab === 'buy' && change ? [make('p', 'gains', ...(me.worn[slot!] === i.id ? ['You are wearing one.'] : change.length ? ['If worn: ', ...change.map(s => span(next![s] > now[s] ? 'up' : 'down', `${STAT_NAMES[s]} ${now[s]} ${next![s] > now[s] ? '▲' : '▼'} ${next![s]} `))] : ['No better or worse than what you wear.']))] : []),
+        ...gains,
         make('p', 'does', told || `You have ${have}.`), make('div', 'deal', ...(max > 1 ? [step('less', -1, '−', 'One less'), span('many', String(count)), step('more', 1, '+', 'One more')] : []), deal)));
     } else kids.push(make('div', 'about', make('p', 'does', told || (list.length ? 'Pick something to see what it does.' : ''))));
     body.replaceChildren(...kids); const box = body.querySelector('.list'); if (box) box.scrollTop = fresh ? 0 : top; fresh = false;

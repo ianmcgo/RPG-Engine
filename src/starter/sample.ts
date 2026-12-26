@@ -1,4 +1,5 @@
 import { newItem } from '../engine/items';
+import { newFriend } from '../engine/party';
 import { starterItems, starterKit } from './items';
 import { starterMonsters, starterSkills } from './monsters';
 import { BEAST } from '../engine/foes';
@@ -67,8 +68,11 @@ export const CHEST = pack(1, at(4, 6)), CHEST_OPEN = pack(1, at(10, 7));
 
 export function blankProject(w: number, h: number, name = 'My RPG'): Project {
   const t = starterTileset(), tilesets = [t, ...starterJoins(2, t)];
-  return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), vars: [], title: newTitle(), key: newKey(), maps: [newMap(1, 'First map', w, h, 'grass', tilesets)], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
+  return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), vars: [], friends: [], title: newTitle(), key: newKey(), maps: [newMap(1, 'First map', w, h, 'grass', tilesets)], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
 }
+
+/** A healer who can join in the wood. */
+export const wren = () => newFriend(1, 'Wren', { look: 5, kit: { level: 1, stats: { hp: 22, mp: 18, attack: 4, defense: 4, speed: 7 }, has: [[11, 1]], wears: [12] }, learns: [[3, 1], [12, 3], [4, 4], [5, 6], [11, 8]] });
 
 const give = (item: number, more: Record<string, unknown> = {}): Step => ({ do: 'item', op: 'give', item, count: 1, tell: true, ...more });
 const say = (text: string): Step => ({ do: 'say', text }), go = (map: number, x: number, y: number, dir = ''): Step => ({ do: 'go', to: { map, x, y }, dir });
@@ -91,7 +95,7 @@ export function sampleProject(): Project {
   for (const [c, r, x, y] of [[7, 4, 11, 8], [8, 4, 10, 8], [9, 4, 4, 8], [5, 4, 16, 8], [4, 4, 22, 8], [6, 4, 16, 15], [8, 5, 9, 19], [5, 6, 15, 8], [5, 6, 24, 12]]) put('object', c, r, x, y);
   for (const [n, x, y] of [[3, 3, 12], [4, 6, 15], [5, 9, 12], [3, 16, 13], [4, 20, 12], [5, 23, 7], [3, 1, 10], [4, 26, 7], [5, 7, 17], [4, 15, 3]]) put('detail', n, 0, x, y);
   join();
-  Object.assign(p.hero, { x: 13, y: 13 }); p.items.push(newItem(10, 'Tobin’s book', { icon: ICON_NAMES.indexOf('Book'), kind: 'key', about: '“The Duck Did It.” Chapter nine is missing a corner.' }));
+  Object.assign(p.hero, { x: 13, y: 13 }); p.friends.push(wren()); p.items.push(newItem(10, 'Tobin’s book', { icon: ICON_NAMES.indexOf('Book'), kind: 'key', about: '“The Duck Did It.” Chapter nine is missing a corner.' }));
   const person = (id: number, name: string, look: number, x: number, y: number, steps: Step[], wander = false) => newEvent(id, name, x, y, { look, steps, wander });
   m.events = [
     person(1, 'Maren', 1, 9, 10, [
@@ -130,7 +134,7 @@ export function sampleProject(): Project {
   const b = inside(3, 'Blue house', 9, 8, [19, 9]);
   b.lay(COUNTER, 1, 4, 5, 1, 'object'); b.put('object', 14, 4, 1, 2, 2, 2); b.put('object', 8, 4, 7, 3); b.put('object', 9, 5, 7, 4); b.put('ground', 13, 6, 5, 1); b.join();
   b.r.events.push(newEvent(2, 'Merchant', 6, 4, { look: 3, dir: 'down', steps: [
-    say('Potions, steel and yesterday’s bread. {coins} coins will get you something, I’m sure.'), { do: 'shop', goods: [1, 2, 3, 5, 6, 7, 8, 9], sell: true, percent: 100 }] }));
+    say('Potions, steel and yesterday’s bread. {coins} coins will get you something, I’m sure.'), { do: 'shop', goods: [1, 2, 3, 11, 5, 6, 7, 8, 9], sell: true, percent: 100 }] }));
   wood(p, tools); cave(p, tools); return p;
 }
 type Tools = (m: GameMap) => { put(l: Layer, c: number, r: number, x: number, y: number, w?: number, h?: number): void; lay(set: number, x: number, y: number, w: number, h: number, l?: Layer): void; join(): void };
@@ -151,6 +155,8 @@ function wood(p: Project, tools: Tools) {
     newEvent(1, 'Road to Mossford', 12, 0, { trigger: 'touch', steps: [go(1, 13, 19, 'up')] }), newEvent(2, 'Cave mouth', 20, 7, { trigger: 'touch', steps: [go(5, 8, 11, 'up')] }),
     newEvent(3, 'Sign', 10, 2, { steps: [say('QUACKWOOD\nMonsters ahead. The spring by the cave is good for sore feet, and everything else.')] }),
     newEvent(4, 'Spring', 19, 12, { steps: rest }), newEvent(5, 'Spring', 20, 12, { steps: structuredClone(rest) }),
+    newEvent(9, 'Wren', 14, 6, { look: 5, dir: 'left', steps: [say('I came to look for herbs. The slimes had other ideas.'), { do: 'ask', text: 'I can patch you up, if you keep the big ones off me. Shall we go together?', options: [
+      { text: 'Come along', steps: [{ do: 'party', op: 'join', who: 1, tell: true }, { do: 'remove' }] }, { text: 'I work alone', steps: [say('Brave. I’ll be right here when you change your mind.')] }] }] }),
     prowler(6, 'Slime', 1, 12, 7), prowler(7, 'Boar', 4, 5, 15),
     newEvent(8, 'Chest', 3, 14, { tile: CHEST, steps: [{ do: 'if', test: { test: 'first' }, then: [give(1, { count: 3 }), give(2, { count: 2 })], else: [say('It’s empty.')] }] }),
   ];

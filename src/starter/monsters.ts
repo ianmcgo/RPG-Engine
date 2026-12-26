@@ -120,7 +120,9 @@ export const starterSkills = (): Skill[] => [
   newSkill(7, 'Bite', { about: 'For monsters.', kind: 'hit', power: 140, mp: 0, level: 0 }),
   newSkill(8, 'Spores', { about: 'For monsters. Ignores defense.', kind: 'magic', power: 6, mp: 0, level: 0 }),
   newSkill(9, 'Chill', { about: 'For monsters. Ignores defense.', kind: 'magic', power: 9, element: 'ice', mp: 0, level: 0 }),
-  newSkill(10, 'Dragon fire', { about: 'For monsters. Ignores defense.', kind: 'magic', power: 24, element: 'fire', mp: 0, level: 0 }),
+  newSkill(10, 'Dragon fire', { about: 'For monsters. Ignores defense, and hits everyone.', kind: 'magic', power: 24, element: 'fire', all: true, mp: 0, level: 0 }),
+  newSkill(11, 'Wake up', { about: 'Gets a friend back on their feet.', kind: 'heal', power: 14, raises: true, mp: 9, level: 0 }),
+  newSkill(12, 'Soft rain', { about: 'Heals everyone a little.', kind: 'heal', power: 9, all: true, mp: 8, level: 0 }),
 ];
 export const starterMonsters = (): Monster[] => [
   newMonster(1, 'Slime', { art: pic('Slime'), hp: 18, attack: 7, defense: 3, speed: 3, xp: 7, coins: 3, drop: 3, chance: 15, weak: 'fire' }),

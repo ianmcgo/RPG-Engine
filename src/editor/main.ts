@@ -13,6 +13,7 @@ import { starts } from '../engine/variables';
 import { pluginScreens } from './plugins';
 import { syncSteps, tidy } from '../engine/plugins';
 import { itemScreens } from './items';
+import { friendScreens } from './friends';
 import { monsterScreens, portrait } from './monsters';
 import { BEAST, Monster } from '../engine/foes';
 import { starterMonsters, starterSkills } from '../starter/monsters';
@@ -89,14 +90,14 @@ const pictures: string[] = [], picture = (url: string) => { const n = pictures.i
 /** Small settings (characters, tilesets, name) are undone by keeping a copy from before and after. */
 function edit(fn: () => void, merge = '') {
   // Pictures stay out of the copies and leave a number behind, because they are long.
-  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, skills: p.skills, vars: p.vars, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
+  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, friends: p.friends, trail: p.trail, skills: p.skills, vars: p.vars, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
   const images = new Map(p.tilesets.map(t => [t.id, t.image]));
   const before = snap(); fn(); p.tilesets.forEach(t => images.set(t.id, t.image)); let after = snap();
   if (before === after) return;
   art.beasts(p);
   const back = (s: string) => {
     const d = JSON.parse(s); d.tilesets.forEach((t: Tileset) => { t.image = images.get(t.id)!; });
-    p.name = d.name; p.hero = d.hero; p.items = d.items; p.skills = d.skills; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; } }
+    p.name = d.name; p.hero = d.hero; p.items = d.items; p.friends = d.friends; if (d.trail === false) p.trail = false; else delete p.trail; p.skills = d.skills; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; } }
     chosen = chosen && ('id' in chosen ? m.events.find(c => c.id === (chosen as GameEvent).id) ?? null : p.hero); art.joins(p); if (!tileset()) current = p.tilesets[0].id; view.refresh(); drawAll();
   };
   const last = past[past.length - 1] as Change & { merge?: string; set?: (s: string) => void };
@@ -158,7 +159,7 @@ function drawMap() {
     const first = starts(p), on = new Map(first.switches), num = new Map(first.numbers), value = (v: number | string) => typeof v === 'number' ? v : num.get(v) ?? 0;
     for (const c of [...m.events].sort((a, b) => a.y - b.y)) {
       // Faint when it is not there at the start of the game.
-      ctx.globalAlpha = c.when.every(w => w.test === 'switch' ? (on.get(w.name) ?? false) === w.is : w.test === 'number' ? compare(value(w.name), w.op, value(w.value)) : w.test !== 'item') ? 1 : 0.45;
+      ctx.globalAlpha = c.when.every(w => w.test === 'switch' ? (on.get(w.name) ?? false) === w.is : w.test === 'number' ? compare(value(w.name), w.op, value(w.value)) : w.test === 'party' ? p.friends.some(f => f.id === w.who && f.start) === w.is : w.test !== 'item') ? 1 : 0.45;
       if (c.tile) art.tile(ctx, sets, c.tile, c.x * cell - cam.x, c.y * cell - cam.y, cell); else if (c.look >= 0) art.person(ctx, c.look, c.dir, 1, c.x * cell - cam.x, c.y * cell - cam.y, cell);
     }
     ctx.globalAlpha = 1;
@@ -392,12 +393,14 @@ pal.addEventListener('pointerup', e => {
 type Spot = { map: number; x: number; y: number };
 const itemIcon = (n: number) => { const c = el('canvas', { width: 16, height: 16, className: 'pic', 'aria-hidden': 'true' }); c.getContext('2d')!.drawImage(art.icons, n * 16, 0, 16, 16, 0, 0, 16, 16); return c; };
 const items = itemScreens({ p: () => p, dlg, edit, icon: itemIcon, back: () => projectSheet(), redraw: () => drawPerson() });
+const friends = friendScreens({ p: () => p, dlg, edit, back: () => projectSheet(), people: art.people, kit: items.kit });
 const beast = (id: number, size = 44) => { const q = p.monsters.find(o => o.id === id); return q ? portrait(art.pic(q), size) : el('span'); };
 const monsters = monsterScreens({ p: () => p, dlg, edit, pic: q => art.pic(q), back: () => projectSheet(), say, ready: q => art.beasts({ ...p, monsters: [...p.monsters, q] }), fight: tryFight });
 const events = eventEditor({
   beast, group: (ids, put, redraw) => monsters.group(ids, put, redraw, () => { const id = monsters.add(); edit(() => put([...ids, id])); monsters.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); }),
   newSkill: () => { const id = monsters.addSkill(); monsters.skill(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
-  kit: items.kit, itemIcon, newItem: () => { const id = items.add(); items.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
+  newFriend: () => { const id = friends.add(); friends.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
+  kit: () => items.kit(), itemIcon, newItem: () => { const id = items.add(); items.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
   p: () => p, map: () => m, edit, say, people: art.people, tileCanvas, redraw: () => { dirty = true; },
   pickedTile: () => stamp.set === 1 && !stamp.c && !stamp.r || stamp.join || stamp.clip ? CHEST : pack(stamp.set, stamp.r * p.tilesets.find(t => t.id === stamp.set)!.cols + stamp.c),
   pickPlace, makeRoom, wayBack,
@@ -423,6 +426,8 @@ function drawPerson() {
     ['Chest', 'Gives something once', () => add('Chest', { tile: CHEST, steps: [{ do: 'if', test: { test: 'first' }, then: [{ do: 'say', text: 'You found 10 gold!' }, { do: 'number', name: 'gold', op: 'add', value: 10 }], else: [{ do: 'say', text: 'It’s empty.' }] }] })],
     ['Monster', 'Fights when touched', () => { const foe = p.monsters[0] ?? p.monsters.find(q => q.id === monsters.add())!; add(foe.name, { look: BEAST + foe.id, trigger: 'touch', wander: true, steps: [{ do: 'battle', foes: [foe.id], run: true, lose: 'over', win: [{ do: 'remove' }], lost: [] }] }); }],
     ['Shop', 'Someone who buys and sells', () => add('Shopkeeper', { look: 3, steps: [{ do: 'say', text: 'Have a look around.' }, { do: 'shop', goods: p.items.filter(i => i.kind === 'use' && i.price > 0).slice(0, 4).map(i => i.id), sell: true, percent: 100 }] })],
+    ['Party member', 'Joins the player', () => { const f = p.friends.find(q => !q.start && !p.maps.some(o => JSON.stringify(o.events).includes(`"op":"join","who":${q.id},`))) ?? p.friends.find(q => q.id === friends.add())!;
+      add(f.name, { look: f.look, steps: [{ do: 'ask', text: 'Can I come with you?', options: [{ text: 'Yes', steps: [{ do: 'party', op: 'join', who: f.id, tell: true }, { do: 'remove' }] }, { text: 'Not now', steps: [{ do: 'say', text: 'I’ll be here.' }] }] }] }); }],
     ['Scene', 'Starts by itself on this map', () => add('Scene', { trigger: 'start', steps: [{ do: 'if', test: { test: 'first' }, then: [], else: [] }] })],
   ];
   if (copied) kinds.unshift(['Paste', copied.name, () => { const { id: _, x: _x, y: _y, name, ...rest } = structuredClone(copied!); add(name, rest); }]);
@@ -564,6 +569,7 @@ function projectSheet() {
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'Maps' }), list, el('button', { className: 'soft', textContent: 'New map', onclick: newMapSheet }),
     el('h2', { textContent: 'Title screen' }), el('p', { className: 'help flat', textContent: 'The first thing a player sees, with your game’s name, New game and Continue.' }), el('button', { className: 'soft', textContent: 'Edit title screen', onclick: titles }),
     el('h2', { textContent: 'Items' }), el('p', { className: 'help flat', textContent: p.items.length ? `${p.items.slice(0, 6).map(i => i.name).join(', ')}${p.items.length > 6 ? ` and ${p.items.length - 6} more` : ''}. What the player starts with is in the Events tool, on the player.` : 'Potions, swords, keys and anything else the player can carry.' }), el('button', { className: 'soft', textContent: 'Edit items', onclick: items.list }),
+    el('h2', { textContent: 'Party' }), el('p', { className: 'help flat', textContent: p.friends.length ? `${p.friends.map(f => f.name).slice(0, 6).join(', ')} can join the player.` : 'People who can join the player and fight along.' }), el('button', { className: 'soft', textContent: 'Edit party', onclick: friends.list }),
     el('h2', { textContent: 'Monsters and battles' }), el('p', { className: 'help flat', textContent: p.monsters.length ? `${p.monsters.slice(0, 6).map(q => q.name).join(', ')}${p.monsters.length > 6 ? ` and ${p.monsters.length - 6} more` : ''}.` : 'What the player can fight, and what everyone can do in a fight.' }), el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Edit monsters', onclick: monsters.list }), el('button', { className: 'soft', textContent: 'Edit skills', onclick: monsters.skills })),
     el('h2', { textContent: 'Plugins' }), ...(p.plugins.length || plugins.busy() ? [el('div', { className: 'maps' }, ...plugins.list())] : [el('p', { className: 'help flat', textContent: 'Tell Claude what your game should do, like weather, fishing or a pet, and it writes that for you.' })]), el('button', { className: 'soft', textContent: 'New plugin', onclick: plugins.fresh }),
     el('h2', { textContent: 'Variables' }), el('p', { className: 'help flat', textContent: vars.length ? `${vars.slice(0, 6).map(v => v.name).join(', ')}${vars.length > 6 ? ` and ${vars.length - 6} more` : ''}.` : 'Numbers and switches the game remembers, like coins or whether a door is open.' }), el('button', { className: 'soft', textContent: 'Edit variables', onclick: variables.list }),

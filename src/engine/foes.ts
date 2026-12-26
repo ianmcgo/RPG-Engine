@@ -9,6 +9,8 @@ export interface Skill {
   power: number; element: Element; all: boolean;
   /** The level at which the player learns it, or 0 for never by itself */
   level: number;
+  /** Healing that also gets someone back up who fell */
+  raises?: boolean;
 }
 export interface Monster {
   id: number; name: string;
@@ -40,6 +42,6 @@ const element = (v: unknown): Element => ELEMENTS.includes(v as never) ? v as El
 const ids = (v: unknown) => (Array.isArray(v) ? v : []).filter(i => Number.isInteger(i) && i > 0) as number[];
 /** Keeps what has a usable number of its own. */
 const each = <T>(list: unknown, fn: (d: any) => T): T[] => { const seen = new Set<number>(); return (Array.isArray(list) ? list : []).filter(d => d && Number.isInteger(d.id) && d.id > 0 && !seen.has(d.id) && seen.add(d.id)).map(fn); };
-export const tidySkills = (list: unknown) => each<Skill>(list, d => ({ id: d.id, name: String(d.name ?? 'Skill').slice(0, 40), about: String(d.about ?? '').slice(0, 200), mp: n(d.mp, 0, 9999), kind: ['hit', 'magic', 'heal'].includes(d.kind) ? d.kind : 'hit', power: n(d.power, 0, 9999), element: element(d.element), all: d.all === true, level: n(d.level, 0, 99) }));
+export const tidySkills = (list: unknown) => each<Skill>(list, d => ({ id: d.id, name: String(d.name ?? 'Skill').slice(0, 40), about: String(d.about ?? '').slice(0, 200), mp: n(d.mp, 0, 9999), kind: ['hit', 'magic', 'heal'].includes(d.kind) ? d.kind : 'hit', power: n(d.power, 0, 9999), element: element(d.element), all: d.all === true, level: n(d.level, 0, 99), ...(d.raises === true ? { raises: true } : {}) }));
 export const tidyMonsters = (list: unknown) => each<Monster>(list, d => ({ id: d.id, name: String(d.name ?? 'Monster').slice(0, 40), art: n(d.art, 0, 999), ...(typeof d.image === 'string' && d.image.startsWith('data:image/') ? { image: d.image } : {}), hp: n(d.hp, 1, 99999), attack: n(d.attack, 0, 9999), defense: n(d.defense, 0, 9999), speed: n(d.speed, 0, 9999), xp: n(d.xp, 0, 99999), coins: n(d.coins, 0, 99999), drop: n(d.drop, 0, 1e9), chance: n(d.chance, 0, 100), weak: element(d.weak), heavy: d.heavy === true, skills: ids(d.skills) }));
 export const tidyWild = (w: any): Wild => ({ every: n(w?.every, 1, 999, 20), groups: (Array.isArray(w?.groups) ? w.groups : []).map((g: unknown) => ids(g).slice(0, CROWD)), ...(SCENES.includes(w?.scene) ? { scene: w.scene } : {}) });

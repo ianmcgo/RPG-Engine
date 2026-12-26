@@ -35,6 +35,7 @@ Every part except `name` is optional.
 - `game.isWall(x, y)`, `game.isFree(x, y)` (no wall and nobody there).
 - `game.player` also has `level`, `hp`, `maxHp`, `mp`, `maxMp`, `attack`, `defense` and `speed`, with worn equipment counted.
 - `game.items`: every item the project has, carried or not: `[{ id, name, kind, price, count }]`. `kind` is `'use'`, `'gear'` or `'key'`. `game.count('Potion')`: how many the player has, 0 if none.
+- `game.party`: everyone travelling together, the player first: `[{ id, name, look, level, hp, maxHp, mp, maxMp }]`. `game.friends`: everyone the project has who could join: `[{ id, name }]`.
 - `game.monsters`: every monster the project has: `[{ id, name }]`.
 - `game.getSwitch(name)`, `game.getNumber(name)`. Switches and numbers are shared with the person's events, so use the names the project already has when they fit. They need no setup and start as off and 0, unless the person gave them another start.
 - `game.value(v)`: turns a `value` field into a number. `game.text(t)`: fills in `{player}` and `{number name}`.
@@ -45,7 +46,8 @@ Every part except `name` is optional.
 
 - `game.setSwitch(name, true)`, `game.setNumber(name, 5)`, `game.addNumber(name, -1)`.
 - `game.give('Potion', 2)`: puts items in the player's bag, a negative number takes them. It only works for items the project has, and gives false for others. If a request needs a new item, use the closest one there is and say in `how` which item to make: "Tap the map name, Edit items, New item".
-- `game.heal(10)`, `game.heal(-5)`, `game.heal(5, 'mp')`: HP never goes under 1. `game.xp(20)`: gives experience, and levels come by themselves.
+- `game.heal(10)`, `game.heal(-5)`, `game.heal(5, 'mp')`: HP never goes under 1. Both work on the whole party. `game.xp(20)`: gives everyone in it experience, and levels come by themselves.
+- `game.join('Wren')`, `game.leave('Wren')`: one of `game.friends`, by id or name, joins or leaves the party.
 - `game.speed(1.8)`: how fast the player walks, 1 is normal. `game.freeze(true)`: the player cannot walk until `game.freeze(false)`.
 - `game.tint('#101840', 0.5)`: colours the whole view, strength 0 to 1. 0 takes it away.
 - `game.shake(0.4)`: seconds. `game.hint('Short note')`: a small message that goes away by itself.
@@ -76,7 +78,7 @@ A scene is a `function*`. While it runs, the player cannot walk and other events
 
 `steps` adds commands to the person's event editor. `label` is what they see, `words` is what they might type to find it. `run(step, game)` gets the chosen values by `key`. Fields are `{ key, kind, label, value }`:
 
-`long` (text of several lines), `text`, `switch` (a switch's name), `number` (a number's name), `value` (a number, or the name of one: read it with `game.value`), `pick` (with `from`), `place` (`{ map, x, y }` or null: check for null), `look`, `item` (an item's id, 0 if not picked: `game.count` and `game.give` take it), `foes` (a list of monster ids, may be empty: hand it to `game.battle`), `skill` (a skill's id, 0 if not picked), `goods` (a list of item ids, may be empty: hand it to `game.shop`), `steps` (a list of steps, run it with `game.steps`), `options`.
+`long` (text of several lines), `text`, `switch` (a switch's name), `number` (a number's name), `value` (a number, or the name of one: read it with `game.value`), `pick` (with `from`), `place` (`{ map, x, y }` or null: check for null), `look`, `item` (an item's id, 0 if not picked: `game.count` and `game.give` take it), `foes` (a list of monster ids, may be empty: hand it to `game.battle`), `skill` (a skill's id, 0 if not picked), `friend` (the id of someone who can be in the party, 0 if not picked), `goods` (a list of item ids, may be empty: hand it to `game.shop`), `steps` (a list of steps, run it with `game.steps`), `options`.
 
 If the person must decide where or when something happens, make it a step. If it happens all the time, use `tick`, `draw` or `hud`.
 
@@ -99,7 +101,7 @@ People come in these looks, by number: {{LOOKS}}.
 
 ## What a plugin cannot do
 
-It cannot play music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), change how battles work or look, make new monsters or skills, save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.
+It cannot play music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), change how battles work or look, make new monsters, skills or party members, save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.
 
 ## Rules for good plugins
 

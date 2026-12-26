@@ -1,5 +1,6 @@
 import type { Step, Cond } from './steps';
 import type { Plugin } from './plugins';
+import { Friend, tidyFriends } from './party';
 import { Item, Kit, tidyItems, tidyKit } from './items';
 import { Title, tidyTitle } from './title';
 import { Variable, tidyVars } from './variables';
@@ -52,6 +53,10 @@ export interface Hero { name: string; look: number; map: number; x: number; y: n
 export interface Project {
   name: string; hero: Hero; maps: GameMap[]; tilesets: Tileset[]; plugins: Plugin[]; items: Item[]; monsters: Monster[]; skills: Skill[]; vars: Variable[];
   title: Title;
+  /** Who can join the player */
+  friends: Friend[];
+  /** False when the party stays out of sight on maps */
+  trail?: boolean;
   /** Keeps the saved games of one project apart from those of another */
   key: string;
   /** Set by `load` for a file from before there were items. Never saved. */
@@ -126,7 +131,7 @@ export function load(text: string): Project {
   if (d.version === 1) { if (!Array.isArray(d.ground) || !Array.isArray(d.people)) throw bad(); d = fromV1(d); }
   if (!Array.isArray(d.maps) || !d.maps.length || d.maps.some((m: GameMap) => !(m.w > 0 && m.h > 0 && m.w <= 1000 && m.h <= 1000))) throw bad();
   return {
-    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets, plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
+    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), friends: tidyFriends(d.friends), ...(d.trail === false ? { trail: false } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets, plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
     title: tidyTitle(d.title),
     maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), events: m.events ?? [], ...(m.wild ? { wild: tidyWild(m.wild) } : {}) })),
   };

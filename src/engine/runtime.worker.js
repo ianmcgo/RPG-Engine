@@ -7,7 +7,7 @@
 
   let def = null, cmds = [], solid = null, lastSpot = '', memory = {}, sceneId = 0, dead = false;
   const s = { player: { x: 0, y: 0, px: 0, py: 0, dir: 'down', moving: false, name: '' }, people: [], map: { id: 0, name: '', w: 1, h: 1 }, maps: [], monsters: [], screen: { w: 176, h: 144 }, view: { x: 0, y: 0, w: 176, h: 144 }, held: {}, busy: false, time: 0, settings: {} };
-  let switches = {}, numbers = {}, items = [], self2 = {};
+  let switches = {}, numbers = {}, items = [], self2 = {}, party = [], friends = [];
   const itemOf = who => items.find(i => i.id === who || (typeof who === 'string' && i.name.toLowerCase() === who.trim().toLowerCase()));
   const scenes = new Map(), loose = new Set();
   const cmd = (c, ...a) => { cmds.push([c, ...a]); };
@@ -22,7 +22,7 @@
   const num = v => { const n = Number(v); if (!Number.isFinite(n)) throw new Error(`Expected a number but got ${String(v)}`); return n; };
   const str = v => String(v ?? '');
   const game = {
-    get player() { return s.player; }, get items() { return items; }, get map() { return s.map; }, get maps() { return s.maps; }, get monsters() { return s.monsters; }, get people() { return s.people; }, get busy() { return s.busy; }, get time() { return s.time; }, get settings() { return s.settings; }, get screen() { return s.screen; }, get memory() { return memory; },
+    get player() { return s.player; }, get items() { return items; }, get map() { return s.map; }, get maps() { return s.maps; }, get monsters() { return s.monsters; }, get party() { return party; }, get friends() { return friends; }, get people() { return s.people; }, get busy() { return s.busy; }, get time() { return s.time; }, get settings() { return s.settings; }, get screen() { return s.screen; }, get memory() { return memory; },
     person: who => s.people.find(p => p.id === who || p.name === who) ?? null,
     getSwitch: n => !!switches[n], getNumber: n => numbers[n] ?? 0,
     setSwitch(n, on) { switches[str(n)] = !!on; cmd('switch', str(n), !!on); },
@@ -30,7 +30,7 @@
     addNumber(n, v) { v = num(v); numbers[str(n)] = game.getNumber(n) + v; cmd('add', str(n), v); },
     count: who => itemOf(who)?.count ?? 0,
     give(who, n = 1) { const i = itemOf(who); if (i) i.count = Math.max(0, i.count + num(n)); cmd('give', who, num(n)); return !!i; },
-    heal(n, what = 'hp') { cmd('heal', num(n), what === 'mp' ? 'mp' : 'hp'); }, xp(n) { cmd('xp', num(n)); },
+    heal(n, what = 'hp') { cmd('heal', num(n), what === 'mp' ? 'mp' : 'hp'); }, xp(n) { cmd('xp', num(n)); }, join: who => cmd('party', who, true), leave: who => cmd('party', who, false),
     value: v => typeof v === 'number' ? v : numbers[v] ?? 0,
     text: t => str(t).replace(/\{([^{}\n]+)\}/g, (_, n) => n === 'player' ? s.player.name : String(numbers[n] ?? 0)),
     holding: id => !!s.held[id],
@@ -76,7 +76,7 @@
     let where = 'loading';
     try {
       const out = { t: 'ok' };
-      if (m.sw) switches = m.sw; if (m.nu) numbers = m.nu; if (m.it) { items = m.it.items; self2 = m.it.self; } if (m.s) Object.assign(s, m.s); Object.assign(s.player, self2);
+      if (m.sw) switches = m.sw; if (m.nu) numbers = m.nu; if (m.it) { items = m.it.items; self2 = m.it.self; party = m.it.party; friends = m.it.friends; } if (m.s) Object.assign(s, m.s); Object.assign(s.player, self2);
       if (m.t === 'start') { s.settings = m.settings; }
       if (m.t === 'frame') {
         if (m.solid) solid = m.solid;

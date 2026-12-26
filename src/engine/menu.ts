@@ -1,14 +1,15 @@
 import type { Game, Saved } from './play';
 import { roam } from './keys';
 import { does } from './shop';
-import { Item, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stats, needed, TOP } from './items';
+import { PARTY } from './party';
+import { Item, Self, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stats, needed, TOP } from './items';
 
 export interface MenuHost {
   root: HTMLElement; game(): Game | null; icon(n: number): HTMLElement; face(look: number): HTMLElement; sound(kind: string): void;
   saves(): Promise<(Saved | null)[]>; save(slot: number, s: Saved): Promise<boolean>; load(s: Saved): void; closed(): void; /** Leaves the game for the title screen */ quit(): void;
 }
-type Tab = 'items' | 'equip' | 'status' | 'save';
-const TABS: [Tab, string][] = [['items', 'Items'], ['equip', 'Equip'], ['status', 'Status'], ['save', 'Save']];
+type Tab = 'items' | 'equip' | 'status' | 'party' | 'save';
+const TABS: [Tab, string][] = [['items', 'Items'], ['equip', 'Equip'], ['status', 'Status'], ['party', 'Party'], ['save', 'Save']];
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 const span = (cls: string, text: string) => make('span', cls, text);
 export const clock = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}`;
@@ -16,6 +17,8 @@ export const clock = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.f
 /** The menu inside the game. Knows nothing about the editor, so exported games can use it too. */
 export function gameMenu(host: MenuHost) {
   let open = false, tab: Tab = 'items', slot: Slot | null = null, picked: number | null = null, slots: (Saved | null)[] = [], sure = -1, told = '';
+  /** Whose equipment and status is shown, the skill about to be used on someone, and who is about to change places */
+  let at = 0, curing = 0, moving = 0;
   const cmds = make('div', 'cmds'), side = make('div', 'side'), body = make('div', 'body'), box = make('div', 'box', make('div', 'left', cmds, side), body);
   host.root.append(box); host.root.hidden = true;
   const button = (cls: string, fn: () => void, ...kids: (Node | string)[]) => { const b = make('button', cls, ...kids); b.type = 'button'; b.onclick = fn; return b; };
@@ -25,14 +28,19 @@ export function gameMenu(host: MenuHost) {
   const row = (i: Item | undefined, name: string, end: string, fn: () => void, on = false) => { const b = button('row' + (on ? ' on' : ''), fn, i ? host.icon(i.icon) : make('span', 'noicon'), span('name', name), span('num', end)); return b; };
 
   function draw(focus?: string) {
-    const g = host.game(); if (!g || !open) return; const me = g.self, t = me.stats(), top = body.scrollTop;
-    cmds.replaceChildren(...TABS.map(([k, n]) => { const b = button(tab === k ? 'on' : '', () => go(k), n); b.dataset.k = 'tab-' + k; return b; }), button('', close, 'Close'));
+    const g = host.game(); if (!g || !open) return; const folk = g.party.all, me = folk[0], t = me.stats(), top = body.scrollTop; me.look = g.hero.look; if (!folk[at]) at = 0;
+    cmds.replaceChildren(...TABS.filter(([k]) => k !== 'party' || folk.length > 2).map(([k, n]) => { const b = button(tab === k ? 'on' : '', () => go(k), n); b.dataset.k = 'tab-' + k; return b; }), button('', close, 'Close'));
     const money = g.money();
-    side.replaceChildren(make('div', 'who', host.face(g.hero.look), make('div', '', make('b', '', g.name), span('', `Level ${me.level}`))), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp'),
+    side.classList.toggle('many', folk.length > 1);
+    side.replaceChildren(...(folk.length > 1 ? [make('div', 'all', ...folk.slice(0, PARTY).map(q => { const n = q.stats(); return make('div', '', make('div', 'title', make('b', '', q.name), span('', `Lv ${q.level}`)), bar('HP', q.hp, n.hp, 'hp'), bar('MP', q.mp, n.mp, 'mp')); }))] : [make('div', 'who', host.face(g.hero.look), make('div', '', make('b', '', g.name), span('', `Level ${me.level}`))), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp')]),
       make('dl', '', ...([...(money ? [[money[0], String(money[1])]] : []), ['Place', g.map.name], ['Time', clock(g.time)]] as [string, string][]).flatMap(([a, b]) => [make('dt', '', a), make('dd', '', b)])));
-    body.replaceChildren(...({ items: drawItems, equip: drawEquip, status: drawStatus, save: drawSave })[tab](g)); body.scrollTop = top;
+    body.replaceChildren(...({ items: drawItems, equip: drawEquip, status: drawStatus, party: drawParty, save: drawSave })[tab](g)); body.scrollTop = top;
     if (focus) (host.root.querySelector<HTMLElement>(`:is(${focus}):not(:disabled)`) ?? body.querySelector<HTMLElement>('.row.on') ?? body.querySelector<HTMLElement>('button') ?? cmds.querySelector<HTMLElement>('.on'))?.focus({ preventScroll: true });
   }
+  /** Buttons to choose whose page this is. A party of one needs none. */
+  const people = (g: Game) => g.party.all.length < 2 ? [] : [make('div', 'folk', ...g.party.all.map((q, i) => { const b = button(i === at ? 'on' : '', () => { at = i; slot = null; curing = 0; host.sound('blip'); draw(`[data-k="f${i}"]`); }, q.name); b.dataset.k = 'f' + i; return b; }))];
+  /** One button for each person, for things that are done to somebody. */
+  const forWhom = (folk: Self[], can: (q: Self) => boolean, does: (q: Self) => void, says: (q: Self) => string) => make('div', 'folk', ...folk.map((q, i) => { const b = button('act', () => does(q), make('span', 'name', q.name), span('num', says(q))); b.dataset.k = 'w' + i; b.disabled = !can(q); return b; }));
   function drawItems(g: Game) {
     const me = g.self, list = [...me.bag].map(([id, n]) => [me.item(id)!, n] as const).sort((a, b) => 'usegearkey'.indexOf(a[0].kind) - 'usegearkey'.indexOf(b[0].kind) || a[0].id - b[0].id);
     if (!list.length) return [make('p', 'none', 'Nothing in the bag.')];
@@ -41,31 +49,44 @@ export function gameMenu(host: MenuHost) {
     const rows = list.map(([i, n]) => { const b = row(i, i.name, `×${n}`, () => { picked = i.id; draw(i.kind === 'key' ? `[data-k="i${i.id}"]` : '.act'); }, i.id === picked); b.dataset.k = 'i' + i.id; return b; });
     const act = now && now.kind !== 'key' ? button('act', () => { if (now.kind === 'gear') { me.wear(now.slot, now.id); host.sound('blip'); picked = null; draw('.row'); } else if (me.use(now)) { host.sound('good'); draw('.act'); } else { host.sound('bad'); } }, now.kind === 'gear' ? 'Wear it' : me.useful(now) ? 'Use it' : 'No need now') : null;
     if (act && now!.kind === 'use') act.disabled = !me.useful(now!);
-    return [make('div', 'list', ...rows), now ? about(now, ...(act ? [act] : [])) : make('div', 'about', make('p', 'does', 'Pick something to see what it does.'))];
+    const folk = g.party.all, health = (q: Self) => { const t = q.stats(); return !now!.hp && now!.mp ? `${q.mp}/${t.mp} MP` : `${q.hp}/${t.hp} HP`; };
+    const all = folk.length > 1 && act ? now!.kind === 'gear' ? forWhom(folk, () => true, q => { q.wear(now!.slot, now!.id); host.sound('blip'); told = `${q.name} wears it now.`; picked = null; draw('.row'); }, q => STATS.filter(s => q.stats({ ...q.worn, [now!.slot]: now!.id })[s] !== q.stats()[s]).map(s => `${STAT_NAMES[s]} ${signed(q.stats({ ...q.worn, [now!.slot]: now!.id })[s] - q.stats()[s])}`).join(', ') || 'No change') : forWhom(folk, q => q.useful(now!), q => { const k = `[data-k="w${folk.indexOf(q)}"]`; if (q.use(now!)) { host.sound('good'); draw(k + ',.act'); } }, health) : null;
+    return [make('div', 'list', ...rows), now ? about(now, ...(all ? [make('p', 'does', now.kind === 'gear' ? 'Who wears it?' : 'Who gets it?'), all] : act ? [act] : [])) : make('div', 'about', make('p', 'does', 'Pick something to see what it does.'))];
   }
   /** Stats now, and what they would become. */
   const compare = (now: Stats, next: Stats) => make('div', 'stats', ...STATS.map(s => make('div', '', span('', STAT_NAMES[s]), make('b', '', String(now[s])), span(next[s] > now[s] ? 'up' : next[s] < now[s] ? 'down' : 'same', next[s] === now[s] ? '' : `${next[s] > now[s] ? '▲' : '▼'} ${next[s]}`))));
   function drawEquip(g: Game): Node[] {
-    const me = g.self, now = me.stats(), sheet = make('div', 'sheet2', compare(now, now));
-    if (slot) {
+    const me = g.party.all[at], now = me.stats(), sheet = make('div', 'sheet2', compare(now, now));
+    if (curing) { const c = curing; curing = 0; draw(`[data-k="k${c}"]`); }
+    else if (moving) { moving = 0; draw('.row'); }
+    else if (slot) {
       const s = slot, fits = [...me.bag].map(([id]) => me.item(id)!).filter(i => i.kind === 'gear' && i.slot === s), worn = me.item(me.worn[s]);
       const choose = (id: number) => { me.wear(s, id); host.sound(id ? 'blip' : 'step'); slot = null; draw(`[data-k="${s}"]`); };
       const show = (b: HTMLElement, i: Item | null) => { const look = () => sheet.replaceChildren(compare(now, me.stats({ ...me.worn, [s]: i?.id }))); b.onfocus = look; b.onpointerenter = look; return b; };
-      return [make('h3', '', SLOT_NAMES[s]), make('div', 'list one', ...fits.map(i => { const b = row(i, i.name, '', () => choose(i.id)); b.append(span('gain', STATS.filter(k => i.adds[k]).map(k => `${STAT_NAMES[k]} ${signed(i.adds[k]!)}`).join(', '))); return show(b, i); }), ...(worn ? [show(row(undefined, `Take off ${worn.name}`, '', () => choose(0)), null)] : []), row(undefined, 'Back', '', () => { slot = null; draw(`[data-k="${s}"]`); })), ...(fits.length ? [] : [make('p', 'none', 'Nothing else fits here.')]), sheet];
+      return [make('h3', '', g.party.all.length > 1 ? `${SLOT_NAMES[s]}, ${me.name}` : SLOT_NAMES[s]), make('div', 'list one', ...fits.map(i => { const b = row(i, i.name, '', () => choose(i.id)); b.append(span('gain', STATS.filter(k => i.adds[k]).map(k => `${STAT_NAMES[k]} ${signed(i.adds[k]!)}`).join(', '))); return show(b, i); }), ...(worn ? [show(row(undefined, `Take off ${worn.name}`, '', () => choose(0)), null)] : []), row(undefined, 'Back', '', () => { slot = null; draw(`[data-k="${s}"]`); })), ...(fits.length ? [] : [make('p', 'none', 'Nothing else fits here.')]), sheet];
     }
-    return [make('div', 'list one', ...SLOTS.map(s => { const i = me.item(me.worn[s]), b = row(i, i?.name ?? 'Nothing', SLOT_NAMES[s], () => { slot = s; draw('.body button'); }); if (!i) b.classList.add('empty'); b.dataset.k = s; return b; })), sheet];
+    return [...people(g), make('div', 'list one', ...SLOTS.map(s => { const i = me.item(me.worn[s]), b = row(i, i?.name ?? 'Nothing', SLOT_NAMES[s], () => { slot = s; draw('.body button'); }); if (!i) b.classList.add('empty'); b.dataset.k = s; return b; })), sheet];
   }
   function drawStatus(g: Game) {
-    const me = g.self, t = me.stats(), need = needed(me.level);
-    return [make('div', 'portrait', host.face(g.hero.look), make('div', '', make('h3', '', g.name), make('p', '', `Level ${me.level}`), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp'), me.level >= TOP ? make('p', 'does', 'Highest level') : bar('XP', me.xp, need, 'xp'))),
+    const folk = g.party.all, me = folk[at], t = me.stats(), need = needed(me.level);
+    return [...people(g), make('div', 'portrait', host.face(me.look), make('div', '', make('h3', '', me.name), make('p', '', `Level ${me.level}`), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp'), me.level >= TOP ? make('p', 'does', 'Highest level') : bar('XP', me.xp, need, 'xp'))),
       make('div', 'stats', ...STATS.slice(2).map(s => { const plain = t[s] - Object.values(me.worn).reduce((n, id) => n + (me.item(id)?.adds[s] ?? 0), 0); return make('div', '', span('', STAT_NAMES[s]), make('b', '', String(t[s])), span('same', t[s] === plain ? '' : `${plain} ${signed(t[s] - plain)}`)); })),
       ...(me.known.length ? [make('div', 'skills', make('h3', '', 'Skills'), ...me.known.map(k => {
         const kids = () => [span('name', k.name), span('note', k.about), span('num', `${k.mp} MP`)]; if (k.kind !== 'heal') return make('div', 'row', ...kids());
-        const b = button('row', () => { if (me.cure(k)) { host.sound('good'); draw(`[data-k="k${k.id}"]`); } }, ...kids()); b.dataset.k = 'k' + k.id; b.disabled = !me.curable(k); return b;
+        const can = (q: Self) => me.curable(k, [q]), done = (on: Self[]) => { if (me.cure(k, on)) { host.sound('good'); draw(curing ? `[data-k="w${folk.indexOf(on[0])}"],[data-k="k${k.id}"]` : `[data-k="k${k.id}"]`); } }; if (curing === k.id && !folk.some(can)) curing = 0;
+        const b = button('row' + (curing === k.id ? ' on' : ''), () => { if (folk.length < 2 || k.all) { done(k.all ? folk : [me]); return; } curing = curing === k.id ? 0 : k.id; draw(curing ? '[data-k^="w"]' : `[data-k="k${k.id}"]`); }, ...kids()); b.dataset.k = 'k' + k.id; b.disabled = !folk.some(can);
+        return curing === k.id ? make('div', '', b, forWhom(folk, can, q => done([q]), q => `${q.hp}/${q.stats().hp} HP`)) : b;
       }))] : []),
       make('div', 'wearing', ...SLOTS.map(s => { const i = me.item(me.worn[s]); return make('div', i ? '' : 'empty', i ? host.icon(i.icon) : make('span', 'noicon'), span('name', i?.name ?? 'Nothing'), span('num', SLOT_NAMES[s])); }))];
   }
   function quit() { const b = button('row', () => { if (sure !== 9) { sure = 9; draw('[data-k="quit"]'); return; } host.sound('open'); shut(); host.quit(); }, sure === 9 ? 'Anything not saved is lost. Leave?' : 'Back to the title screen'); b.dataset.k = 'quit'; return b; }
+  /** Who comes first, second and so on. The player always leads. */
+  function drawParty(g: Game): Node[] {
+    const folk = g.party.all;
+    return [make('div', 'list one', ...folk.map((q, i) => {
+      const b = button('row' + (moving === i && i ? ' on' : ''), () => { if (moving) { if (moving !== i) g.party.swap(moving, i); moving = 0; } else moving = i; host.sound('blip'); draw(`[data-k="p${i}"]`); }, host.face(q.look), span('name', q.name), span('num', i >= PARTY ? 'Waits' : i ? `Level ${q.level}` : 'Leads')); b.dataset.k = 'p' + i; b.disabled = !i; return b;
+    })), make('p', 'does', moving ? `Who changes places with ${folk[moving].name}?` : `Tap someone to change the order. The first ${PARTY} fight, and monsters go for the ones in front more often.`)];
+  }
   function drawSave(g: Game) {
     const when = (s: Saved) => new Date(s.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     return [make('div', 'list one', ...slots.map((s, n) => {
@@ -73,12 +94,12 @@ export function gameMenu(host: MenuHost) {
       return make('div', 'slot', make('div', '', make('b', '', s ? `${s.place}, level ${s.level}` : `Slot ${n + 1} is empty`), span('', s ? `${clock(s.time)} played, ${when(s)}` : '')), ...(s ? [button('act', () => { host.sound('open'); shut(); host.load(s); }, 'Load')] : []), put);
     })), make('p', 'does', told || 'Saves are kept in this browser.'), quit()];
   }
-  function go(k: Tab) { tab = k; slot = null; picked = null; sure = -1; told = ''; body.scrollTop = 0; host.sound('blip'); draw(k === 'status' ? `[data-k="tab-${k}"]` : '.body button'); }
+  function go(k: Tab) { tab = k; curing = moving = 0; slot = null; picked = null; sure = -1; told = ''; body.scrollTop = 0; host.sound('blip'); draw(k === 'status' && host.game()!.party.all.length < 2 ? `[data-k="tab-${k}"]` : '.body button'); }
   function shut() { open = false; host.root.hidden = true; const g = host.game(); if (g) g.halted = false; host.closed(); }
   function close() { host.sound('step'); shut(); }
   function show() {
     const g = host.game(); if (!g || open || !g.calm) return false;
-    open = true; tab = 'items'; slot = null; picked = null; told = ''; sure = -1; g.halt(); host.root.hidden = false; host.sound('open'); draw('[data-k="tab-items"]');
+    open = true; tab = 'items'; at = curing = moving = 0; slot = null; picked = null; told = ''; sure = -1; g.halt(); host.root.hidden = false; host.sound('open'); draw('[data-k="tab-items"]');
     host.saves().then(s => { slots = s; if (tab === 'save') draw(); }); return true;
   }
   /** One step back, and out of the menu from the list of commands. */
