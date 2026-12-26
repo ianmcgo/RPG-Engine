@@ -5,7 +5,9 @@ import { gameMenu } from './menu';
 import { fightScreen } from './fight';
 import { titleScreen } from './title';
 import { shopScreen } from './shop';
-import { sound } from './sound';
+import { sound, ownSounds } from './sound';
+import { jukebox } from './music';
+import { Bus, setVolume, volume } from './audio';
 
 /** What the play screen needs from the page around it: the editor, or an exported game. */
 export interface ShellHost {
@@ -26,6 +28,15 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: 
 /** Everything on the play screen: the game with its text boxes, menu, fights and touch buttons. Knows nothing about the editor, so exported games use it unchanged. */
 export function gameShell(host: ShellHost) {
   const { art } = host; let game: Game | null = null;
+
+  // ---- Music
+  const music = jukebox(host.p); ownSounds.find = id => host.p().clips.find(c => c.id === id);
+  /** The end of a fight has whole tunes, if the project wants them. */
+  const fightSound = (k: string) => { const tune = k === 'win' || k === 'lose' ? host.p().music[k] : ''; if (tune) music.play(tune, { fade: .1 }); else { if (k === 'win' || k === 'lose') music.play(''); sound(k); } };
+  const vol = $('volume'), volBtn = $('volBtn');
+  function volumes(on: boolean) { vol.hidden = !on; volBtn.setAttribute('aria-expanded', String(on)); }
+  volBtn.onclick = () => volumes(!!vol.hidden); addEventListener('pointerdown', e => { if (!vol.hidden && !(e.target as HTMLElement).closest?.('#volume,#volBtn')) volumes(false); });
+  for (const [b, t] of [['music', 'Music'], ['sound', 'Sounds']] as [Bus, string][]) { const r = make('input'); r.type = 'range'; r.min = '0'; r.max = '10'; r.value = String(volume[b]); r.oninput = () => { setVolume(b, Number(r.value)); if (b === 'sound') sound('blip'); }; vol.append(make('label', '', t, r)); }
 
   // ---- Talking and choosing
   let typing = 0, full = '';
@@ -52,23 +63,25 @@ export function gameShell(host: ShellHost) {
   const cut = (cls: string, img: HTMLCanvasElement, x: number, y: number, w: number, h: number) => { const c = make('canvas', cls); c.width = w; c.height = h; c.ariaHidden = 'true'; c.getContext('2d')!.drawImage(img, x, y, w, h, 0, 0, w, h); return c; };
   const icon = (n: number) => cut('pic', art.icons, n * 16, 0, 16, 16), face = (look: number) => cut('face', art.people, 16, Math.min(look, art.people.height / 24 - 1) * 24, 16, 24);
   const saves = () => Promise.all([0, 1, 2].map(n => host.saves.get(host.p().key, n)));
-  const fight = fightScreen({ root: $('battle'), icon, face, sound, pic: q => art.pic(q), saves, load: s => load(s), restart: () => play() });
+  const fight = fightScreen({ root: $('battle'), icon, face, sound: fightSound, pic: q => art.pic(q), saves, load: s => load(s), restart: () => play() });
   const blur = () => { (document.activeElement as HTMLElement)?.blur(); }, shop = shopScreen({ root: $('shop'), icon, face, sound, closed: blur });
   const menu = gameMenu({ root: $('menu'), game: () => game, icon, face, sound, closed: blur, saves, save: (n, s) => host.saves.put(host.p().key, n, s), load: s => load(s), quit: () => title() });
-  const titles = titleScreen({ root: $('titles'), p: host.p, art, sound, saves, start: () => play(), load: s => load(s) });
+  const titles = titleScreen({ root: $('titles'), p: host.p, art, sound, music: when => { music.play(host.p().music[when]); }, saves, start: () => play(), load: s => load(s) });
   const openMenu = () => { if (game && !menu.show()) hint('The menu opens once this is over.'); };
 
   // ---- Starting and stopping
   /** Takes the running game off the screen. */
-  function clear() { titles.close(); menu.close(); fight.close(); shop.close(); if (!game) return; game.stop(); game = null; speech(null); hint(''); buttons([]); choice(null); host.ended?.(); }
+  function clear() { volumes(false); titles.close(); menu.close(); fight.close(); shop.close(); if (!game) return; game.stop(); game = null; speech(null); hint(''); buttons([]); choice(null); host.ended?.(); }
   function play(start?: Start) {
-    clear(); $('game').hidden = false;
-    game = new Game(host.p(), art, $('screen') as HTMLCanvasElement, { say: speech, typed, battle: b => { hint(''); fight.show(b); }, shop: v => { hint(''); shop.show(v); }, end: e => { clear(); titles.end(e); }, choose: choice, sound, hint, buttons, fault: (id, why) => hint(host.fault?.(id, why) ?? '') }, start);
-    (document.activeElement as HTMLElement)?.blur(); host.began?.(game); return game;
+    clear(); music.stop(); $('game').hidden = false;
+    game = new Game(host.p(), art, $('screen') as HTMLCanvasElement, { say: speech, typed, battle: b => { hint(''); fight.show(b); }, shop: v => { hint(''); shop.show(v); }, end: e => { clear(); titles.end(e); }, choose: choice, sound, music: (k, again) => { music.play(k, again ? { fade: .3, again } : {}); }, hint, buttons, fault: (id, why) => hint(host.fault?.(id, why) ?? '') }, start);
+    (document.activeElement as HTMLElement)?.blur(); host.began?.(game);
+    // So that the first fight does not start in silence.
+    const { battle, win } = host.p().music, g = game; setTimeout(() => { if (game === g) music.ready([battle, win]); }, 3000); return game;
   }
   /** Shows the title screen, with no game running yet. */
   function title() { clear(); $('game').hidden = false; titles.title(); }
-  function stop() { clear(); $('game').hidden = true; host.left?.(); }
+  function stop() { clear(); music.stop(); $('game').hidden = true; host.left?.(); }
   function load(s: Saved) { const p = host.p(), known = p.maps.some(q => q.id === s.map); play(known ? { map: s.map, x: s.x, y: s.y, dir: s.dir, saved: s } : { map: p.hero.map, x: p.hero.x, y: p.hero.y, saved: s }); if (!known) hint('That map is gone, so you are back at the start.'); }
 
   // ---- Touch and keys
@@ -83,9 +96,11 @@ export function gameShell(host: ShellHost) {
   /** Goes first with every key press. True means that the play screen is up, so nobody else should use it. */
   function key(e: KeyboardEvent) {
     if ($('game').hidden) return false;
+    if (!vol.hidden && e.key === 'Escape') { e.preventDefault(); volumes(false); volBtn.focus(); return true; }
+    if (vol.contains(e.target as Node) || e.target === volBtn) return true;
     if (titles.open) titles.key(e); else if (fight.open) fight.key(e); else if (shop.open) shop.key(e); else if (menu.open) menu.key(e);
     else if ((e.key === 'Escape' || e.code === 'KeyX' && !e.ctrlKey && !e.metaKey && !e.altKey) && !e.repeat && !/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName ?? '')) { e.preventDefault(); openMenu(); }
     return true;
   }
-  return { play, title, stop, load, hint, key, get game() { return game; }, /** The play screen is up, whatever is on it */ get open() { return !$('game').hidden; } };
+  return { music, play, title, stop, load, hint, key, get game() { return game; }, /** The play screen is up, whatever is on it */ get open() { return !$('game').hidden; } };
 }

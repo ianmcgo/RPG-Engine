@@ -17,7 +17,8 @@ export interface Host {
   /** The stats and belongings part of the player's panel */
   kit(): HTMLElement[];
   itemIcon(n: number): HTMLElement; /** Makes an item, opens it, and gives its number */ newItem(): number;
-  /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number; /** Makes someone who can join, opens them, and gives their number */ newFriend(): number;
+  /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number; /** Makes someone who can join, opens them, and gives their number */ newFriend(): number; newEffect(): number;
+  /** Picks a song or a sound, with a button to hear it */ song(value: string, put: (v: string) => void, label: string, from: [string, string][]): HTMLElement; noise(value: string, put: (v: string) => void, label: string): HTMLElement;
   remove(ev: GameEvent): void; copy(ev: GameEvent): void;
 }
 const ARROWS: [string, string, string][] = [['l', 'Left', 'M19 12H5M11 6l-6 6 6 6'], ['u', 'Up', 'M12 19V5M6 11l6-6 6 6'], ['d', 'Down', 'M12 5v14M6 13l6 6 6-6'], ['r', 'Right', 'M5 12h14M13 6l6 6-6 6']];
@@ -51,8 +52,8 @@ export function eventEditor(host: Host) {
     return el('div', { className: 'pickitem' }, ...(now ? [host.itemIcon(now.icon)] : []), s);
   };
   /** Someone who can be in the party, or a new one. */
-  const friendBox = (value: number, put: (n: number) => void, done: () => void, hero = false) => {
-    const list = host.p().friends, now = list.find(k => k.id === value), s = el('select', { 'aria-label': 'Party member' }, ...(hero ? [el('option', { value: '0', textContent: host.p().hero.name, selected: !value })] : []), ...(now || hero && !value ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted person' : 'Pick someone' })]), ...list.map(k => el('option', { value: String(k.id), textContent: k.name, selected: k === now })), el('option', { value: 'new', textContent: 'Make someone new…' }));
+  const friendBox = (value: number, put: (n: number) => void, done: () => void, hero = false, all = false) => {
+    const list = host.p().friends, now = list.find(k => k.id === value), s = el('select', { 'aria-label': 'Party member' }, ...(hero ? [el('option', { value: '0', textContent: host.p().hero.name, selected: !value })] : []), ...(all ? [el('option', { value: '-1', textContent: 'Everyone', selected: value === -1 })] : []), ...(now || hero && !value || all && value === -1 ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted person' : 'Pick someone' })]), ...list.map(k => el('option', { value: String(k.id), textContent: k.name, selected: k === now })), el('option', { value: 'new', textContent: 'Make someone new…' }));
     s.onchange = () => { if (!s.value) return; const id = s.value === 'new' ? host.newFriend() : Number(s.value); change(() => put(id)); done(); }; return s;
   };
   /** What a shop has, in the order it is shown there. */
@@ -65,6 +66,11 @@ export function eventEditor(host: Host) {
     const list = host.p().skills, now = list.find(k => k.id === value), s = el('select', { 'aria-label': 'Skill' }, ...(now ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted skill' : 'Pick a skill' })]), ...list.map(k => el('option', { value: String(k.id), textContent: k.name, selected: k === now })), el('option', { value: 'new', textContent: 'Make a new skill…' }));
     s.onchange = () => { const id = s.value === 'new' ? host.newSkill() : Number(s.value); change(() => put(id)); done(); }; return s;
   };
+  /** An effect. `any` is what no effect in particular is called, where that is possible. */
+  const effectBox = (value: number, put: (n: number) => void, done: () => void, any = '') => {
+    const list = host.p().effects, now = list.find(k => k.id === value), s = el('select', { 'aria-label': 'Effect' }, ...(any ? [el('option', { value: '0', textContent: any, selected: !value })] : []), ...(now || any && !value ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted effect' : 'Pick an effect' })]), ...list.map(k => el('option', { value: String(k.id), textContent: k.name, selected: k === now })), el('option', { value: 'new', textContent: 'Make a new effect…' }));
+    s.onchange = () => { if (!s.value) return; const id = s.value === 'new' ? host.newEffect() : Number(s.value); change(() => put(id)); done(); }; return s;
+  };
   function looks(value: number, put: (n: number) => void, more: HTMLElement[] = [], beasts = true) {
     const row = el('div', { className: 'looks' }, ...more);
     LOOKS.forEach((l, i) => { const cv = el('canvas', { width: 16, height: 24 }); cv.getContext('2d')!.drawImage(host.people, 16, i * 24, 16, 24, 0, 0, 16, 24); row.append(el('button', { type: 'button', 'aria-label': l.name, title: l.name, 'aria-pressed': value === i, onclick: () => put(i) }, cv)); });
@@ -73,11 +79,12 @@ export function eventEditor(host: Host) {
   }
   function condition(c: Cond, put: (c: Cond) => void, merge: string, first: boolean, drop?: () => void) {
     const row = el('div', { className: 'cond' });
-    const kinds: [string, string][] = [['switch', 'Switch'], ['number', 'Number'], ['item', 'Has item'], ['party', 'In the party'], ...(first ? [['first', 'First time only'] as [string, string]] : [])];
-    row.append(picker(kinds, c.test, v => { change(() => put(v === 'switch' ? { test: 'switch', name: '', is: true } : v === 'number' ? { test: 'number', name: '', op: '≥', value: 1 } : v === 'item' ? { test: 'item', item: 0, count: 1 } : v === 'party' ? { test: 'party', who: host.p().friends[0]?.id ?? 0, is: true } : { test: 'first' })); again(); }, 'Kind of check'));
+    const kinds: [string, string][] = [['switch', 'Switch'], ['number', 'Number'], ['item', 'Has item'], ['party', 'In the party'], ['effect', 'Has effect'], ...(first ? [['first', 'First time only'] as [string, string]] : [])];
+    row.append(picker(kinds, c.test, v => { change(() => put(v === 'switch' ? { test: 'switch', name: '', is: true } : v === 'number' ? { test: 'number', name: '', op: '≥', value: 1 } : v === 'item' ? { test: 'item', item: 0, count: 1 } : v === 'party' ? { test: 'party', who: host.p().friends[0]?.id ?? 0, is: true } : v === 'effect' ? { test: 'effect', effect: 0, is: true } : { test: 'first' })); again(); }, 'Kind of check'));
     if (c.test === 'switch') row.append(nameBox('switch', c.name, v => { c.name = v; }, merge + 'n', 'Switch name'), picker([['true', 'is on'], ['false', 'is off']], c.is, v => change(() => { c.is = v === 'true'; }), 'On or off'));
     if (c.test === 'number') row.append(nameBox('number', c.name, v => { c.name = v; }, merge + 'n', 'Number name'), picker(OPS.map(o => [o, o]), c.op, v => change(() => { c.op = v as typeof c.op; }), 'Compare'), valueBox(c.value, v => { c.value = v; }, merge + 'v', 'Compare with'));
     if (c.test === 'party') row.append(friendBox(c.who, v => { c.who = v; }, () => again()), picker([['true', 'is there'], ['false', 'is not there']], c.is, v => change(() => { c.is = v === 'true'; }), 'There or not'));
+    if (c.test === 'effect') row.append(picker([['true', 'Someone is'], ['false', 'Nobody is']], c.is, v => change(() => { c.is = v === 'true'; }), 'Someone or nobody'), effectBox(c.effect, v => { c.effect = v; }, () => again(), 'Under any effect'));
     if (c.test === 'item') { const n = el('input', { type: 'number', className: 'short', min: '1', max: '99', value: String(c.count), 'aria-label': 'At least this many' }); n.oninput = () => { const v = Math.round(Number(n.value)); if (v >= 1) host.edit(() => { c.count = Math.min(99, v); }, merge + 'c'); }; row.append(itemBox(c.item, v => { c.item = v; }, () => again()), n); }
     if (drop) row.append(iconButton('Remove this condition', 'M6 6l12 12M18 6L6 18', drop));
     return row;
@@ -91,13 +98,16 @@ export function eventEditor(host: Host) {
         const i = el('input', { type: 'text', value: s[f.key] ?? '', maxLength: 40 }); i.oninput = () => host.edit(() => put(i.value), merge); return lab(i); }
       case 'switch': case 'number': return [nameBox(f.kind, String(s[f.key] ?? ''), put, merge, f.label)];
       case 'value': return lab(valueBox(s[f.key], put, merge, f.label, f.min, f.max));
-      case 'pick': return [picker(f.from!, s[f.key], v => { change(() => put(v)); if (STEPS[s.do].fields.some(q => q.only)) again(s); }, f.label)];
+      case 'pick': return [picker(f.from!, s[f.key], v => { change(() => put(v)); if (STEPS[s.do].fields.some(q => q.only || q.kind === 'effect')) again(s); }, f.label)];
       case 'look': return [looks(Number(s[f.key]), n => { change(() => put(n)); again(); })];
       case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
       case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
-      case 'friend': return f.hero ? [el('label', {}, f.label, friendBox(Number(s[f.key] ?? 0), put, () => again(s), true))] : [friendBox(Number(s[f.key]), put, () => again(s))];
+      case 'friend': return f.hero ? [el('label', {}, f.label, friendBox(Number(s[f.key] ?? 0), put, () => again(s), true, f.all))] : [friendBox(Number(s[f.key]), put, () => again(s))];
+      case 'effect': return [effectBox(Number(s[f.key]), put, () => again(s), s.op === 'cure' ? 'Everything' : '')];
       case 'goods': return [goodsBox((s[f.key] ?? []) as number[], put, () => again(s))];
+      case 'song': return lab(host.song(String(s[f.key] ?? ''), v => change(() => put(v)), f.label, f.from as [string, string][]));
+      case 'sound': return [host.noise(String(s[f.key] ?? ''), v => change(() => put(v)), f.label)];
       case 'cond': return [condition(s[f.key] as Cond, c => put(c), merge, true)];
       case 'path': {
         const show = el('span', { className: 'path' }), paint = () => { show.textContent = String(s[f.key]).replace(/[dlur]/g, k => ({ d: '↓', l: '←', u: '↑', r: '→' })[k]!) || 'Tap the arrows'; }; paint();

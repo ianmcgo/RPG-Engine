@@ -3,6 +3,7 @@ import type { Plugin } from './plugins';
 import { Friend, tidyFriends } from './party';
 import { Item, Kit, tidyItems, tidyKit } from './items';
 import { Title, tidyTitle } from './title';
+import { Clip, Score, tidyClips, tidyScore } from './music';
 import { Variable, tidyVars } from './variables';
 import { Effect, tidyEffects } from './effects';
 import { Monster, Skill, Wild, tidyMonsters, tidySkills, tidyWild } from './foes';
@@ -49,13 +50,14 @@ export interface GameEvent {
 }
 export const LAYERS = ['ground', 'detail', 'object', 'above'] as const;
 export type Layer = typeof LAYERS[number];
-export interface GameMap { id: number; name: string; w: number; h: number; ground: Uint32Array; detail: Uint32Array; object: Uint32Array; above: Uint32Array; events: GameEvent[]; /** Monsters that turn up while walking here */ wild?: Wild }
+export interface GameMap { id: number; name: string; w: number; h: number; ground: Uint32Array; detail: Uint32Array; object: Uint32Array; above: Uint32Array; events: GameEvent[]; /** A song, '' for silence, or nothing to leave on what was playing */ music?: string; /** Monsters that turn up while walking here */ wild?: Wild }
 export interface Hero { name: string; look: number; map: number; x: number; y: number; dir: Dir; kit: Kit }
 export interface Project {
   name: string; hero: Hero; maps: GameMap[]; tilesets: Tileset[]; plugins: Plugin[]; items: Item[]; monsters: Monster[]; skills: Skill[]; vars: Variable[];
   title: Title;
   /** What can come over someone in a fight */
   effects: Effect[]; /** From before there were effects */ sober?: true;
+  music: Score; /** Sounds and music the person added */ clips: Clip[];
   /** Who can join the player */
   friends: Friend[];
   /** False when the party stays out of sight on maps */
@@ -64,6 +66,8 @@ export interface Project {
   key: string;
   /** Set by `load` for a file from before there were items. Never saved. */
   bare?: boolean;
+  /** Set by `load` for a file from before there was music. Never saved. */
+  mute?: boolean;
   /** Set by `load` for a file from before there were monsters. Never saved. */
   tame?: boolean;
   /** Set by `load` for a file from before version 3, whose edges may have been placed by hand. Never saved. */
@@ -112,7 +116,7 @@ function cells(lines: unknown, w: number, h: number): Uint32Array {
   return out;
 }
 export const save = (p: Project) => JSON.stringify({
-  version: VERSION, ...p, old: undefined, bare: undefined, tame: undefined, sober: undefined,
+  version: VERSION, ...p, old: undefined, bare: undefined, tame: undefined, mute: undefined, sober: undefined,
   // An empty layer is left out.
   maps: p.maps.map(m => ({ ...m, ...Object.fromEntries(LAYERS.map(l => [l, m[l].some(v => v) ? rows(m[l], m.w, m.h) : undefined])) })),
 }, null, 1);
@@ -136,6 +140,7 @@ export function load(text: string): Project {
   return {
     name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), friends: tidyFriends(d.friends), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets, plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
     title: tidyTitle(d.title),
-    maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), events: m.events ?? [], ...(m.wild ? { wild: tidyWild(m.wild) } : {}) })),
+    music: tidyScore(d.music), clips: tidyClips(d.clips), ...(d.music ? {} : { mute: true }),
+    maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), events: m.events ?? [], ...(typeof m.music === 'string' ? { music: m.music } : {}), ...(m.wild ? { wild: tidyWild(m.wild) } : {}) })),
   };
 }
