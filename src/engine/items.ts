@@ -18,14 +18,21 @@ export interface Item {
   hp: number; mp: number;
   /** What a worn item adds */
   adds: Partial<Stats>;
+  /** What a shop asks for it. 0 is free, and nobody buys it back. */
+  price: number;
 }
 export interface Kit { level: number; stats: Stats; /** Item id and how many */ has: [number, number][]; wears: number[] }
 export const newKit = (): Kit => ({ level: 1, stats: { hp: 30, mp: 10, attack: 6, defense: 5, speed: 5 }, has: [], wears: [] });
-export const newItem = (id: number, name: string, more: Partial<Item> = {}): Item => ({ id, name, about: '', icon: 0, kind: 'use', slot: 'weapon', hp: 0, mp: 0, adds: {}, ...more });
+export const newItem = (id: number, name: string, more: Partial<Item> = {}): Item => ({ id, name, about: '', icon: 0, kind: 'use', slot: 'weapon', hp: 0, mp: 0, adds: {}, price: 0, ...more });
 export const MOST = 99, TOP = 99;
 /** Every level adds a tenth of what level 1 has, and at least 1. */
 export const grown = (base: number, level: number) => base + (level - 1) * Math.max(base > 0 ? 1 : 0, Math.round(base / 10));
 export const needed = (level: number) => 20 * level + 5 * level * level;
+
+/** A fair price, for items made before there were prices */
+export const worth = (i: Pick<Item, 'kind' | 'hp' | 'mp' | 'adds'>) => i.kind === 'use' ? Math.round(i.hp / 3 + i.mp * 1.2) : i.kind === 'gear' ? Math.max(5, Math.round(STATS.reduce((t, s) => t + (i.adds[s] ?? 0) * (s === 'hp' || s === 'mp' ? 2 : 6), 0))) : 0;
+/** What a shop pays for one: half, and nothing for key items. */
+export const resale = (i: Item) => i.kind === 'key' || !i.price ? 0 : Math.max(1, Math.floor(i.price / 2));
 
 const n = (v: unknown, low: number, high: number, or = 0) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.max(low, Math.min(high, x)) : or; };
 /** Items and stats from a file, made safe to use. */
@@ -33,8 +40,8 @@ export function tidyItems(list: unknown): Item[] {
   const out: Item[] = [];
   for (const i of Array.isArray(list) ? list : []) if (i && Number.isInteger(i.id) && i.id > 0 && !out.some(o => o.id === i.id)) out.push({
     id: i.id, name: String(i.name ?? 'Item').slice(0, 40), about: String(i.about ?? '').slice(0, 200), icon: n(i.icon, 0, 999), kind: ['use', 'gear', 'key'].includes(i.kind) ? i.kind : 'key', slot: SLOTS.includes(i.slot) ? i.slot : 'extra', hp: n(i.hp, 0, 9999), mp: n(i.mp, 0, 9999),
-    adds: Object.fromEntries(STATS.filter(s => i.adds?.[s]).map(s => [s, n(i.adds[s], -999, 999)])),
-  });
+    adds: Object.fromEntries(STATS.filter(s => i.adds?.[s]).map(s => [s, n(i.adds[s], -999, 999)])), price: 0,
+  }) && (out[out.length - 1].price = i.price === undefined ? worth(out[out.length - 1]) : n(i.price, 0, 999999));
   return out;
 }
 export function tidyKit(k: any): Kit {

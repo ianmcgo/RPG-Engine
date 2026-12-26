@@ -422,6 +422,7 @@ function drawPerson() {
     ['Sign', 'Text on something you painted', () => add('Sign', { steps: [{ do: 'say', text: '' }] })],
     ['Chest', 'Gives something once', () => add('Chest', { tile: CHEST, steps: [{ do: 'if', test: { test: 'first' }, then: [{ do: 'say', text: 'You found 10 gold!' }, { do: 'number', name: 'gold', op: 'add', value: 10 }], else: [{ do: 'say', text: 'It’s empty.' }] }] })],
     ['Monster', 'Fights when touched', () => { const foe = p.monsters[0] ?? p.monsters.find(q => q.id === monsters.add())!; add(foe.name, { look: BEAST + foe.id, trigger: 'touch', wander: true, steps: [{ do: 'battle', foes: [foe.id], run: true, lose: 'over', win: [{ do: 'remove' }], lost: [] }] }); }],
+    ['Shop', 'Someone who buys and sells', () => add('Shopkeeper', { look: 3, steps: [{ do: 'say', text: 'Have a look around.' }, { do: 'shop', goods: p.items.filter(i => i.kind === 'use' && i.price > 0).slice(0, 4).map(i => i.id), sell: true, percent: 100 }] })],
     ['Scene', 'Starts by itself on this map', () => add('Scene', { trigger: 'start', steps: [{ do: 'if', test: { test: 'first' }, then: [], else: [] }] })],
   ];
   if (copied) kinds.unshift(['Paste', copied.name, () => { const { id: _, x: _x, y: _y, name, ...rest } = structuredClone(copied!); add(name, rest); }]);

@@ -9,7 +9,7 @@ export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : 
 export interface Option { text: string; steps: Step[] }
 
 /** How the editor shows one value of a step. */
-export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill';
+export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'goods';
 export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean }
 
 /** What a step may ask the running game to do. */
@@ -24,6 +24,8 @@ export interface Play {
   give(item: number, count: number): string; heal(what: 'hp' | 'mp' | 'full', n: number): void; gain(n: number): number; readonly level: number;
   /** Runs a fight and says how it went. With `over`, losing ends the game instead. */
   fight(foes: number[], canRun: boolean, over: boolean): Generator<Wait, 'won' | 'lost' | 'ran', void>;
+  /** Opens a shop until the player leaves, and says how many things were bought. `percent` is how its prices compare to the usual ones. */
+  shop(goods: number[], sells: boolean, percent: number): Generator<Wait, number, void>;
   teach(skill: number): string;
   /** Ends the game: the credits roll, and then the title comes back. */
   finish(title: string, text: string): Generator<Wait, void, void>;
@@ -93,6 +95,12 @@ export const STEPS: Record<string, StepDef> = {
   xp: {
     label: 'Give experience', words: 'xp level up exp reward', fields: [{ key: 'value', kind: 'value', label: 'How much', min: 0, max: 99999 }], make: () => ({ do: 'xp', value: 10 }),
     *run(s, g) { if (g.gain(g.value(s.value))) { g.speak('', `Level up! You are level ${g.level} now.`); yield { until: () => !g.speaking }; } },
+  },
+  shop: {
+    label: 'Shop', words: 'buy sell store merchant trade market price',
+    fields: [{ key: 'goods', kind: 'goods', label: 'For sale' }, { key: 'sell', kind: 'pick', label: 'Selling', from: [[true, 'The player can sell things too'], [false, 'Only buying']] }, { key: 'percent', kind: 'value', label: 'Prices, % of the usual', min: 0, max: 1000 }],
+    make: () => ({ do: 'shop', goods: [], sell: true, percent: 100 }),
+    *run(s, g) { yield* g.shop((s.goods ?? []) as number[], String(s.sell) !== 'false', g.value(s.percent ?? 100)); },
   },
   battle: {
     label: 'Battle', words: 'fight monster enemy boss encounter combat attack',

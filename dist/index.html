@@ -142,26 +142,26 @@ input[type=color]{padding:4px;width:80px}
 .icons{display:flex;flex-wrap:wrap;gap:4px}.icons button{width:44px;padding:0;display:grid;place-items:center;border:1px solid var(--line);background:#33285c}.icons button[aria-pressed=true]{outline:3px solid var(--go);outline-offset:0}
 .nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .start{display:flex;align-items:center;gap:8px}.start>span{flex:1}.start input[type=number]{width:72px}.start .pic,.pickitem .pic{background:#33285c;border-radius:6px;padding:2px}.pickitem{display:flex;align-items:center;gap:8px;flex:1}
-#menu{position:absolute;inset:0;z-index:4;display:grid;place-items:center;padding:12px;background:rgba(18,13,31,.55);color:#fff;font:400 23px/1.15 "Jersey 15",system-ui,sans-serif}
-#menu .box{width:min(900px,100%);height:min(560px,100%);display:grid;grid-template-columns:230px minmax(0,1fr);gap:10px}
-#menu .left{display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px}
-#menu .cmds,#menu .side,#menu .body{background:#33285c;border:4px solid #f0e9ff;border-radius:8px;box-shadow:0 0 0 3px #1c1433;padding:12px}
-#menu .cmds{display:grid;gap:2px}#menu button{text-align:left;border-radius:6px;font:inherit;color:inherit;min-height:44px;padding:4px 12px}
-#menu button:hover{background:#443674}#menu .on{color:#ffdf7a}#menu button:focus{background:#6a53c8;outline:none}#menu button:disabled{background:none}
-#menu .side{display:grid;gap:8px;align-content:start;overflow:auto}#menu .who{display:flex;gap:12px;align-items:center}#menu .who div{display:grid}#menu .who span{color:#cfc4f2}
-#menu .body{overflow:auto;display:flex;flex-direction:column;gap:12px}#menu h3,#menu p,#menu dl{margin:0;font-weight:400}#menu b{font-weight:400}#menu h3{font-family:inherit;font-size:30px;line-height:1.1}
-#menu dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:6px}#menu dt{color:#cfc4f2}#menu dd{margin:0;text-align:right}
-#menu .bar{display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center}#menu .track{height:10px;background:#1c1433;border:2px solid #1c1433}#menu .track i{display:block;height:100%;background:#5fce6b}#menu .mp .track i{background:#4f9bea}#menu .xp .track i{background:#ffcf5a}
-#menu .list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;align-content:start}#menu .one{grid-template-columns:minmax(0,1fr)}
-#menu .row{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}#menu .name{flex:1;font:inherit;padding:0;margin:0;overflow-wrap:break-word}#menu .num,#menu .does,#menu .none,#menu .gain{color:#cfc4f2}#menu .gain{text-align:right}#menu .noicon{width:32px;height:32px;flex:none}#menu .empty .name{color:#a294d4}
-#menu .about{margin-top:auto;border-top:2px solid #56478a;padding-top:12px;display:grid;gap:6px;justify-items:start}#menu .act{background:#6a53c8;padding:4px 18px}#menu .act:focus{background:#8b75e6;box-shadow:0 0 0 3px #ffdf7a}
-#menu .stats{display:grid;gap:4px}#menu .stats div{display:grid;grid-template-columns:110px 60px 1fr}#menu .stats span:first-child{color:#cfc4f2}#menu .up{color:#8be67a}#menu .down{color:#ff9a8c}#menu .same{color:#cfc4f2}
-#menu .sheet2{margin-top:auto;border-top:2px solid #56478a;padding-top:12px}
-#menu .portrait{display:flex;gap:20px;align-items:center}#menu .portrait>div{flex:1;display:grid;gap:6px}#menu .portrait .face{width:80px;height:120px}
-#menu .wearing{display:grid;gap:6px}#menu .wearing div{display:flex;align-items:center;gap:10px}
-#menu .slot{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:2px solid #56478a}#menu .slot div{flex:1;display:grid}#menu .slot div span{color:#cfc4f2;font-size:17px}
-@media(max-width:700px){#menu{padding:8px;place-items:stretch}#menu .box{height:100%;grid-template:auto minmax(0,1fr)/minmax(0,1fr)}#menu .left{grid-template-rows:auto auto}#menu .cmds{grid-template-columns:repeat(5,auto);padding:4px}#menu .cmds button{padding:4px;text-align:center}#menu .side{grid-template-columns:1fr 1fr;gap:4px 16px;overflow:visible}#menu .who{grid-row:1/3}#menu dl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 8px;font-size:17px}#menu dd:not(:last-child){margin-right:8px}#menu .list:not(.one){grid-template-columns:minmax(0,1fr)}#menu .side .face{width:32px;height:48px}#menu .slot{flex-wrap:wrap}#menu .slot div{flex-basis:100%}}
-@media(max-width:700px){#menu .side{grid-template-columns:auto minmax(0,1fr)}#menu .row:has(.gain){flex-wrap:wrap;row-gap:0}#menu .row .gain{flex-basis:100%;text-align:left;padding-left:42px;margin-top:-6px}#menu .row:has(.gain) .num{display:none}#menu .sheet2 .stats{gap:0}}
+:is(#menu,#shop){position:absolute;inset:0;z-index:4;display:grid;place-items:center;padding:12px;background:rgba(18,13,31,.55);color:#fff;font:400 23px/1.15 "Jersey 15",system-ui,sans-serif}
+:is(#menu,#shop) .box{width:min(900px,100%);height:min(560px,100%);display:grid;grid-template-columns:230px minmax(0,1fr);gap:10px}
+:is(#menu,#shop) .left{display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px}
+:is(#menu,#shop) .cmds,:is(#menu,#shop) .side,:is(#menu,#shop) .body{background:#33285c;border:4px solid #f0e9ff;border-radius:8px;box-shadow:0 0 0 3px #1c1433;padding:12px}
+:is(#menu,#shop) .cmds{display:grid;gap:2px}:is(#menu,#shop) button{text-align:left;border-radius:6px;font:inherit;color:inherit;min-height:44px;padding:4px 12px}
+:is(#menu,#shop) button:hover{background:#443674}:is(#menu,#shop) .on{color:#ffdf7a}:is(#menu,#shop) button:focus{background:#6a53c8;outline:none}:is(#menu,#shop) button:disabled{background:none}
+:is(#menu,#shop) .side{display:grid;gap:8px;align-content:start;overflow:auto}:is(#menu,#shop) .who{display:flex;gap:12px;align-items:center}:is(#menu,#shop) .who div{display:grid}:is(#menu,#shop) .who span{color:#cfc4f2}
+:is(#menu,#shop) .body{overflow:auto;display:flex;flex-direction:column;gap:12px}:is(#menu,#shop) h3,:is(#menu,#shop) p,:is(#menu,#shop) dl{margin:0;font-weight:400}:is(#menu,#shop) b{font-weight:400}:is(#menu,#shop) h3{font-family:inherit;font-size:30px;line-height:1.1}
+:is(#menu,#shop) dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:6px}:is(#menu,#shop) dt{color:#cfc4f2}:is(#menu,#shop) dd{margin:0;text-align:right}
+:is(#menu,#shop) .bar{display:grid;grid-template-columns:44px 1fr auto;gap:8px;align-items:center}:is(#menu,#shop) .track{height:10px;background:#1c1433;border:2px solid #1c1433}:is(#menu,#shop) .track i{display:block;height:100%;background:#5fce6b}:is(#menu,#shop) .mp .track i{background:#4f9bea}:is(#menu,#shop) .xp .track i{background:#ffcf5a}
+:is(#menu,#shop) .list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 8px;align-content:start}:is(#menu,#shop) .one{grid-template-columns:minmax(0,1fr)}
+:is(#menu,#shop) .row{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}:is(#menu,#shop) .name{flex:1;font:inherit;padding:0;margin:0;overflow-wrap:break-word}:is(#menu,#shop) .num,:is(#menu,#shop) .does,:is(#menu,#shop) .none,:is(#menu,#shop) .gain{color:#cfc4f2}:is(#menu,#shop) .gain{text-align:right}:is(#menu,#shop) .noicon{width:32px;height:32px;flex:none}:is(#menu,#shop) .empty .name{color:#a294d4}
+:is(#menu,#shop) .about{margin-top:auto;border-top:2px solid #56478a;padding-top:12px;display:grid;gap:6px;justify-items:start}:is(#menu,#shop) .act{background:#6a53c8;padding:4px 18px}:is(#menu,#shop) .act:focus{background:#8b75e6;box-shadow:0 0 0 3px #ffdf7a}
+:is(#menu,#shop) .stats{display:grid;gap:4px}:is(#menu,#shop) .stats div{display:grid;grid-template-columns:110px 60px 1fr}:is(#menu,#shop) .stats span:first-child{color:#cfc4f2}:is(#menu,#shop) .up{color:#8be67a}:is(#menu,#shop) .down{color:#ff9a8c}:is(#menu,#shop) .same{color:#cfc4f2}
+:is(#menu,#shop) .sheet2{margin-top:auto;border-top:2px solid #56478a;padding-top:12px}
+:is(#menu,#shop) .portrait{display:flex;gap:20px;align-items:center}:is(#menu,#shop) .portrait>div{flex:1;display:grid;gap:6px}:is(#menu,#shop) .portrait .face{width:80px;height:120px}
+:is(#menu,#shop) .wearing{display:grid;gap:6px}:is(#menu,#shop) .wearing div{display:flex;align-items:center;gap:10px}
+:is(#menu,#shop) .slot{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:2px solid #56478a}:is(#menu,#shop) .slot div{flex:1;display:grid}:is(#menu,#shop) .slot div span{color:#cfc4f2;font-size:17px}
+@media(max-width:700px){:is(#menu,#shop){padding:8px;place-items:stretch}:is(#menu,#shop) .box{height:100%;grid-template:auto minmax(0,1fr)/minmax(0,1fr)}:is(#menu,#shop) .left{grid-template-rows:auto auto}:is(#menu,#shop) .cmds{grid-template-columns:repeat(5,auto);padding:4px}:is(#menu,#shop) .cmds button{padding:4px;text-align:center}:is(#menu,#shop) .side{grid-template-columns:1fr 1fr;gap:4px 16px;overflow:visible}:is(#menu,#shop) .who{grid-row:1/3}:is(#menu,#shop) dl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 8px;font-size:17px}:is(#menu,#shop) dd:not(:last-child){margin-right:8px}:is(#menu,#shop) .list:not(.one){grid-template-columns:minmax(0,1fr)}:is(#menu,#shop) .side .face{width:32px;height:48px}:is(#menu,#shop) .slot{flex-wrap:wrap}:is(#menu,#shop) .slot div{flex-basis:100%}}
+@media(max-width:700px){:is(#menu,#shop) .side{grid-template-columns:auto minmax(0,1fr)}:is(#menu,#shop) .row:has(.gain){flex-wrap:wrap;row-gap:0}:is(#menu,#shop) .row .gain{flex-basis:100%;text-align:left;padding-left:42px;margin-top:-6px}:is(#menu,#shop) .row:has(.gain) .num{display:none}:is(#menu,#shop) .sheet2 .stats{gap:0}}
 
 #update{position:fixed;z-index:6;top:64px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 20px));padding:12px 14px;display:grid;gap:10px;background:var(--panel);color:var(--ink);border:2px solid var(--go);border-radius:14px;box-shadow:0 8px 28px rgba(18,13,31,.4)}
 #update>div:first-child{display:grid;gap:2px}#update b{font:600 20px/1.2 "Pixelify Sans",system-ui,sans-serif}#update span{font-size:15px}
@@ -200,7 +200,7 @@ claude-share{flex:none}
 .group{flex:1;display:flex;flex-wrap:wrap;gap:6px}.group select{flex:1 1 130px;width:auto}.member{display:flex;align-items:center;gap:6px;padding-left:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);font-weight:600;font-size:14px}.member .icon{width:36px}.member .beast{background:#5f9f7c;border-radius:6px}
 .wild>*{width:100%}.answer.top{align-items:start}
 .looks button:has(.beast){background:#5f9f7c;padding:6px}.looks button[aria-pressed=true]:has(.beast){outline:3px solid var(--go)}
-#menu .skills{display:grid;gap:2px}#menu .skills .name{flex:none}#menu .skills .note{flex:1;color:#cfc4f2;font-size:19px}#menu .skills div.row{padding:4px 12px;min-height:44px}
+:is(#menu,#shop) .skills{display:grid;gap:2px}:is(#menu,#shop) .skills .name{flex:none}:is(#menu,#shop) .skills .note{flex:1;color:#cfc4f2;font-size:19px}:is(#menu,#shop) .skills div.row{padding:4px 12px;min-height:44px}
 #battle .name{font:inherit;padding:0;margin:0;gap:0}#battle .bar{padding:0}
 @media(max-width:700px){#battle .cmds button{flex-direction:column;flex-wrap:nowrap;align-items:flex-start;justify-content:center;gap:0}#battle .cmds .note{font-size:17px;line-height:1}}
 #battle .end{justify-content:stretch;justify-items:start}#battle .end>*{max-width:100%}#battle .end:not(.list)>p+button{margin-top:4px}
@@ -218,6 +218,10 @@ claude-share{flex:none}
 #titles button{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px;width:100%;font:inherit;color:inherit;border-radius:6px;padding:7px 14px;text-align:left}#titles button:hover{background:#443674}#titles button:focus{background:#6a53c8;outline:none}#titles .note{font-size:20px;color:#cfc4f2}
 #titles .roll{position:absolute;top:100%;left:0;right:0;padding:0 20px;display:grid;gap:52px;font-size:clamp(26px,4vw,36px)}#titles .roll p{margin:4px 0}#titles .roll h2{margin:0 0 8px;font:inherit;font-size:.8em;color:#ffdf7a}
 .titlepic img{display:block;max-width:100%;max-height:200px;border-radius:10px}
+#shop .money{color:#ffdf7a!important}#shop .dear .price{color:#ff9a8c}#shop .body{overflow:hidden}#shop .body>.list{flex:1 1 0;min-height:0;overflow:auto}#shop .about{flex:none;justify-items:stretch}#shop .gains{display:flex;flex-wrap:wrap;gap:0 14px;color:#cfc4f2}
+#shop .deal{display:flex;align-items:center;gap:8px}#shop .deal .act:last-child{flex:1;text-align:center}#shop .step{width:48px;padding:0;text-align:center;display:grid;place-items:center;font-size:30px;line-height:1}#shop .many{min-width:32px;text-align:center}
+@media(max-width:700px){#shop .cmds{grid-template-columns:repeat(3,1fr)}}
+.member .pic{background:#33285c;border-radius:6px;padding:2px;margin:3px 0}
 </style>
 </head>
 <body>
@@ -253,6 +257,7 @@ claude-share{flex:none}
   <div id="extra"></div>
   <button id="talk">Talk</button>
   <div id="battle" role="dialog" aria-label="Battle" hidden></div>
+  <div id="shop" role="dialog" aria-label="Shop" hidden></div>
   <div id="menu" role="dialog" aria-label="Menu" hidden></div>
   <div id="titles" hidden></div>
   <p id="note" role="status" hidden></p>
@@ -269,11 +274,13 @@ claude-share{flex:none}
   var SLOTS = ["weapon", "shield", "head", "body", "extra"];
   var SLOT_NAMES = { weapon: "Weapon", shield: "Shield", head: "Head", body: "Body", extra: "Extra" };
   var newKit = () => ({ level: 1, stats: { hp: 30, mp: 10, attack: 6, defense: 5, speed: 5 }, has: [], wears: [] });
-  var newItem = (id, name, more = {}) => ({ id, name, about: "", icon: 0, kind: "use", slot: "weapon", hp: 0, mp: 0, adds: {}, ...more });
+  var newItem = (id, name, more = {}) => ({ id, name, about: "", icon: 0, kind: "use", slot: "weapon", hp: 0, mp: 0, adds: {}, price: 0, ...more });
   var MOST = 99;
   var TOP = 99;
   var grown = (base, level) => base + (level - 1) * Math.max(base > 0 ? 1 : 0, Math.round(base / 10));
   var needed = (level) => 20 * level + 5 * level * level;
+  var worth = (i) => i.kind === "use" ? Math.round(i.hp / 3 + i.mp * 1.2) : i.kind === "gear" ? Math.max(5, Math.round(STATS.reduce((t, s) => t + (i.adds[s] ?? 0) * (s === "hp" || s === "mp" ? 2 : 6), 0))) : 0;
+  var resale = (i) => i.kind === "key" || !i.price ? 0 : Math.max(1, Math.floor(i.price / 2));
   var n = (v, low, high, or = 0) => {
     const x = Math.round(Number(v));
     return Number.isFinite(x) ? Math.max(low, Math.min(high, x)) : or;
@@ -289,8 +296,9 @@ claude-share{flex:none}
       slot: SLOTS.includes(i.slot) ? i.slot : "extra",
       hp: n(i.hp, 0, 9999),
       mp: n(i.mp, 0, 9999),
-      adds: Object.fromEntries(STATS.filter((s) => i.adds?.[s]).map((s) => [s, n(i.adds[s], -999, 999)]))
-    });
+      adds: Object.fromEntries(STATS.filter((s) => i.adds?.[s]).map((s) => [s, n(i.adds[s], -999, 999)])),
+      price: 0
+    }) && (out[out.length - 1].price = i.price === void 0 ? worth(out[out.length - 1]) : n(i.price, 0, 999999));
     return out;
   }
   function tidyKit(k) {
@@ -1574,37 +1582,222 @@ claude-share{flex:none}
     }
   };
 
-  // src/engine/menu.ts
-  var TABS = [["items", "Items"], ["equip", "Equip"], ["status", "Status"], ["save", "Save"]];
+  // src/engine/keys.ts
+  function roam(e, k, root, cmds, body, moved) {
+    e.preventDefault();
+    const at2 = document.activeElement, inBody = body.contains(at2), all = [...(inBody ? body : cmds).querySelectorAll("button:not(:disabled)")];
+    if (!all.length || !root.contains(at2)) {
+      (cmds.querySelector(".on") ?? cmds.querySelector("button"))?.focus();
+      return;
+    }
+    const pool = [...cmds.querySelectorAll("button:not(:disabled)"), ...body.querySelectorAll("button:not(:disabled)")], r = at2.getBoundingClientRect(), up = k === "ArrowUp" || k === "ArrowDown", way = k === "ArrowDown" || k === "ArrowRight" ? 1 : -1;
+    const mid = (q) => [q.left + q.width / 2, q.top + q.height / 2], [x, y] = mid(r);
+    let best = null, far = 1e9;
+    for (const b of pool) {
+      if (b === at2) continue;
+      const q = b.getBoundingClientRect(), [bx, by] = mid(q), ahead = up ? way > 0 ? q.top - r.bottom : r.top - q.bottom : way > 0 ? q.left - r.right : r.left - q.right;
+      if (ahead < -4) continue;
+      const across = up ? Math.max(0, Math.max(q.left, r.left) - Math.min(q.right, r.right)) : Math.max(0, Math.max(q.top, r.top) - Math.min(q.bottom, r.bottom)), d = ahead + across * 3 + Math.abs(up ? bx - x : by - y) * 0.1;
+      if (up && across > 0 && cmds.contains(b) !== cmds.contains(at2)) continue;
+      if (d < far) {
+        far = d;
+        best = b;
+      }
+    }
+    if (!best && up) best = way > 0 ? all[0] : all[all.length - 1];
+    if (best) {
+      best.focus({ preventScroll: true });
+      best.scrollIntoView({ block: "nearest" });
+      moved();
+    }
+  }
+
+  // src/engine/shop.ts
   var make = (tag, cls = "", ...kids) => {
     const e = document.createElement(tag);
     e.className = cls;
     e.append(...kids);
     return e;
   };
-  var span = (cls, text2) => make("span", cls, text2);
+  var signed = (n3) => (n3 > 0 ? "+" : "−") + Math.abs(n3);
+  var does = (i) => i.kind === "use" ? [i.hp && `Restores ${i.hp} HP`, i.mp && `Restores ${i.mp} MP`].filter(Boolean).join(", ") : i.kind === "gear" ? [SLOT_NAMES[i.slot], ...STATS.filter((s) => i.adds[s]).map((s) => `${STAT_NAMES[s]} ${signed(i.adds[s])}`)].join(", ") : "";
+  function shopScreen(host) {
+    let v = null, tab = "buy", picked = 0, count2 = 1, told = "", fresh = true;
+    const cmds = make("div", "cmds"), side = make("div", "side"), body = make("div", "body");
+    host.root.append(make("div", "box", make("div", "left", cmds, side), body));
+    host.root.hidden = true;
+    const button = (key2, cls, fn, ...kids) => {
+      const b = make("button", cls, ...kids);
+      b.type = "button";
+      b.onclick = fn;
+      b.dataset.k = key2;
+      return b;
+    };
+    const span3 = (cls, text2) => make("span", cls, text2);
+    const rows2 = () => tab === "buy" ? v.goods : [...v.self.bag].map(([id]) => v.self.item(id)).filter((i) => i && resale(i) > 0).sort((a, b) => a.id - b.id).map((item) => ({ item, price: resale(item) }));
+    const most = (g) => {
+      const have = v.self.bag.get(g.item.id) ?? 0;
+      return tab === "sell" ? have : Math.min(MOST - have, g.price ? Math.floor(v.money() / g.price) : MOST);
+    };
+    function draw(focus) {
+      if (!v) return;
+      const q = v, me = q.self, top = body.querySelector(".list")?.scrollTop ?? 0, list2 = rows2(), g = list2.find((r) => r.item.id === picked);
+      if (!g) picked = 0;
+      cmds.replaceChildren(button("buy", tab === "buy" ? "on" : "", () => go2("buy"), "Buy"), ...q.sells ? [button("sell", tab === "sell" ? "on" : "", () => go2("sell"), "Sell")] : [], button("leave", "", leave, "Leave"));
+      side.replaceChildren(make("div", "who", ...q.look >= 0 ? [host.face(q.look)] : [], make("div", "", make("b", "", q.name || "Shop"), span3("money", `You have ${q.money()} ${q.coin}`))));
+      const kids = list2.length ? [make("div", "list one", ...list2.map((r) => {
+        const b = button("i" + r.item.id, "row" + (r === g ? " on" : ""), () => {
+          picked = r.item.id;
+          count2 = 1;
+          told = "";
+          draw("[data-k=deal]");
+        }, host.icon(r.item.icon), span3("name", r.item.name), ...tab === "sell" ? [span3("num", `×${me.bag.get(r.item.id)}`)] : [], span3("num price", r.price ? `${r.price} ${q.coin}` : "Free"));
+        if (tab === "buy" && !most(r)) b.classList.add("dear");
+        return b;
+      }))] : [make("p", "none", tab === "buy" ? "Nothing for sale." : "Nothing in the bag that anyone would buy.")];
+      if (g) {
+        const i = g.item, max = most(g), have = me.count(i.id), slot = i.kind === "gear" ? i.slot : null;
+        count2 = Math.max(1, Math.min(count2, max));
+        const step2 = (key2, by, sign, name) => {
+          const b = button(key2, "act step", () => {
+            count2 = Math.max(1, Math.min(max, count2 + by));
+            host.sound("step");
+            draw(`[data-k=${key2}],[data-k=deal]`);
+          }, sign);
+          b.setAttribute("aria-label", name);
+          b.disabled = by < 0 ? count2 <= 1 : count2 >= max;
+          return b;
+        };
+        const deal = button("deal", "act", () => trade(g), tab === "buy" ? max ? g.price ? `Buy for ${g.price * count2}` : "Take" : me.bag.get(i.id) === MOST ? "Bag is full" : "Too expensive" : `Sell for ${g.price * count2}`);
+        deal.disabled = !max;
+        const now = me.stats(), next = slot && me.stats({ ...me.worn, [slot]: i.id }), change = next && STATS.filter((s) => now[s] !== next[s]);
+        kids.push(make(
+          "div",
+          "about",
+          make("p", "", i.about || i.name),
+          ...does(i) ? [make("p", "does", does(i))] : [],
+          ...tab === "buy" && change ? [make("p", "gains", ...me.worn[slot] === i.id ? ["You are wearing one."] : change.length ? ["If worn: ", ...change.map((s) => span3(next[s] > now[s] ? "up" : "down", `${STAT_NAMES[s]} ${now[s]} ${next[s] > now[s] ? "▲" : "▼"} ${next[s]} `))] : ["No better or worse than what you wear."])] : [],
+          make("p", "does", told || `You have ${have}.`),
+          make("div", "deal", ...max > 1 ? [step2("less", -1, "−", "One less"), span3("many", String(count2)), step2("more", 1, "+", "One more")] : [], deal)
+        ));
+      } else kids.push(make("div", "about", make("p", "does", told || (list2.length ? "Pick something to see what it does." : ""))));
+      body.replaceChildren(...kids);
+      const box = body.querySelector(".list");
+      if (box) box.scrollTop = fresh ? 0 : top;
+      fresh = false;
+      if (focus) [...focus.split(","), "[data-k=deal]", ".row.on", ".row"].reduce((hit, s) => hit ?? host.root.querySelector(`${s}:not(:disabled)`), null)?.focus({ preventScroll: true });
+      if (!body.contains(document.activeElement) && !cmds.contains(document.activeElement)) cmds.querySelector(".on")?.focus({ preventScroll: true });
+      body.querySelector(".row.on")?.scrollIntoView({ block: "nearest" });
+    }
+    function trade(g) {
+      const q = v, n3 = count2;
+      if (n3 > most(g)) return;
+      if (tab === "buy") {
+        q.pay(-g.price * n3);
+        q.self.give(g.item.id, n3);
+        q.bought += n3;
+        told = `Bought ${g.item.name}${n3 > 1 ? ` ×${n3}` : ""}. You have ${q.self.count(g.item.id)} now.`;
+      } else {
+        q.pay(g.price * n3);
+        q.self.give(g.item.id, -n3);
+        told = `Sold ${g.item.name}${n3 > 1 ? ` ×${n3}` : ""}.`;
+      }
+      count2 = 1;
+      host.sound("coin");
+      draw("[data-k=deal]");
+    }
+    function go2(to) {
+      tab = to;
+      picked = 0;
+      count2 = 1;
+      told = "";
+      fresh = true;
+      host.sound("blip");
+      draw(".row");
+    }
+    function leave() {
+      host.sound("step");
+      shut();
+    }
+    function shut() {
+      const q = v;
+      if (!q) return;
+      v = null;
+      host.root.hidden = true;
+      q.close();
+      host.closed();
+    }
+    function show2(q) {
+      v = q;
+      tab = "buy";
+      picked = 0;
+      count2 = 1;
+      told = "";
+      host.root.hidden = false;
+      host.sound("open");
+      fresh = true;
+      draw(".row");
+    }
+    function key(e) {
+      if (!v || e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = { KeyW: "ArrowUp", KeyS: "ArrowDown", KeyA: "ArrowLeft", KeyD: "ArrowRight", KeyX: "Escape", Backspace: "Escape" }[e.code] ?? e.key;
+      if (k === "Escape") {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (picked) {
+          const was = picked;
+          picked = 0;
+          told = "";
+          host.sound("step");
+          draw(`[data-k=i${was}]`);
+        } else leave();
+        return;
+      }
+      if (k.startsWith("Arrow")) {
+        roam(e, k, host.root, cmds, body, () => host.sound("step"));
+        return;
+      }
+      if (["KeyZ", "KeyE", "Enter", "Space"].includes(e.code)) {
+        e.preventDefault();
+        const at2 = document.activeElement;
+        if (!e.repeat && at2 && host.root.contains(at2)) at2.click();
+      }
+    }
+    return { show: show2, close: shut, key, get open() {
+      return !!v;
+    } };
+  }
+
+  // src/engine/menu.ts
+  var TABS = [["items", "Items"], ["equip", "Equip"], ["status", "Status"], ["save", "Save"]];
+  var make2 = (tag, cls = "", ...kids) => {
+    const e = document.createElement(tag);
+    e.className = cls;
+    e.append(...kids);
+    return e;
+  };
+  var span = (cls, text2) => make2("span", cls, text2);
   var clock = (sec) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, "0")}`;
   function gameMenu(host) {
     let open2 = false, tab = "items", slot = null, picked = null, slots = [], sure = -1, told = "";
-    const cmds = make("div", "cmds"), side = make("div", "side"), body = make("div", "body"), box = make("div", "box", make("div", "left", cmds, side), body);
+    const cmds = make2("div", "cmds"), side = make2("div", "side"), body = make2("div", "body"), box = make2("div", "box", make2("div", "left", cmds, side), body);
     host.root.append(box);
     host.root.hidden = true;
     const button = (cls, fn, ...kids) => {
-      const b = make("button", cls, ...kids);
+      const b = make2("button", cls, ...kids);
       b.type = "button";
       b.onclick = fn;
       return b;
     };
     const bar = (name, now, most, cls) => {
-      const fill = make("i");
+      const fill = make2("i");
       fill.style.width = `${most ? Math.max(0, Math.min(100, now / most * 100)) : 0}%`;
-      return make("div", "bar " + cls, span("", name), make("div", "track", fill), span("num", `${now}/${most}`));
+      return make2("div", "bar " + cls, span("", name), make2("div", "track", fill), span("num", `${now}/${most}`));
     };
-    const signed = (n3) => (n3 > 0 ? "+" : "−") + Math.abs(n3);
-    const does = (i) => i.kind === "use" ? [i.hp && `Restores ${i.hp} HP`, i.mp && `Restores ${i.mp} MP`].filter(Boolean).join(", ") : i.kind === "gear" ? [SLOT_NAMES[i.slot], ...STATS.filter((s) => i.adds[s]).map((s) => `${STAT_NAMES[s]} ${signed(i.adds[s])}`)].join(", ") : "";
-    const about = (i, ...more) => make("div", "about", make("p", "", i.about || i.name), ...does(i) ? [make("p", "does", does(i))] : [], ...more);
+    const signed2 = (n3) => (n3 > 0 ? "+" : "−") + Math.abs(n3);
+    const about = (i, ...more) => make2("div", "about", make2("p", "", i.about || i.name), ...does(i) ? [make2("p", "does", does(i))] : [], ...more);
     const row = (i, name, end, fn, on2 = false) => {
-      const b = button("row" + (on2 ? " on" : ""), fn, i ? host.icon(i.icon) : make("span", "noicon"), span("name", name), span("num", end));
+      const b = button("row" + (on2 ? " on" : ""), fn, i ? host.icon(i.icon) : make2("span", "noicon"), span("name", name), span("num", end));
       return b;
     };
     function draw(focus) {
@@ -1618,10 +1811,10 @@ claude-share{flex:none}
       }), button("", close2, "Close"));
       const money = g.money();
       side.replaceChildren(
-        make("div", "who", host.face(g.hero.look), make("div", "", make("b", "", g.name), span("", `Level ${me.level}`))),
+        make2("div", "who", host.face(g.hero.look), make2("div", "", make2("b", "", g.name), span("", `Level ${me.level}`))),
         bar("HP", me.hp, t.hp, "hp"),
         bar("MP", me.mp, t.mp, "mp"),
-        make("dl", "", ...[...money ? [[money[0], String(money[1])]] : [], ["Place", g.map.name], ["Time", clock(g.time)]].flatMap(([a, b]) => [make("dt", "", a), make("dd", "", b)]))
+        make2("dl", "", ...[...money ? [[money[0], String(money[1])]] : [], ["Place", g.map.name], ["Time", clock(g.time)]].flatMap(([a, b]) => [make2("dt", "", a), make2("dd", "", b)]))
       );
       body.replaceChildren(...{ items: drawItems, equip: drawEquip, status: drawStatus, save: drawSave }[tab](g));
       body.scrollTop = top;
@@ -1629,7 +1822,7 @@ claude-share{flex:none}
     }
     function drawItems(g) {
       const me = g.self, list2 = [...me.bag].map(([id, n3]) => [me.item(id), n3]).sort((a, b) => "usegearkey".indexOf(a[0].kind) - "usegearkey".indexOf(b[0].kind) || a[0].id - b[0].id);
-      if (!list2.length) return [make("p", "none", "Nothing in the bag.")];
+      if (!list2.length) return [make2("p", "none", "Nothing in the bag.")];
       if (!list2.some(([i]) => i.id === picked)) picked = null;
       const now = picked === null ? null : me.item(picked);
       const rows2 = list2.map(([i, n3]) => {
@@ -1654,11 +1847,11 @@ claude-share{flex:none}
         }
       }, now.kind === "gear" ? "Wear it" : me.useful(now) ? "Use it" : "No need now") : null;
       if (act && now.kind === "use") act.disabled = !me.useful(now);
-      return [make("div", "list", ...rows2), now ? about(now, ...act ? [act] : []) : make("div", "about", make("p", "does", "Pick something to see what it does."))];
+      return [make2("div", "list", ...rows2), now ? about(now, ...act ? [act] : []) : make2("div", "about", make2("p", "does", "Pick something to see what it does."))];
     }
-    const compare2 = (now, next) => make("div", "stats", ...STATS.map((s) => make("div", "", span("", STAT_NAMES[s]), make("b", "", String(now[s])), span(next[s] > now[s] ? "up" : next[s] < now[s] ? "down" : "same", next[s] === now[s] ? "" : `${next[s] > now[s] ? "▲" : "▼"} ${next[s]}`))));
+    const compare2 = (now, next) => make2("div", "stats", ...STATS.map((s) => make2("div", "", span("", STAT_NAMES[s]), make2("b", "", String(now[s])), span(next[s] > now[s] ? "up" : next[s] < now[s] ? "down" : "same", next[s] === now[s] ? "" : `${next[s] > now[s] ? "▲" : "▼"} ${next[s]}`))));
     function drawEquip(g) {
-      const me = g.self, now = me.stats(), sheet = make("div", "sheet2", compare2(now, now));
+      const me = g.self, now = me.stats(), sheet = make2("div", "sheet2", compare2(now, now));
       if (slot) {
         const s = slot, fits = [...me.bag].map(([id]) => me.item(id)).filter((i) => i.kind === "gear" && i.slot === s), worn = me.item(me.worn[s]);
         const choose2 = (id) => {
@@ -1673,16 +1866,16 @@ claude-share{flex:none}
           b.onpointerenter = look;
           return b;
         };
-        return [make("h3", "", SLOT_NAMES[s]), make("div", "list one", ...fits.map((i) => {
+        return [make2("h3", "", SLOT_NAMES[s]), make2("div", "list one", ...fits.map((i) => {
           const b = row(i, i.name, "", () => choose2(i.id));
-          b.append(span("gain", STATS.filter((k) => i.adds[k]).map((k) => `${STAT_NAMES[k]} ${signed(i.adds[k])}`).join(", ")));
+          b.append(span("gain", STATS.filter((k) => i.adds[k]).map((k) => `${STAT_NAMES[k]} ${signed2(i.adds[k])}`).join(", ")));
           return show3(b, i);
         }), ...worn ? [show3(row(void 0, `Take off ${worn.name}`, "", () => choose2(0)), null)] : [], row(void 0, "Back", "", () => {
           slot = null;
           draw(`[data-k="${s}"]`);
-        })), ...fits.length ? [] : [make("p", "none", "Nothing else fits here.")], sheet];
+        })), ...fits.length ? [] : [make2("p", "none", "Nothing else fits here.")], sheet];
       }
-      return [make("div", "list one", ...SLOTS.map((s) => {
+      return [make2("div", "list one", ...SLOTS.map((s) => {
         const i = me.item(me.worn[s]), b = row(i, i?.name ?? "Nothing", SLOT_NAMES[s], () => {
           slot = s;
           draw(".body button");
@@ -1695,14 +1888,14 @@ claude-share{flex:none}
     function drawStatus(g) {
       const me = g.self, t = me.stats(), need = needed(me.level);
       return [
-        make("div", "portrait", host.face(g.hero.look), make("div", "", make("h3", "", g.name), make("p", "", `Level ${me.level}`), bar("HP", me.hp, t.hp, "hp"), bar("MP", me.mp, t.mp, "mp"), me.level >= TOP ? make("p", "does", "Highest level") : bar("XP", me.xp, need, "xp"))),
-        make("div", "stats", ...STATS.slice(2).map((s) => {
+        make2("div", "portrait", host.face(g.hero.look), make2("div", "", make2("h3", "", g.name), make2("p", "", `Level ${me.level}`), bar("HP", me.hp, t.hp, "hp"), bar("MP", me.mp, t.mp, "mp"), me.level >= TOP ? make2("p", "does", "Highest level") : bar("XP", me.xp, need, "xp"))),
+        make2("div", "stats", ...STATS.slice(2).map((s) => {
           const plain = t[s] - Object.values(me.worn).reduce((n3, id) => n3 + (me.item(id)?.adds[s] ?? 0), 0);
-          return make("div", "", span("", STAT_NAMES[s]), make("b", "", String(t[s])), span("same", t[s] === plain ? "" : `${plain} ${signed(t[s] - plain)}`));
+          return make2("div", "", span("", STAT_NAMES[s]), make2("b", "", String(t[s])), span("same", t[s] === plain ? "" : `${plain} ${signed2(t[s] - plain)}`));
         })),
-        ...me.known.length ? [make("div", "skills", make("h3", "", "Skills"), ...me.known.map((k) => {
+        ...me.known.length ? [make2("div", "skills", make2("h3", "", "Skills"), ...me.known.map((k) => {
           const kids = () => [span("name", k.name), span("note", k.about), span("num", `${k.mp} MP`)];
-          if (k.kind !== "heal") return make("div", "row", ...kids());
+          if (k.kind !== "heal") return make2("div", "row", ...kids());
           const b = button("row", () => {
             if (me.cure(k)) {
               host.sound("good");
@@ -1713,9 +1906,9 @@ claude-share{flex:none}
           b.disabled = !me.curable(k);
           return b;
         }))] : [],
-        make("div", "wearing", ...SLOTS.map((s) => {
+        make2("div", "wearing", ...SLOTS.map((s) => {
           const i = me.item(me.worn[s]);
-          return make("div", i ? "" : "empty", i ? host.icon(i.icon) : make("span", "noicon"), span("name", i?.name ?? "Nothing"), span("num", SLOT_NAMES[s]));
+          return make2("div", i ? "" : "empty", i ? host.icon(i.icon) : make2("span", "noicon"), span("name", i?.name ?? "Nothing"), span("num", SLOT_NAMES[s]));
         }))
       ];
     }
@@ -1735,7 +1928,7 @@ claude-share{flex:none}
     }
     function drawSave(g) {
       const when = (s) => new Date(s.at).toLocaleString(void 0, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-      return [make("div", "list one", ...slots.map((s, n3) => {
+      return [make2("div", "list one", ...slots.map((s, n3) => {
         const put = button("act", async () => {
           if (s && sure !== n3) {
             sure = n3;
@@ -1755,12 +1948,12 @@ claude-share{flex:none}
           draw(`[data-k="s${n3}"]`);
         }, s && sure === n3 ? "Replace it?" : "Save");
         put.dataset.k = "s" + n3;
-        return make("div", "slot", make("div", "", make("b", "", s ? `${s.place}, level ${s.level}` : `Slot ${n3 + 1} is empty`), span("", s ? `${clock(s.time)} played, ${when(s)}` : "")), ...s ? [button("act", () => {
+        return make2("div", "slot", make2("div", "", make2("b", "", s ? `${s.place}, level ${s.level}` : `Slot ${n3 + 1} is empty`), span("", s ? `${clock(s.time)} played, ${when(s)}` : "")), ...s ? [button("act", () => {
           host.sound("open");
           shut();
           host.load(s);
         }, "Load")] : [], put);
-      })), make("p", "does", told || "Saves are kept in this browser."), quit()];
+      })), make2("p", "does", told || "Saves are kept in this browser."), quit()];
     }
     function go2(k) {
       tab = k;
@@ -1827,32 +2020,7 @@ claude-share{flex:none}
         }
         return true;
       }
-      e.preventDefault();
-      const at2 = document.activeElement, inBody = body.contains(at2), all = [...(inBody ? body : cmds).querySelectorAll("button:not(:disabled)")];
-      if (!all.length || !host.root.contains(at2)) {
-        cmds.querySelector(".on")?.focus();
-        return true;
-      }
-      const pool = [...cmds.querySelectorAll("button"), ...body.querySelectorAll("button:not(:disabled)")], r = at2.getBoundingClientRect(), up = k === "ArrowUp" || k === "ArrowDown", way = k === "ArrowDown" || k === "ArrowRight" ? 1 : -1;
-      const mid = (q) => [q.left + q.width / 2, q.top + q.height / 2], [x, y] = mid(r);
-      let best = null, far = 1e9;
-      for (const b of pool) {
-        if (b === at2) continue;
-        const q = b.getBoundingClientRect(), [bx, by] = mid(q), ahead = up ? way > 0 ? q.top - r.bottom : r.top - q.bottom : way > 0 ? q.left - r.right : r.left - q.right;
-        if (ahead < -4) continue;
-        const across = up ? Math.max(0, Math.max(q.left, r.left) - Math.min(q.right, r.right)) : Math.max(0, Math.max(q.top, r.top) - Math.min(q.bottom, r.bottom)), d = ahead + across * 3 + Math.abs(up ? bx - x : by - y) * 0.1;
-        if (up && across > 0 && cmds.contains(b) !== cmds.contains(at2)) continue;
-        if (d < far) {
-          far = d;
-          best = b;
-        }
-      }
-      if (!best && up) best = way > 0 ? all[0] : all[all.length - 1];
-      if (best) {
-        best.focus({ preventScroll: true });
-        best.scrollIntoView({ block: "nearest" });
-        host.sound("step");
-      }
+      roam(e, k, host.root, cmds, body, () => host.sound("step"));
       return true;
     }
     return { show: show2, close: () => {
@@ -1868,7 +2036,7 @@ claude-share{flex:none}
     const t = d ?? {};
     return { line: String(t.line ?? "").slice(0, 80), map: Number(t.map) || 0, ...typeof t.image === "string" && t.image.startsWith("data:image/") ? { image: t.image } : {}, always: !!t.always };
   }
-  var make2 = (tag, cls = "", ...kids) => {
+  var make3 = (tag, cls = "", ...kids) => {
     const e = document.createElement(tag);
     e.className = cls;
     e.append(...kids);
@@ -1876,12 +2044,12 @@ claude-share{flex:none}
   };
   var calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   function titleScreen(host) {
-    const cv = make2("canvas"), name = make2("h1"), line2 = make2("p", "line"), list2 = make2("div", "list"), roll = make2("div", "roll"), box = make2("div", "front", make2("div", "names", name, line2), list2);
-    host.root.append(cv, make2("div", "shade"), roll, box);
+    const cv = make3("canvas"), name = make3("h1"), line2 = make3("p", "line"), list2 = make3("div", "list"), roll = make3("div", "roll"), box = make3("div", "front", make3("div", "names", name, line2), list2);
+    host.root.append(cv, make3("div", "shade"), roll, box);
     host.root.hidden = true;
     let open2 = null, turn = 0, raf = 0, from = 0, last = 0, picture2 = null, view2 = null, map2 = null, undo = null, up = 0, hurry = false, rolling = false;
     const button = (text2, fn, note = "") => {
-      const b = make2("button", "", make2("span", "", text2), ...note ? [make2("span", "note", note)] : []);
+      const b = make3("button", "", make3("span", "", text2), ...note ? [make3("span", "note", note)] : []);
       b.type = "button";
       b.onclick = () => {
         host.sound("blip");
@@ -2000,7 +2168,7 @@ claude-share{flex:none}
       rolling = true;
       roll.replaceChildren(...e.text.trim().split(/\n\s*\n/).map((part) => {
         const [head, ...rest] = part.split("\n");
-        return rest.length ? make2("section", "", make2("h2", "", head), ...rest.map((r) => make2("p", "", r))) : make2("section", "", make2("p", "", head));
+        return rest.length ? make3("section", "", make3("h2", "", head), ...rest.map((r) => make3("p", "", r))) : make3("section", "", make3("p", "", head));
       }));
     }
     function last_words() {
@@ -2284,6 +2452,15 @@ claude-share{flex:none}
         }
       }
     },
+    shop: {
+      label: "Shop",
+      words: "buy sell store merchant trade market price",
+      fields: [{ key: "goods", kind: "goods", label: "For sale" }, { key: "sell", kind: "pick", label: "Selling", from: [[true, "The player can sell things too"], [false, "Only buying"]] }, { key: "percent", kind: "value", label: "Prices, % of the usual", min: 0, max: 1e3 }],
+      make: () => ({ do: "shop", goods: [], sell: true, percent: 100 }),
+      *run(s, g) {
+        yield* g.shop(s.goods ?? [], String(s.sell) !== "false", g.value(s.percent ?? 100));
+      }
+    },
     battle: {
       label: "Battle",
       words: "fight monster enemy boss encounter combat attack",
@@ -2454,15 +2631,15 @@ claude-share{flex:none}
   // src/starter/items.ts
   var pic2 = (n3) => Math.max(0, ICON_NAMES.indexOf(n3));
   var starterItems = () => [
-    newItem(1, "Potion", { icon: pic2("Red potion"), about: "Tastes of cherries and regret.", hp: 20 }),
-    newItem(2, "Ether", { icon: pic2("Blue potion"), about: "Cold, blue and good for the mind.", mp: 10 }),
-    newItem(3, "Bread", { icon: pic2("Bread"), about: "Yesterday’s loaf. Still bread.", hp: 8 }),
-    newItem(4, "Short sword", { icon: pic2("Sword"), about: "Light, plain and sharp enough.", kind: "gear", slot: "weapon", adds: { attack: 5 } }),
-    newItem(5, "Hand axe", { icon: pic2("Axe"), about: "Hits hard and swings slowly.", kind: "gear", slot: "weapon", adds: { attack: 8, speed: -2 } }),
-    newItem(6, "Wooden shield", { icon: pic2("Shield"), about: "The paint is newer than the wood.", kind: "gear", slot: "shield", adds: { defense: 3 } }),
-    newItem(7, "Red cap", { icon: pic2("Cap"), about: "Keeps the sun off.", kind: "gear", slot: "head", adds: { defense: 1, speed: 1 } }),
-    newItem(8, "Green shirt", { icon: pic2("Shirt"), about: "Clean, mostly.", kind: "gear", slot: "body", adds: { defense: 2 } }),
-    newItem(9, "Lucky ring", { icon: pic2("Ring"), about: "Warm to the touch.", kind: "gear", slot: "extra", adds: { hp: 5, mp: 5 } })
+    newItem(1, "Potion", { icon: pic2("Red potion"), price: 7, about: "Tastes of cherries and regret.", hp: 20 }),
+    newItem(2, "Ether", { icon: pic2("Blue potion"), price: 12, about: "Cold, blue and good for the mind.", mp: 10 }),
+    newItem(3, "Bread", { icon: pic2("Bread"), price: 3, about: "Yesterday’s loaf. Still bread.", hp: 8 }),
+    newItem(4, "Short sword", { icon: pic2("Sword"), price: 30, about: "Light, plain and sharp enough.", kind: "gear", slot: "weapon", adds: { attack: 5 } }),
+    newItem(5, "Hand axe", { icon: pic2("Axe"), price: 42, about: "Hits hard and swings slowly.", kind: "gear", slot: "weapon", adds: { attack: 8, speed: -2 } }),
+    newItem(6, "Wooden shield", { icon: pic2("Shield"), price: 18, about: "The paint is newer than the wood.", kind: "gear", slot: "shield", adds: { defense: 3 } }),
+    newItem(7, "Red cap", { icon: pic2("Cap"), price: 12, about: "Keeps the sun off.", kind: "gear", slot: "head", adds: { defense: 1, speed: 1 } }),
+    newItem(8, "Green shirt", { icon: pic2("Shirt"), price: 12, about: "Clean, mostly.", kind: "gear", slot: "body", adds: { defense: 2 } }),
+    newItem(9, "Lucky ring", { icon: pic2("Ring"), price: 25, about: "Warm to the touch.", kind: "gear", slot: "extra", adds: { hp: 5, mp: 5 } })
   ];
   var starterKit = () => ({ ...newKit(), has: [[1, 3], [3, 2], [5, 1], [7, 1], [6, 1]], wears: [4, 8] });
 
@@ -2666,7 +2843,8 @@ claude-share{flex:none}
     b.put("ground", 13, 6, 5, 1);
     b.join();
     b.r.events.push(newEvent(2, "Merchant", 6, 4, { look: 3, dir: "down", steps: [
-      { do: "if", test: { test: "number", name: "coins", op: "≥", value: 5 }, then: [{ do: "ask", text: "A potion for 5 coins? You have {coins}.", options: [{ text: "Buy one", steps: [{ do: "number", name: "coins", op: "take", value: 5 }, give(1)] }, { text: "No, thanks", steps: [] }] }], else: [say("Potions are 5 coins. Old Tobin pays well for lost things, I hear.")] }
+      say("Potions, steel and yesterday’s bread. {coins} coins will get you something, I’m sure."),
+      { do: "shop", goods: [1, 2, 3, 5, 6, 7, 8, 9], sell: true, percent: 100 }
     ] }));
     wood(p2, tools);
     cave(p2, tools);
@@ -3340,6 +3518,22 @@ claude-share{flex:none}
       };
       return el("div", { className: "pickitem" }, ...now ? [host.itemIcon(now.icon)] : [], s);
     };
+    const goodsBox = (ids3, put, done) => {
+      const list2 = host.p().items, rest = list2.filter((i) => !ids3.includes(i.id)), add = el("select", { "aria-label": "Add something for sale" }, el("option", { value: "", textContent: ids3.length ? "And…" : "Pick an item…" }), ...rest.map((i) => el("option", { value: String(i.id), textContent: `${i.name}, ${i.price}` })), el("option", { value: "new", textContent: "Make a new item…" }));
+      add.onchange = () => {
+        if (!add.value) return;
+        const id = add.value === "new" ? host.newItem() : Number(add.value);
+        change(() => put([...ids3, id]));
+        done();
+      };
+      return el("div", { className: "group" }, ...ids3.map((id) => {
+        const i = list2.find((q) => q.id === id);
+        return el("span", { className: "member" }, ...i ? [host.itemIcon(i.icon)] : [], i ? `${i.name}, ${i.price}` : "Deleted", iconButton(`Take out ${i?.name ?? "this one"}`, "M6 6l12 12M18 6L6 18", () => {
+          change(() => put(ids3.filter((q) => q !== id)));
+          done();
+        }));
+      }), add);
+    };
     const skillBox = (value, put, done) => {
       const list2 = host.p().skills, now = list2.find((k) => k.id === value), s = el("select", { "aria-label": "Skill" }, ...now ? [] : [el("option", { value: "", selected: true, textContent: value ? "Deleted skill" : "Pick a skill" })], ...list2.map((k) => el("option", { value: String(k.id), textContent: k.name, selected: k === now })), el("option", { value: "new", textContent: "Make a new skill…" }));
       s.onchange = () => {
@@ -3438,6 +3632,8 @@ claude-share{flex:none}
           return [host.group(s[f.key] ?? [], put, () => again(s))];
         case "skill":
           return [skillBox(Number(s[f.key]), put, () => again(s))];
+        case "goods":
+          return [goodsBox(s[f.key] ?? [], put, () => again(s))];
         case "cond":
           return [condition(s[f.key], (c) => put(c), merge, true)];
         case "path": {
@@ -3548,8 +3744,8 @@ claude-share{flex:none}
         at2 = Math.min(at2, hits.length - 1);
         show2();
       };
-      const add = (make5) => {
-        const s = make5();
+      const add = (make6) => {
+        const s = make6();
         change(() => {
           list2.push(s);
         });
@@ -3563,7 +3759,7 @@ claude-share{flex:none}
       };
       const show2 = () => {
         menu.hidden = !hits.length;
-        menu.replaceChildren(...hits.map(([t, make5], i) => el("button", { type: "button", textContent: t, className: i === at2 ? "at" : "", onpointerdown: (e) => e.preventDefault(), onclick: () => add(make5) })));
+        menu.replaceChildren(...hits.map(([t, make6], i) => el("button", { type: "button", textContent: t, className: i === at2 ? "at" : "", onpointerdown: (e) => e.preventDefault(), onclick: () => add(make6) })));
       };
       box.oninput = () => {
         at2 = 0;
@@ -3683,10 +3879,10 @@ claude-share{flex:none}
   }
 
   // src/engine/runtime.worker.js
-  var runtime_worker_default = "// Runs inside a plugin's own worker, ahead of the plugin's code. The plugin sees `plugin(...)` and nothing of the page.\n(() => {\n  const send = self.postMessage.bind(self);\n  // No storage, no network, no further workers: a plugin only reaches the game through the messages below.\n  for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebTransport', 'EventSource', 'importScripts', 'indexedDB', 'caches', 'Worker', 'SharedWorker', 'BroadcastChannel', 'Notification', 'postMessage'])\n    for (let o = self; o; o = Object.getPrototypeOf(o)) if (Object.getOwnPropertyDescriptor(o, k)) try { Object.defineProperty(o, k, { value: undefined, writable: false, configurable: false }); } catch { /* fixed by the browser */ }\n\n  let def = null, cmds = [], solid = null, lastSpot = '', memory = {}, sceneId = 0, dead = false;\n  const s = { player: { x: 0, y: 0, px: 0, py: 0, dir: 'down', moving: false, name: '' }, people: [], map: { id: 0, name: '', w: 1, h: 1 }, maps: [], monsters: [], screen: { w: 176, h: 144 }, view: { x: 0, y: 0, w: 176, h: 144 }, held: {}, busy: false, time: 0, settings: {} };\n  let switches = {}, numbers = {}, items = [], self2 = {};\n  const itemOf = who => items.find(i => i.id === who || (typeof who === 'string' && i.name.toLowerCase() === who.trim().toLowerCase()));\n  const scenes = new Map(), loose = new Set();\n  const cmd = (c, ...a) => { cmds.push([c, ...a]); };\n  const take = () => { const c = cmds; cmds = []; return c; };\n  function fault(where, e) {\n    if (dead) return; dead = true;\n    send({ t: 'fault', where, message: String(e?.message ?? e), lines: [...String(e?.stack ?? '').matchAll(/blob:[^\\s)]*?:(\\d+):\\d+/g)].map(m => +m[1]) });\n  }\n  /** A thing that takes time. It is handed to the game with `yield*`, and the answer comes back. */\n  const op = (name, ...args) => { const it = (function* () { loose.delete(it); return yield { op: name, args }; })(); it.opName = name; loose.add(it); return it; };\n  const settle = where => { if (loose.size) { const n = [...loose][0].opName; loose.clear(); throw new Error(`game.${n}(...) was called without \"yield*\", so it did nothing. Use \"yield* game.${n}(...)\" inside a function*. From tick, wrap it in game.run(function* () { ... }).`); } };\n  const num = v => { const n = Number(v); if (!Number.isFinite(n)) throw new Error(`Expected a number but got ${String(v)}`); return n; };\n  const str = v => String(v ?? '');\n  const game = {\n    get player() { return s.player; }, get items() { return items; }, get map() { return s.map; }, get maps() { return s.maps; }, get monsters() { return s.monsters; }, get people() { return s.people; }, get busy() { return s.busy; }, get time() { return s.time; }, get settings() { return s.settings; }, get screen() { return s.screen; }, get memory() { return memory; },\n    person: who => s.people.find(p => p.id === who || p.name === who) ?? null,\n    getSwitch: n => !!switches[n], getNumber: n => numbers[n] ?? 0,\n    setSwitch(n, on) { switches[str(n)] = !!on; cmd('switch', str(n), !!on); },\n    setNumber(n, v) { v = num(v); numbers[str(n)] = v; cmd('number', str(n), v); },\n    addNumber(n, v) { v = num(v); numbers[str(n)] = game.getNumber(n) + v; cmd('add', str(n), v); },\n    count: who => itemOf(who)?.count ?? 0,\n    give(who, n = 1) { const i = itemOf(who); if (i) i.count = Math.max(0, i.count + num(n)); cmd('give', who, num(n)); return !!i; },\n    heal(n, what = 'hp') { cmd('heal', num(n), what === 'mp' ? 'mp' : 'hp'); }, xp(n) { cmd('xp', num(n)); },\n    value: v => typeof v === 'number' ? v : numbers[v] ?? 0,\n    text: t => str(t).replace(/\\{([^{}\\n]+)\\}/g, (_, n) => n === 'player' ? s.player.name : String(numbers[n] ?? 0)),\n    holding: id => !!s.held[id],\n    isWall: (x, y) => x < 0 || y < 0 || x >= s.map.w || y >= s.map.h || !!(solid && solid[y * s.map.w + x]),\n    isFree: (x, y) => !game.isWall(x, y) && !(s.player.x === x && s.player.y === y) && !s.people.some(p => p.x === x && p.y === y && p.look >= 0),\n    speed: n => cmd('speed', num(n)), freeze: on => cmd('freeze', !!on), shake: n => cmd('shake', num(n)),\n    tint: (color, strength = 0.4) => cmd('tint', str(color), num(strength)), sound: k => cmd('sound', k), hint: t => cmd('hint', game.text(t)),\n    turn: (who, dir) => cmd('turn', who, str(dir)), look: (who, n) => cmd('look', who, num(n)), hide: who => cmd('hide', who, true), show: who => cmd('hide', who, false),\n    button: (id, v) => cmd('button', str(id), typeof v === 'object' ? { ...v } : { shown: !!v }), startEvent: who => cmd('event', who),\n    run(fn) { const it = typeof fn === 'function' ? fn(game) : fn; if (!it?.next) throw new Error('game.run needs a function*'); const call = 's' + ++sceneId; scenes.set(call, it); send({ t: 'scene', call, cmds: take() }); },\n    say: (text, who) => op('say', str(text), who === undefined ? undefined : str(who)), ask: (text, options) => op('ask', str(text), [...options].map(str)), wait: n => op('wait', num(n)),\n    walk: (who, dir, steps = 1) => op('walk', who, str(dir), num(steps)), go: (map, x, y, dir = '') => op('go', map, num(x), num(y), str(dir)), fade: to => op('fade', str(to)), battle: (who, o = {}) => op('battle', (Array.isArray(who) ? who : [who]).map(w => typeof w === 'number' ? w : str(w)), { run: o.run !== false, over: o.over !== false }), steps: list => op('steps', JSON.parse(JSON.stringify(list ?? []))),\n  };\n  Object.freeze(game);\n  const pen = (view, out) => {\n    const add = (k, ...a) => { if (out.length < 1500) out.push([k, ...a]); };\n    return {\n      w: view.w, h: view.h, view,\n      text: (t, x, y, o = {}) => add('text', str(t), num(x), num(y), { ...o }), rect: (x, y, w, h, color, o = {}) => add('rect', num(x), num(y), num(w), num(h), str(color), { ...o }),\n      bar: (x, y, w, h, part, color = '#e8506a', back = '#1c1433') => add('bar', num(x), num(y), num(w), num(h), Math.max(0, Math.min(1, num(part))), str(color), str(back)),\n      circle: (x, y, r, color, o = {}) => add('circle', num(x), num(y), num(r), str(color), { ...o }), line: (x1, y1, x2, y2, color, width = 1) => add('line', num(x1), num(y1), num(x2), num(y2), str(color), num(width)),\n      person: (look, x, y, dir = 'down', walking = false) => add('person', num(look), num(x), num(y), str(dir), !!walking), light: (x, y, r) => add('light', num(x), num(y), num(r)),\n    };\n  };\n  /** Moves a scene on until it needs the game again. */\n  function advance(call, value) {\n    const it = scenes.get(call); if (!it) return;\n    const r = it.next(value); settle('scene');\n    if (r.done) { scenes.delete(call); send({ t: 'done', call, stop: r.value === 'stop', cmds: take() }); return; }\n    if (!r.value?.op) throw new Error('Only yield* game.something(...) can be used inside a function*.');\n    send({ t: 'op', call, op: r.value.op, args: r.value.args, cmds: take() });\n  }\n  function hook(name, ...a) { const r = def[name]?.(game, ...a); if (r?.next) { if (name === 'tick' || name === 'draw' || name === 'hud') throw new Error(`${name} cannot be a function*. Use game.run(function* () { ... }) inside it.`); game.run(() => r); } settle(name); }\n  const plain = v => JSON.parse(JSON.stringify(v ?? null));\n  Object.defineProperty(self, 'plugin', { value: d => {\n    if (def) throw new Error('plugin(...) was called twice'); if (!d || typeof d !== 'object') throw new Error('plugin(...) needs an object'); def = d;\n    if (typeof def.memory === 'function') memory = def.memory(); else memory = plain(def.memory) ?? {};\n    send({ t: 'meta', meta: plain({ name: d.name, about: d.about, how: d.how, settings: d.settings, steps: Object.fromEntries(Object.entries(d.steps ?? {}).map(([k, v]) => [k, { label: v.label, words: v.words, fields: v.fields, runs: typeof v.run === 'function' }])), buttons: Object.fromEntries(Object.entries(d.buttons ?? {}).map(([k, v]) => [k, { label: v.label, key: v.key, shown: v.shown }])) }) });\n  } });\n  self.onmessage = ({ data: m }) => {\n    if (dead) return;\n    if (!def) { fault('loading', new Error('The code never called plugin({ ... }).')); return; }\n    let where = 'loading';\n    try {\n      const out = { t: 'ok' };\n      if (m.sw) switches = m.sw; if (m.nu) numbers = m.nu; if (m.it) { items = m.it.items; self2 = m.it.self; } if (m.s) Object.assign(s, m.s); Object.assign(s.player, self2);\n      if (m.t === 'start') { s.settings = m.settings; }\n      if (m.t === 'frame') {\n        if (m.solid) solid = m.solid;\n        if (m.first) { where = 'start'; hook('start'); }\n        if (m.solid) { where = 'enter'; hook('enter'); }\n        const spot = s.map.id + ',' + s.player.x + ',' + s.player.y; if (spot !== lastSpot) { if (lastSpot && !m.solid) { where = 'walked'; hook('walked'); } lastSpot = spot; }\n        where = 'tick'; hook('tick', m.dt);\n        out.world = []; out.hud = [];\n        where = 'draw'; hook('draw', pen(s.view, out.world)); where = 'hud'; hook('hud', pen(s.screen, out.hud));\n      }\n      if (m.t === 'step') { where = `step \"${m.key}\"`; const it = def.steps[m.key].run(m.step, game); settle(); if (it?.next) { scenes.set(m.call, it); advance(m.call); } else send({ t: 'done', call: m.call, stop: false, cmds: take() }); }\n      if (m.t === 'press') { where = `button \"${m.id}\"`; const it = def.buttons[m.id].press?.(game); if (it?.next) game.run(() => it); settle(); }\n      if (m.t === 'reply') { where = 'a scene'; advance(m.call, m.value); }\n      out.cmds = take(); send(out);\n    } catch (e) { fault(where, e); }\n  };\n})();\n";
+  var runtime_worker_default = "// Runs inside a plugin's own worker, ahead of the plugin's code. The plugin sees `plugin(...)` and nothing of the page.\n(() => {\n  const send = self.postMessage.bind(self);\n  // No storage, no network, no further workers: a plugin only reaches the game through the messages below.\n  for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'WebTransport', 'EventSource', 'importScripts', 'indexedDB', 'caches', 'Worker', 'SharedWorker', 'BroadcastChannel', 'Notification', 'postMessage'])\n    for (let o = self; o; o = Object.getPrototypeOf(o)) if (Object.getOwnPropertyDescriptor(o, k)) try { Object.defineProperty(o, k, { value: undefined, writable: false, configurable: false }); } catch { /* fixed by the browser */ }\n\n  let def = null, cmds = [], solid = null, lastSpot = '', memory = {}, sceneId = 0, dead = false;\n  const s = { player: { x: 0, y: 0, px: 0, py: 0, dir: 'down', moving: false, name: '' }, people: [], map: { id: 0, name: '', w: 1, h: 1 }, maps: [], monsters: [], screen: { w: 176, h: 144 }, view: { x: 0, y: 0, w: 176, h: 144 }, held: {}, busy: false, time: 0, settings: {} };\n  let switches = {}, numbers = {}, items = [], self2 = {};\n  const itemOf = who => items.find(i => i.id === who || (typeof who === 'string' && i.name.toLowerCase() === who.trim().toLowerCase()));\n  const scenes = new Map(), loose = new Set();\n  const cmd = (c, ...a) => { cmds.push([c, ...a]); };\n  const take = () => { const c = cmds; cmds = []; return c; };\n  function fault(where, e) {\n    if (dead) return; dead = true;\n    send({ t: 'fault', where, message: String(e?.message ?? e), lines: [...String(e?.stack ?? '').matchAll(/blob:[^\\s)]*?:(\\d+):\\d+/g)].map(m => +m[1]) });\n  }\n  /** A thing that takes time. It is handed to the game with `yield*`, and the answer comes back. */\n  const op = (name, ...args) => { const it = (function* () { loose.delete(it); return yield { op: name, args }; })(); it.opName = name; loose.add(it); return it; };\n  const settle = where => { if (loose.size) { const n = [...loose][0].opName; loose.clear(); throw new Error(`game.${n}(...) was called without \"yield*\", so it did nothing. Use \"yield* game.${n}(...)\" inside a function*. From tick, wrap it in game.run(function* () { ... }).`); } };\n  const num = v => { const n = Number(v); if (!Number.isFinite(n)) throw new Error(`Expected a number but got ${String(v)}`); return n; };\n  const str = v => String(v ?? '');\n  const game = {\n    get player() { return s.player; }, get items() { return items; }, get map() { return s.map; }, get maps() { return s.maps; }, get monsters() { return s.monsters; }, get people() { return s.people; }, get busy() { return s.busy; }, get time() { return s.time; }, get settings() { return s.settings; }, get screen() { return s.screen; }, get memory() { return memory; },\n    person: who => s.people.find(p => p.id === who || p.name === who) ?? null,\n    getSwitch: n => !!switches[n], getNumber: n => numbers[n] ?? 0,\n    setSwitch(n, on) { switches[str(n)] = !!on; cmd('switch', str(n), !!on); },\n    setNumber(n, v) { v = num(v); numbers[str(n)] = v; cmd('number', str(n), v); },\n    addNumber(n, v) { v = num(v); numbers[str(n)] = game.getNumber(n) + v; cmd('add', str(n), v); },\n    count: who => itemOf(who)?.count ?? 0,\n    give(who, n = 1) { const i = itemOf(who); if (i) i.count = Math.max(0, i.count + num(n)); cmd('give', who, num(n)); return !!i; },\n    heal(n, what = 'hp') { cmd('heal', num(n), what === 'mp' ? 'mp' : 'hp'); }, xp(n) { cmd('xp', num(n)); },\n    value: v => typeof v === 'number' ? v : numbers[v] ?? 0,\n    text: t => str(t).replace(/\\{([^{}\\n]+)\\}/g, (_, n) => n === 'player' ? s.player.name : String(numbers[n] ?? 0)),\n    holding: id => !!s.held[id],\n    isWall: (x, y) => x < 0 || y < 0 || x >= s.map.w || y >= s.map.h || !!(solid && solid[y * s.map.w + x]),\n    isFree: (x, y) => !game.isWall(x, y) && !(s.player.x === x && s.player.y === y) && !s.people.some(p => p.x === x && p.y === y && p.look >= 0),\n    speed: n => cmd('speed', num(n)), freeze: on => cmd('freeze', !!on), shake: n => cmd('shake', num(n)),\n    tint: (color, strength = 0.4) => cmd('tint', str(color), num(strength)), sound: k => cmd('sound', k), hint: t => cmd('hint', game.text(t)),\n    turn: (who, dir) => cmd('turn', who, str(dir)), look: (who, n) => cmd('look', who, num(n)), hide: who => cmd('hide', who, true), show: who => cmd('hide', who, false),\n    button: (id, v) => cmd('button', str(id), typeof v === 'object' ? { ...v } : { shown: !!v }), startEvent: who => cmd('event', who),\n    run(fn) { const it = typeof fn === 'function' ? fn(game) : fn; if (!it?.next) throw new Error('game.run needs a function*'); const call = 's' + ++sceneId; scenes.set(call, it); send({ t: 'scene', call, cmds: take() }); },\n    say: (text, who) => op('say', str(text), who === undefined ? undefined : str(who)), ask: (text, options) => op('ask', str(text), [...options].map(str)), wait: n => op('wait', num(n)),\n    walk: (who, dir, steps = 1) => op('walk', who, str(dir), num(steps)), go: (map, x, y, dir = '') => op('go', map, num(x), num(y), str(dir)), fade: to => op('fade', str(to)), battle: (who, o = {}) => op('battle', (Array.isArray(who) ? who : [who]).map(w => typeof w === 'number' ? w : str(w)), { run: o.run !== false, over: o.over !== false }), shop: (goods, o = {}) => op('shop', (Array.isArray(goods) ? goods : [goods]).map(w => typeof w === 'number' ? w : str(w)), { sell: o.sell !== false, percent: num(o.percent ?? 100) }), steps: list => op('steps', JSON.parse(JSON.stringify(list ?? []))),\n  };\n  Object.freeze(game);\n  const pen = (view, out) => {\n    const add = (k, ...a) => { if (out.length < 1500) out.push([k, ...a]); };\n    return {\n      w: view.w, h: view.h, view,\n      text: (t, x, y, o = {}) => add('text', str(t), num(x), num(y), { ...o }), rect: (x, y, w, h, color, o = {}) => add('rect', num(x), num(y), num(w), num(h), str(color), { ...o }),\n      bar: (x, y, w, h, part, color = '#e8506a', back = '#1c1433') => add('bar', num(x), num(y), num(w), num(h), Math.max(0, Math.min(1, num(part))), str(color), str(back)),\n      circle: (x, y, r, color, o = {}) => add('circle', num(x), num(y), num(r), str(color), { ...o }), line: (x1, y1, x2, y2, color, width = 1) => add('line', num(x1), num(y1), num(x2), num(y2), str(color), num(width)),\n      person: (look, x, y, dir = 'down', walking = false) => add('person', num(look), num(x), num(y), str(dir), !!walking), light: (x, y, r) => add('light', num(x), num(y), num(r)),\n    };\n  };\n  /** Moves a scene on until it needs the game again. */\n  function advance(call, value) {\n    const it = scenes.get(call); if (!it) return;\n    const r = it.next(value); settle('scene');\n    if (r.done) { scenes.delete(call); send({ t: 'done', call, stop: r.value === 'stop', cmds: take() }); return; }\n    if (!r.value?.op) throw new Error('Only yield* game.something(...) can be used inside a function*.');\n    send({ t: 'op', call, op: r.value.op, args: r.value.args, cmds: take() });\n  }\n  function hook(name, ...a) { const r = def[name]?.(game, ...a); if (r?.next) { if (name === 'tick' || name === 'draw' || name === 'hud') throw new Error(`${name} cannot be a function*. Use game.run(function* () { ... }) inside it.`); game.run(() => r); } settle(name); }\n  const plain = v => JSON.parse(JSON.stringify(v ?? null));\n  Object.defineProperty(self, 'plugin', { value: d => {\n    if (def) throw new Error('plugin(...) was called twice'); if (!d || typeof d !== 'object') throw new Error('plugin(...) needs an object'); def = d;\n    if (typeof def.memory === 'function') memory = def.memory(); else memory = plain(def.memory) ?? {};\n    send({ t: 'meta', meta: plain({ name: d.name, about: d.about, how: d.how, settings: d.settings, steps: Object.fromEntries(Object.entries(d.steps ?? {}).map(([k, v]) => [k, { label: v.label, words: v.words, fields: v.fields, runs: typeof v.run === 'function' }])), buttons: Object.fromEntries(Object.entries(d.buttons ?? {}).map(([k, v]) => [k, { label: v.label, key: v.key, shown: v.shown }])) }) });\n  } });\n  self.onmessage = ({ data: m }) => {\n    if (dead) return;\n    if (!def) { fault('loading', new Error('The code never called plugin({ ... }).')); return; }\n    let where = 'loading';\n    try {\n      const out = { t: 'ok' };\n      if (m.sw) switches = m.sw; if (m.nu) numbers = m.nu; if (m.it) { items = m.it.items; self2 = m.it.self; } if (m.s) Object.assign(s, m.s); Object.assign(s.player, self2);\n      if (m.t === 'start') { s.settings = m.settings; }\n      if (m.t === 'frame') {\n        if (m.solid) solid = m.solid;\n        if (m.first) { where = 'start'; hook('start'); }\n        if (m.solid) { where = 'enter'; hook('enter'); }\n        const spot = s.map.id + ',' + s.player.x + ',' + s.player.y; if (spot !== lastSpot) { if (lastSpot && !m.solid) { where = 'walked'; hook('walked'); } lastSpot = spot; }\n        where = 'tick'; hook('tick', m.dt);\n        out.world = []; out.hud = [];\n        where = 'draw'; hook('draw', pen(s.view, out.world)); where = 'hud'; hook('hud', pen(s.screen, out.hud));\n      }\n      if (m.t === 'step') { where = `step \"${m.key}\"`; const it = def.steps[m.key].run(m.step, game); settle(); if (it?.next) { scenes.set(m.call, it); advance(m.call); } else send({ t: 'done', call: m.call, stop: false, cmds: take() }); }\n      if (m.t === 'press') { where = `button \"${m.id}\"`; const it = def.buttons[m.id].press?.(game); if (it?.next) game.run(() => it); settle(); }\n      if (m.t === 'reply') { where = 'a scene'; advance(m.call, m.value); }\n      out.cmds = take(); send(out);\n    } catch (e) { fault(where, e); }\n  };\n})();\n";
 
   // src/engine/plugins.ts
-  var KINDS = ["long", "text", "switch", "number", "value", "pick", "place", "look", "steps", "options", "item", "foes", "skill"];
+  var KINDS = ["long", "text", "switch", "number", "value", "pick", "place", "look", "steps", "options", "item", "foes", "skill", "goods"];
   var text = (v, max) => String(v ?? "").slice(0, max);
   var record = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
   var pairs = (v) => (Array.isArray(v) ? v : []).slice(0, 40).map((o) => Array.isArray(o) ? [text(o[0], 60), text(o[1] ?? o[0], 60)] : [text(o, 60), text(o, 60)]);
@@ -4095,12 +4291,12 @@ claude-share{flex:none}
       } }));
       for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => {
         const m2 = this.self, t = m2.stats();
-        return { items: p2.items.map((i) => ({ id: i.id, name: i.name, kind: i.kind, count: m2.count(i.id) })), self: { level: m2.level, hp: m2.hp, mp: m2.mp, maxHp: t.hp, maxMp: t.mp, attack: t.attack, defense: t.defense, speed: t.speed } };
+        return { items: p2.items.map((i) => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m2.count(i.id) })), self: { level: m2.level, hp: m2.hp, mp: m2.mp, maxHp: t.hp, maxMp: t.mp, attack: t.attack, defense: t.defense, speed: t.speed } };
       }] });
       const o = { signal: this.off.signal };
       if (options.manual) return;
       addEventListener("keydown", (e) => {
-        if (this.halted || this.fighting) return;
+        if (this.halted || this.fighting || this.shopping) return;
         const t = e.target;
         if (/INPUT|TEXTAREA|SELECT/.test(t.tagName ?? "")) return;
         const d = KEYS[e.code];
@@ -4147,6 +4343,8 @@ claude-share{flex:none}
     /** The fight that is on, which covers the map */
     fighting = null;
     steps = 0;
+    /** The shop that is open */
+    shopping = null;
     /** Stands still while the menu is open */
     halted = false;
     people = [];
@@ -4454,6 +4652,14 @@ claude-share{flex:none}
           });
           answer = yield* this.fight(ids2, o.run !== false, o.over !== false);
         }
+        if (ask.op === "shop") {
+          const o = b ?? {}, ids2 = (Array.isArray(a) ? a : [a]).map((w) => {
+            const i = this.self.item(w);
+            if (!i) this.note(`There is no item called ${String(w)}`);
+            return i?.id ?? 0;
+          });
+          answer = yield* this.shop(ids2, o.sell !== false, Math.max(0, Number(o.percent ?? 100) || 0));
+        }
         if (ask.op === "walk") {
           const q = this.someone(a);
           if (q && DIRS2.includes(b)) for (let n3 = Math.min(99, Number(c)); n3 > 0; n3--) {
@@ -4611,7 +4817,7 @@ claude-share{flex:none}
     // ---- Menu and saving
     /** The menu may open now: nobody is talking and nothing is running. */
     get calm() {
-      return !this.now && !this.speech && !this.choice && !this.fading && !this.halted && !this.fighting;
+      return !this.now && !this.speech && !this.choice && !this.fading && !this.halted && !this.fighting && !this.shopping;
     }
     halt() {
       this.halted = true;
@@ -4706,6 +4912,23 @@ claude-share{flex:none}
       this.fade(false);
       yield { until: () => !this.fading };
       return how;
+    }
+    *shop(ids2, sells, percent) {
+      const goods = ids2.map((id) => this.self.item(id)).filter((i) => !!i).map((item) => ({ item, price: Math.max(0, Math.round(item.price * percent / 100)) }));
+      if (!goods.length && !sells) this.note("Skipped a shop with nothing for sale");
+      if (!this.hooks.shop || !goods.length && !sells) return 0;
+      const who = this.now?.who, coin = this.purse(), money = () => this.numbers.get(coin) ?? 0;
+      const v = { name: this.me, look: who && !who.tile && who.look < BEAST ? who.look : -1, goods, sells, self: this.self, coin, money, pay: (n3) => this.setNumber(coin, money() + n3), bought: 0, close: () => {
+        this.shopping = null;
+        this.appear();
+      } };
+      this.held = [];
+      this.shopping = v;
+      this.note("Shop opened");
+      this.hooks.shop(v);
+      yield { until: () => !this.shopping };
+      this.note(`Shop closed, ${v.bought} bought`);
+      return v.bought;
     }
     teach(id) {
       const s = this.p.skills.find((q) => q.id === id);
@@ -4948,7 +5171,10 @@ claude-share{flex:none}
       const dt = Math.min(0.05, (now - (this.last || now)) / 1e3);
       this.last = now;
       if (this.fighting) this.advance(dt);
-      else if (!this.halted) this.frame(dt);
+      else if (this.shopping) {
+        this.advance(dt);
+        this.draw();
+      } else if (!this.halted) this.frame(dt);
       else this.draw();
       this.frames.push(performance.now() - now);
       if (this.frames.length > 600) this.frames.shift();
@@ -5124,7 +5350,7 @@ claude-share{flex:none}
   }
 
   // src/plugins/guide.md
-  var guide_default = "# How to write a plugin for Tile RPG maker\n\nA plugin is one piece of plain JavaScript that calls `plugin({ ... })` once. It runs in its own sandbox: there is no page, no `document`, no `window`, no network, no storage, no imports, no images or audio files. It only reaches the game through the `game` and `pen` objects below. Anything not listed here does not exist, so never guess at a function.\n\nThe game is a top-down 16-bit RPG. A square is 16 by 16 art pixels. Positions in squares are whole numbers (`x`, `y`). Positions for drawing are in art pixels (`px`, `py`), where a square's top left corner is `x * 16, y * 16`. People are 16 wide and 24 tall, with their feet on their square.\n\n## Shape\n\n```js\nplugin({\n  name: 'Short name',                       // required, up to 40 letters\n  about: 'One sentence on what it does.',   // shown to the person\n  how: 'What to do in the editor or the game to see it.', // plain words, exact step and button names\n  settings: { speed: { label: 'Speed', kind: 'number', value: 2, min: 1, max: 4 } },\n  memory: () => ({ steps: 0 }),             // starting values of game.memory\n  buttons: { dash: { label: 'Dash', key: 'c' } },\n  steps: { fish: { label: 'Fish', words: 'catch water', fields: [], *run(step, game) {} } },\n  start(game) {}, enter(game) {}, walked(game) {}, tick(game, dt) {}, draw(game, pen) {}, hud(game, pen) {},\n});\n```\n\nEvery part except `name` is optional.\n\n- `settings`: values the person can change without code. `kind` is `number`, `text`, `yesno`, `color`, `pick` (with `from: [['value', 'Label'], ...]`) or `look`. Each needs a `value`. Read them with `game.settings.speed`. Prefer settings over fixed numbers for anything a person may want to adjust.\n- `start`: once when the game starts. `enter`: when a map opens, also the first one. `walked`: each time the player reaches a new square.\n- `tick`: about 60 times a second, with the seconds passed. It also runs while a conversation is on (`game.busy` is true then).\n- `draw`: draws in the world, in art pixels of the map, above the people. `hud`: draws on the screen, above everything. Both run every frame after `tick`, and only what is drawn this time is shown.\n- `start`, `enter`, `walked` and a button's `press` may be `*generators` (see Scenes). `tick`, `draw` and `hud` may not.\n\n## Reading the game\n\n- `game.player`: `{ x, y, px, py, dir, moving, name }`. `dir` is `'up'`, `'down'`, `'left'` or `'right'`.\n- `game.people`: everyone and everything on this map that can be interacted with: `{ id, name, x, y, px, py, dir, moving, look }`. `look` is -1 for things without a body, such as doors and signs. `game.person(idOrName)` finds one, or gives null.\n- `game.map`: `{ id, name, w, h }` in squares. `game.maps`: `[{ id, name }]`.\n- `game.isWall(x, y)`, `game.isFree(x, y)` (no wall and nobody there).\n- `game.player` also has `level`, `hp`, `maxHp`, `mp`, `maxMp`, `attack`, `defense` and `speed`, with worn equipment counted.\n- `game.items`: every item the project has, carried or not: `[{ id, name, kind, count }]`. `kind` is `'use'`, `'gear'` or `'key'`. `game.count('Potion')`: how many the player has, 0 if none.\n- `game.monsters`: every monster the project has: `[{ id, name }]`.\n- `game.getSwitch(name)`, `game.getNumber(name)`. Switches and numbers are shared with the person's events, so use the names the project already has when they fit. They need no setup and start as off and 0, unless the person gave them another start.\n- `game.value(v)`: turns a `value` field into a number. `game.text(t)`: fills in `{player}` and `{number name}`.\n- `game.holding('dash')`: is this plugin's button held down. `game.busy`: an event or scene is running. `game.time`: seconds since the start. `game.memory`: the plugin's own notes, any plain values.\n- `game.screen`: `{ w, h }` of the `hud` area in art pixels. On a phone about 160 wide.\n\n## Changing the game (these happen at once)\n\n- `game.setSwitch(name, true)`, `game.setNumber(name, 5)`, `game.addNumber(name, -1)`.\n- `game.give('Potion', 2)`: puts items in the player's bag, a negative number takes them. It only works for items the project has, and gives false for others. If a request needs a new item, use the closest one there is and say in `how` which item to make: \"Tap the map name, Edit items, New item\".\n- `game.heal(10)`, `game.heal(-5)`, `game.heal(5, 'mp')`: HP never goes under 1. `game.xp(20)`: gives experience, and levels come by themselves.\n- `game.speed(1.8)`: how fast the player walks, 1 is normal. `game.freeze(true)`: the player cannot walk until `game.freeze(false)`.\n- `game.tint('#101840', 0.5)`: colours the whole view, strength 0 to 1. 0 takes it away.\n- `game.shake(0.4)`: seconds. `game.hint('Short note')`: a small message that goes away by itself.\n- `game.sound(kind)`: `'good'`, `'bad'`, `'coin'`, `'hit'`, `'step'`, `'open'`, `'splash'` or `'blip'`.\n- `game.turn(who, dir)`, `game.look(who, number)`, `game.hide(who)`, `game.show(who)`. `who` is `'player'`, `'this'` (the event running the step), or a person's id or name.\n- A button's `key` is one letter or digit. The game itself uses W, A, S, D, E, Z and X, so never those.\n- `game.button('dash', false)` hides a button, `true` shows it, `{ label: 'New' }` renames it.\n- `game.startEvent(who)`: runs the event of someone on this map.\n- `game.run(function* (game) { ... })`: starts a scene from `tick` or anywhere that is not a generator.\n\n## Scenes: things that take time\n\nA scene is a `function*`. While it runs, the player cannot walk and other events wait. Every one of these needs `yield*` in front, always:\n\n- `yield* game.say(text)` or `yield* game.say(text, speaker)`: waits until it is read. In a step the speaker is the event's name if left out. In other scenes pass a speaker, or `''`-like names are shown as the plugin's name.\n- `const n = yield* game.ask(question, ['Yes', 'No'])`: the index of the answer, starting at 0. At most 12 short answers.\n- `yield* game.wait(0.5)`: seconds. Inside a loop always wait at least `0.03`, or the loop never lets go.\n- `yield* game.walk(who, 'left', 2)`: walks squares. It gives up after a second if the way is blocked.\n- `yield* game.go(map, x, y)` or with a direction as fourth: to another map by id or name, with a fade.\n- `const end = yield* game.battle(['Slime', 'Bat'])`: a turn-based fight with one to four of the project's monsters, by id or name. The game does the whole fight and gives the experience and coins. `end` is `'won'`, `'lost'` or `'ran'`. The second value can be `{ run: false }`, so the player cannot run, and `{ over: false }`, so a beaten player goes on with 1 HP and `end` is `'lost'`. Otherwise losing shows the game over screen and the scene ends there.\n- `yield* game.fade('black')` and `yield* game.fade('clear')`.\n- `yield* game.steps(step.then)`: runs the person's own steps from a `steps` field.\n\n`return 'stop'` at the end of a step ends the whole event. To wait for the player in a scene, use `ask`, or loop on `game.holding(...)` with a short `wait`, and always give the loop a time limit. `game.memory` and `hud` keep working during a scene, so a scene can change `game.memory` and `hud` can draw it. That is how to build menus and small games.\n\n## Steps for events\n\n`steps` adds commands to the person's event editor. `label` is what they see, `words` is what they might type to find it. `run(step, game)` gets the chosen values by `key`. Fields are `{ key, kind, label, value }`:\n\n`long` (text of several lines), `text`, `switch` (a switch's name), `number` (a number's name), `value` (a number, or the name of one: read it with `game.value`), `pick` (with `from`), `place` (`{ map, x, y }` or null: check for null), `look`, `item` (an item's id, 0 if not picked: `game.count` and `game.give` take it), `foes` (a list of monster ids, may be empty: hand it to `game.battle`), `skill` (a skill's id, 0 if not picked), `steps` (a list of steps, run it with `game.steps`), `options`.\n\nIf the person must decide where or when something happens, make it a step. If it happens all the time, use `tick`, `draw` or `hud`.\n\n## Drawing\n\nSame functions in `draw` and `hud`. Sizes are in art pixels, colours are CSS colours.\n\n- `pen.text(text, x, y, { size: 9, color, align: 'left' | 'center' | 'right', back, outline, alpha })`: `back` puts a rounded box behind it. `\\n` starts a new line. Size 8 to 12 reads well.\n- `pen.rect(x, y, w, h, color, { round, outline, alpha })`, `pen.circle(x, y, r, color, { alpha })`, `pen.line(x1, y1, x2, y2, color, width)`.\n- `pen.bar(x, y, w, h, part, color, back)`: `part` is 0 to 1.\n- `pen.person(look, px, py, dir, walking)`: only in `draw`. Draws one of the built-in people standing on the square whose top left corner is `px, py`. They have no body: nobody bumps into them.\n- `pen.light(px, py, radius)`: only in `draw`. Cuts a soft hole in this plugin's `tint`.\n- `pen.w`, `pen.h`: size of the area. In `draw`, `pen.view` is `{ x, y, w, h }`, the part of the map on screen. In `hud`, 0, 0 is the top left, already clear of the Edit button. The bottom third is covered by speech and, on phones, by the buttons, so keep things in the top half and use `pen.w` to line up on the right.\n\nAt most 1500 things are drawn in each per frame, so draw only what is inside `pen.view`.\n\n## Looks\n\nPeople come in these looks, by number: {{LOOKS}}.\n\n## What a plugin cannot do\n\nIt cannot play music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), change how battles work or look, make new monsters or skills, save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.\n\n## Rules for good plugins\n\n- Do the whole request, and nothing the person did not ask for.\n- Code must be complete, with no parts left to fill in.\n- `about` and `how` are read by someone who does not program. Say where to tap. To add a step: \"Events tool, tap someone, type the step's name in the box under What happens.\"\n- Keep state in `game.memory`, not in variables outside `plugin(...)`.\n- Use short words on screen. Phones are the main screen.\n- Read a value that may be missing carefully: `game.person` can give null, and a `place` can be null.\n";
+  var guide_default = "# How to write a plugin for Tile RPG maker\n\nA plugin is one piece of plain JavaScript that calls `plugin({ ... })` once. It runs in its own sandbox: there is no page, no `document`, no `window`, no network, no storage, no imports, no images or audio files. It only reaches the game through the `game` and `pen` objects below. Anything not listed here does not exist, so never guess at a function.\n\nThe game is a top-down 16-bit RPG. A square is 16 by 16 art pixels. Positions in squares are whole numbers (`x`, `y`). Positions for drawing are in art pixels (`px`, `py`), where a square's top left corner is `x * 16, y * 16`. People are 16 wide and 24 tall, with their feet on their square.\n\n## Shape\n\n```js\nplugin({\n  name: 'Short name',                       // required, up to 40 letters\n  about: 'One sentence on what it does.',   // shown to the person\n  how: 'What to do in the editor or the game to see it.', // plain words, exact step and button names\n  settings: { speed: { label: 'Speed', kind: 'number', value: 2, min: 1, max: 4 } },\n  memory: () => ({ steps: 0 }),             // starting values of game.memory\n  buttons: { dash: { label: 'Dash', key: 'c' } },\n  steps: { fish: { label: 'Fish', words: 'catch water', fields: [], *run(step, game) {} } },\n  start(game) {}, enter(game) {}, walked(game) {}, tick(game, dt) {}, draw(game, pen) {}, hud(game, pen) {},\n});\n```\n\nEvery part except `name` is optional.\n\n- `settings`: values the person can change without code. `kind` is `number`, `text`, `yesno`, `color`, `pick` (with `from: [['value', 'Label'], ...]`) or `look`. Each needs a `value`. Read them with `game.settings.speed`. Prefer settings over fixed numbers for anything a person may want to adjust.\n- `start`: once when the game starts. `enter`: when a map opens, also the first one. `walked`: each time the player reaches a new square.\n- `tick`: about 60 times a second, with the seconds passed. It also runs while a conversation is on (`game.busy` is true then).\n- `draw`: draws in the world, in art pixels of the map, above the people. `hud`: draws on the screen, above everything. Both run every frame after `tick`, and only what is drawn this time is shown.\n- `start`, `enter`, `walked` and a button's `press` may be `*generators` (see Scenes). `tick`, `draw` and `hud` may not.\n\n## Reading the game\n\n- `game.player`: `{ x, y, px, py, dir, moving, name }`. `dir` is `'up'`, `'down'`, `'left'` or `'right'`.\n- `game.people`: everyone and everything on this map that can be interacted with: `{ id, name, x, y, px, py, dir, moving, look }`. `look` is -1 for things without a body, such as doors and signs. `game.person(idOrName)` finds one, or gives null.\n- `game.map`: `{ id, name, w, h }` in squares. `game.maps`: `[{ id, name }]`.\n- `game.isWall(x, y)`, `game.isFree(x, y)` (no wall and nobody there).\n- `game.player` also has `level`, `hp`, `maxHp`, `mp`, `maxMp`, `attack`, `defense` and `speed`, with worn equipment counted.\n- `game.items`: every item the project has, carried or not: `[{ id, name, kind, price, count }]`. `kind` is `'use'`, `'gear'` or `'key'`. `game.count('Potion')`: how many the player has, 0 if none.\n- `game.monsters`: every monster the project has: `[{ id, name }]`.\n- `game.getSwitch(name)`, `game.getNumber(name)`. Switches and numbers are shared with the person's events, so use the names the project already has when they fit. They need no setup and start as off and 0, unless the person gave them another start.\n- `game.value(v)`: turns a `value` field into a number. `game.text(t)`: fills in `{player}` and `{number name}`.\n- `game.holding('dash')`: is this plugin's button held down. `game.busy`: an event or scene is running. `game.time`: seconds since the start. `game.memory`: the plugin's own notes, any plain values.\n- `game.screen`: `{ w, h }` of the `hud` area in art pixels. On a phone about 160 wide.\n\n## Changing the game (these happen at once)\n\n- `game.setSwitch(name, true)`, `game.setNumber(name, 5)`, `game.addNumber(name, -1)`.\n- `game.give('Potion', 2)`: puts items in the player's bag, a negative number takes them. It only works for items the project has, and gives false for others. If a request needs a new item, use the closest one there is and say in `how` which item to make: \"Tap the map name, Edit items, New item\".\n- `game.heal(10)`, `game.heal(-5)`, `game.heal(5, 'mp')`: HP never goes under 1. `game.xp(20)`: gives experience, and levels come by themselves.\n- `game.speed(1.8)`: how fast the player walks, 1 is normal. `game.freeze(true)`: the player cannot walk until `game.freeze(false)`.\n- `game.tint('#101840', 0.5)`: colours the whole view, strength 0 to 1. 0 takes it away.\n- `game.shake(0.4)`: seconds. `game.hint('Short note')`: a small message that goes away by itself.\n- `game.sound(kind)`: `'good'`, `'bad'`, `'coin'`, `'hit'`, `'step'`, `'open'`, `'splash'` or `'blip'`.\n- `game.turn(who, dir)`, `game.look(who, number)`, `game.hide(who)`, `game.show(who)`. `who` is `'player'`, `'this'` (the event running the step), or a person's id or name.\n- A button's `key` is one letter or digit. The game itself uses W, A, S, D, E, Z and X, so never those.\n- `game.button('dash', false)` hides a button, `true` shows it, `{ label: 'New' }` renames it.\n- `game.startEvent(who)`: runs the event of someone on this map.\n- `game.run(function* (game) { ... })`: starts a scene from `tick` or anywhere that is not a generator.\n\n## Scenes: things that take time\n\nA scene is a `function*`. While it runs, the player cannot walk and other events wait. Every one of these needs `yield*` in front, always:\n\n- `yield* game.say(text)` or `yield* game.say(text, speaker)`: waits until it is read. In a step the speaker is the event's name if left out. In other scenes pass a speaker, or `''`-like names are shown as the plugin's name.\n- `const n = yield* game.ask(question, ['Yes', 'No'])`: the index of the answer, starting at 0. At most 12 short answers.\n- `yield* game.wait(0.5)`: seconds. Inside a loop always wait at least `0.03`, or the loop never lets go.\n- `yield* game.walk(who, 'left', 2)`: walks squares. It gives up after a second if the way is blocked.\n- `yield* game.go(map, x, y)` or with a direction as fourth: to another map by id or name, with a fade.\n- `const end = yield* game.battle(['Slime', 'Bat'])`: a turn-based fight with one to four of the project's monsters, by id or name. The game does the whole fight and gives the experience and coins. `end` is `'won'`, `'lost'` or `'ran'`. The second value can be `{ run: false }`, so the player cannot run, and `{ over: false }`, so a beaten player goes on with 1 HP and `end` is `'lost'`. Otherwise losing shows the game over screen and the scene ends there.\n- `const n = yield* game.shop(['Potion', 'Bread'])`: opens a shop with the project's items, by id or name, until the player leaves. `n` is how many things were bought. The second value can be `{ sell: false }`, so the player can only buy, and `{ percent: 150 }` for dearer prices.\n- `yield* game.fade('black')` and `yield* game.fade('clear')`.\n- `yield* game.steps(step.then)`: runs the person's own steps from a `steps` field.\n\n`return 'stop'` at the end of a step ends the whole event. To wait for the player in a scene, use `ask`, or loop on `game.holding(...)` with a short `wait`, and always give the loop a time limit. `game.memory` and `hud` keep working during a scene, so a scene can change `game.memory` and `hud` can draw it. That is how to build menus and small games.\n\n## Steps for events\n\n`steps` adds commands to the person's event editor. `label` is what they see, `words` is what they might type to find it. `run(step, game)` gets the chosen values by `key`. Fields are `{ key, kind, label, value }`:\n\n`long` (text of several lines), `text`, `switch` (a switch's name), `number` (a number's name), `value` (a number, or the name of one: read it with `game.value`), `pick` (with `from`), `place` (`{ map, x, y }` or null: check for null), `look`, `item` (an item's id, 0 if not picked: `game.count` and `game.give` take it), `foes` (a list of monster ids, may be empty: hand it to `game.battle`), `skill` (a skill's id, 0 if not picked), `goods` (a list of item ids, may be empty: hand it to `game.shop`), `steps` (a list of steps, run it with `game.steps`), `options`.\n\nIf the person must decide where or when something happens, make it a step. If it happens all the time, use `tick`, `draw` or `hud`.\n\n## Drawing\n\nSame functions in `draw` and `hud`. Sizes are in art pixels, colours are CSS colours.\n\n- `pen.text(text, x, y, { size: 9, color, align: 'left' | 'center' | 'right', back, outline, alpha })`: `back` puts a rounded box behind it. `\\n` starts a new line. Size 8 to 12 reads well.\n- `pen.rect(x, y, w, h, color, { round, outline, alpha })`, `pen.circle(x, y, r, color, { alpha })`, `pen.line(x1, y1, x2, y2, color, width)`.\n- `pen.bar(x, y, w, h, part, color, back)`: `part` is 0 to 1.\n- `pen.person(look, px, py, dir, walking)`: only in `draw`. Draws one of the built-in people standing on the square whose top left corner is `px, py`. They have no body: nobody bumps into them.\n- `pen.light(px, py, radius)`: only in `draw`. Cuts a soft hole in this plugin's `tint`.\n- `pen.w`, `pen.h`: size of the area. In `draw`, `pen.view` is `{ x, y, w, h }`, the part of the map on screen. In `hud`, 0, 0 is the top left, already clear of the Edit button. The bottom third is covered by speech and, on phones, by the buttons, so keep things in the top half and use `pen.w` to line up on the right.\n\nAt most 1500 things are drawn in each per frame, so draw only what is inside `pen.view`.\n\n## Looks\n\nPeople come in these looks, by number: {{LOOKS}}.\n\n## What a plugin cannot do\n\nIt cannot play music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), change how battles work or look, make new monsters or skills, save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.\n\n## Rules for good plugins\n\n- Do the whole request, and nothing the person did not ask for.\n- Code must be complete, with no parts left to fill in.\n- `about` and `how` are read by someone who does not program. Say where to tap. To add a step: \"Events tool, tap someone, type the step's name in the box under What happens.\"\n- Keep state in `game.memory`, not in variables outside `plugin(...)`.\n- Use short words on screen. Phones are the main screen.\n- Read a value that may be missing carefully: `game.person` can give null, and a `place` can be null.\n";
 
   // src/plugins/daynight.plugin.js
   var daynight_plugin_default = "plugin({\n  name: 'Day and night',\n  about: 'The day slowly turns to night and back. At night the player carries a lantern, and named lamps glow.',\n  how: 'Press Play and wait. To light something at night, use the Events tool and give it the name Lamp. Other events can check the switch \"night\".',\n  settings: {\n    length: { label: 'Seconds in a full day', kind: 'number', value: 120, min: 10, max: 3600 },\n    dark: { label: 'How dark nights are, 0 to 100', kind: 'number', value: 70, min: 0, max: 95 },\n    lamp: { label: 'Things with this name glow', kind: 'text', value: 'Lamp' },\n    inside: { label: 'Stays day where the map name has', kind: 'text', value: 'house, cave' },\n    clock: { label: 'Show the time', kind: 'yesno', value: true },\n  },\n  memory: () => ({ hour: 9 }),\n  tick(game, dt) {\n    const m = game.memory;\n    m.hour = (m.hour + dt * 24 / Math.max(10, game.settings.length)) % 24;\n    // 0 at noon, 1 at midnight, with quick changes at dawn and dusk.\n    const far = Math.abs(m.hour - 12) / 12;\n    m.night = Math.max(0, Math.min(1, (far - 0.45) / 0.2));\n    if (game.getSwitch('night') !== m.night > 0.5) game.setSwitch('night', m.night > 0.5);\n    const indoors = game.settings.inside.toLowerCase().split(',').some(s => s.trim() && game.map.name.toLowerCase().includes(s.trim()));\n    m.dark = indoors ? 0 : m.night * game.settings.dark / 100;\n    game.tint('#0b1040', m.dark);\n  },\n  draw(game, pen) {\n    if (game.memory.dark < 0.1) return;\n    pen.light(game.player.px + 8, game.player.py + 4, 44);\n    for (const p of game.people) if (p.name === game.settings.lamp) pen.light(p.px + 8, p.py + 8, 60);\n  },\n  hud(game, pen) {\n    if (!game.settings.clock) return;\n    const h = Math.floor(game.memory.hour), min = Math.floor((game.memory.hour - h) * 6) * 10;\n    pen.text(`${h % 12 || 12}:${String(min).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`, pen.w - 4, 4, { align: 'right', back: 'rgba(28,20,51,.8)', color: '#ffe9a8' });\n  },\n});\n";
@@ -5562,7 +5788,7 @@ ${box.value.trim() || "(say what you want here)"}
     function add() {
       const id = Math.max(0, ...host.p().items.map((i) => i.id)) + 1;
       host.edit(() => {
-        host.p().items.push(newItem(id, "New item"));
+        host.p().items.push(newItem(id, "New item", { price: 10 }));
       });
       return id;
     }
@@ -5597,6 +5823,11 @@ ${box.value.trim() || "(say what you want here)"}
         detail(id, done);
         dlg2.scrollTop = t;
       };
+      const half = el("p", { className: "help flat" }), pays = () => {
+        const q = get(id), n3 = resale(q);
+        half.textContent = q.kind === "key" ? "Key items can be bought in a shop, but never sold." : n3 ? `Shops buy it back for ${n3}.` : "At 0 a shop gives it away, and nobody buys it back.";
+      };
+      pays();
       const kinds = [["use", "Use it up"], ["gear", "Wear it"], ["key", "Just have it"]];
       sheet(
         el("h2", { textContent: fresh ? "New item" : i.name }),
@@ -5631,6 +5862,13 @@ ${box.value.trim() || "(say what you want here)"}
           if (n3) q.adds[s] = n3;
           else delete q.adds[s];
         }, s), key + s)))] : [],
+        el("div", { className: "row nums" }, number("Price", i.price, 0, 999999, (n3) => {
+          set((q) => {
+            q.price = n3;
+          }, "c");
+          pays();
+        }, key + "c")),
+        half,
         el("div", { className: "end" }, el("button", { type: "button", className: "soft bad", textContent: "Remove", onclick: () => {
           host.edit(() => {
             const p2 = host.p();
@@ -6081,7 +6319,7 @@ ${box.value.trim() || "(say what you want here)"}
   }
 
   // src/engine/fight.ts
-  var make3 = (tag, cls = "", ...kids) => {
+  var make4 = (tag, cls = "", ...kids) => {
     const e = document.createElement(tag);
     e.className = cls;
     e.append(...kids);
@@ -6091,7 +6329,7 @@ ${box.value.trim() || "(say what you want here)"}
   var TALLEST = 72;
   var SHRUNK = 64;
   function fightScreen(host) {
-    const cv = make3("canvas"), marks = make3("div", "foes"), scene = make3("div", "scene", cv, marks), who = make3("div", "who"), body = make3("div", "body"), panel = make3("div", "panel2", who, body);
+    const cv = make4("canvas"), marks = make4("div", "foes"), scene = make4("div", "scene", cv, marks), who = make4("div", "who"), body = make4("div", "body"), panel = make4("div", "panel2", who, body);
     host.root.append(scene, panel);
     host.root.hidden = true;
     let bout = null, raf = 0, last = 0, back = null, backKey = "", s = 4, hurry = null, undo = null, turn = 0;
@@ -6099,7 +6337,7 @@ ${box.value.trim() || "(say what you want here)"}
     let poses = [];
     const calm2 = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
     const button = (text2, fn, note = "", pic3) => {
-      const b = make3("button", "", ...pic3 ? [pic3] : [], make3("span", "name", text2), ...note ? [make3("span", "note", note)] : []);
+      const b = make4("button", "", ...pic3 ? [pic3] : [], make4("span", "name", text2), ...note ? [make4("span", "note", note)] : []);
       b.type = "button";
       b.onclick = fn;
       return b;
@@ -6142,7 +6380,7 @@ ${box.value.trim() || "(say what you want here)"}
     const ghost = (p2) => {
       let c = white.get(p2);
       if (!c) {
-        c = make3("canvas");
+        c = make4("canvas");
         c.width = p2.width;
         c.height = p2.height;
         const x = c.getContext("2d");
@@ -6232,7 +6470,7 @@ ${box.value.trim() || "(say what you want here)"}
       }
     }
     function float(to, text2, cls) {
-      const e = make3("b", "float " + cls, text2), dpr = devicePixelRatio || 1;
+      const e = make4("b", "float " + cls, text2), dpr = devicePixelRatio || 1;
       const x = to >= 0 ? poses[to].x * s / dpr : scene.clientWidth / 2, y = to >= 0 ? (poses[to].feet - size2(bout.battle.foes[to].m).h * 0.7) * s / dpr : scene.clientHeight - 44;
       e.style.left = `${x}px`;
       e.style.top = `${y}px`;
@@ -6240,15 +6478,15 @@ ${box.value.trim() || "(say what you want here)"}
       setTimeout(() => e.remove(), 1e3);
     }
     const bar = (name, now2, most, cls) => {
-      const fill = make3("i");
+      const fill = make4("i");
       fill.style.width = `${most ? Math.max(0, Math.min(100, now2 / most * 100)) : 0}%`;
-      return make3("div", "bar " + cls, make3("span", "", name), make3("div", "track", fill), make3("span", "num", `${now2}/${most}`));
+      return make4("div", "bar " + cls, make4("span", "", name), make4("div", "track", fill), make4("span", "num", `${now2}/${most}`));
     };
     function status() {
       if (!bout) return;
       const me = bout.battle.self, t = me.stats(), low = shown.hp <= t.hp * 0.25;
       const face = who.querySelector(".face") ?? host.face(bout.look);
-      who.replaceChildren(face, make3("div", "bars", make3("div", "title", make3("b", "", bout.name), make3("span", "", `Level ${me.level}`)), bar("HP", shown.hp, t.hp, low ? "hp low" : "hp"), bar("MP", shown.mp, t.mp, "mp")));
+      who.replaceChildren(face, make4("div", "bars", make4("div", "title", make4("b", "", bout.name), make4("span", "", `Level ${me.level}`)), bar("HP", shown.hp, t.hp, low ? "hp low" : "hp"), bar("MP", shown.mp, t.mp, "mp")));
       [...marks.children].forEach((b, i) => {
         const f = bout.battle.foes[i], hp = Math.max(0, shown.foes[i]);
         b.hidden = hp <= 0;
@@ -6296,7 +6534,7 @@ ${box.value.trim() || "(say what you want here)"}
       tap = null;
       list2("list", ...known2.map((k) => {
         const e = button(k.name, () => k.kind === "heal" ? act({ do: "skill", skill: k, at: 0 }) : k.all ? act({ do: "skill", skill: k, at: 0 }) : target((i) => ({ do: "skill", skill: k, at: i }), () => skillList(known2)), amount(k));
-        e.append(make3("span", "cost", `${k.mp} MP`));
+        e.append(make4("span", "cost", `${k.mp} MP`));
         e.disabled = k.mp > b.self.mp || k.kind === "heal" && b.self.hp >= b.self.stats().hp;
         return e;
       }), button("Back", undo));
@@ -6308,7 +6546,7 @@ ${box.value.trim() || "(say what you want here)"}
       tap = null;
       list2("list", ...things.map(([i, n3]) => {
         const e = button(i.name, () => act({ do: "item", item: i }), [i.hp && `${i.hp} HP`, i.mp && `${i.mp} MP`].filter(Boolean).join(", "), host.icon(i.icon));
-        e.append(make3("span", "cost", `×${n3}`));
+        e.append(make4("span", "cost", `×${n3}`));
         e.disabled = !me.useful(i);
         return e;
       }), button("Back", undo));
@@ -6322,7 +6560,7 @@ ${box.value.trim() || "(say what you want here)"}
       }
       undo = from;
       tap = (i) => act(what(i));
-      list2("ask", make3("p", "", "Which one?"), button("Back", from));
+      list2("ask", make4("p", "", "Which one?"), button("Back", from));
       pickable(true);
       focus(marks.children[up[0]]);
     }
@@ -6337,7 +6575,7 @@ ${box.value.trim() || "(say what you want here)"}
         hurry = end2;
       });
     };
-    const tell = (text2) => list2("say", make3("p", "", text2));
+    const tell = (text2) => list2("say", make4("p", "", text2));
     async function show2(b) {
       tell(b.text);
       if (b.by >= 0 && b.kind !== "ready") {
@@ -6407,13 +6645,13 @@ ${box.value.trim() || "(say what you want here)"}
         host.sound("win");
         const lines = q.reward();
         now();
-        list2("end", make3("p", "", "You won!"), ...lines.map((t) => make3("p", "does", t)), button("Carry on", () => close2(true)));
+        list2("end", make4("p", "", "You won!"), ...lines.map((t) => make4("p", "does", t)), button("Carry on", () => close2(true)));
         focus(body.querySelector("button"));
         return;
       }
       host.sound("lose");
       if (!q.over) {
-        list2("end", make3("p", "", "You were beaten."), button("Carry on", () => close2(true)));
+        list2("end", make4("p", "", "You were beaten."), button("Carry on", () => close2(true)));
         focus(body.querySelector("button"));
         return;
       }
@@ -6425,7 +6663,7 @@ ${box.value.trim() || "(say what you want here)"}
         q.battle = q.retry();
         begin(q);
       }, "With full health"), fresh = button("Start over", host.restart, "From the beginning");
-      list2("list end", make3("p", "", "You were beaten."), again, fresh);
+      list2("list end", make4("p", "", "You were beaten."), again, fresh);
       focus(again);
       undo = null;
       const mine = turn;
@@ -6448,7 +6686,7 @@ ${box.value.trim() || "(say what you want here)"}
       poses = b.foes.map(() => ({ x: 0, feet: 0, flash: 0, push: 0, step: 0, gone: 0, swing: 0 }));
       who.replaceChildren();
       marks.replaceChildren(...b.foes.map((f, i) => {
-        const e = make3("button", "", make3("span", "", f.name), make3("div", "track", make3("i")));
+        const e = make4("button", "", make4("span", "", f.name), make4("div", "track", make4("i")));
         e.type = "button";
         e.tabIndex = -1;
         e.onclick = () => tap?.(i);
@@ -6576,7 +6814,7 @@ ${box.value.trim() || "(say what you want here)"}
 
   // src/engine/shell.ts
   var $2 = (id) => document.getElementById(id);
-  var make4 = (tag, cls = "", ...kids) => {
+  var make5 = (tag, cls = "", ...kids) => {
     const e = document.createElement(tag);
     e.className = cls;
     e.append(...kids);
@@ -6624,8 +6862,8 @@ ${box.value.trim() || "(say what you want here)"}
         return;
       }
       box.hidden = false;
-      box.replaceChildren(...c.text ? [make4("p", "", c.text)] : [], ...c.options.map((o, i) => {
-        const b = make4("button", i === c.at ? "at" : "", o);
+      box.replaceChildren(...c.text ? [make5("p", "", c.text)] : [], ...c.options.map((o, i) => {
+        const b = make5("button", i === c.at ? "at" : "", o);
         b.type = "button";
         b.onclick = () => game?.pick(i);
         return b;
@@ -6643,7 +6881,7 @@ ${box.value.trim() || "(say what you want here)"}
     }
     function buttons(list2) {
       $2("extra").replaceChildren(...list2.map((b) => {
-        const k = make4("button", "", b.label), up = () => game?.button(b.plugin, b.id, false);
+        const k = make5("button", "", b.label), up = () => game?.button(b.plugin, b.id, false);
         k.type = "button";
         k.tabIndex = -1;
         k.onpointerdown = (e) => {
@@ -6656,7 +6894,7 @@ ${box.value.trim() || "(say what you want here)"}
       }));
     }
     const cut = (cls, img, x, y, w, h) => {
-      const c = make4("canvas", cls);
+      const c = make5("canvas", cls);
       c.width = w;
       c.height = h;
       c.ariaHidden = "true";
@@ -6666,9 +6904,10 @@ ${box.value.trim() || "(say what you want here)"}
     const icon2 = (n3) => cut("pic", art2.icons, n3 * 16, 0, 16, 16), face = (look) => cut("face", art2.people, 16, Math.min(look, art2.people.height / 24 - 1) * 24, 16, 24);
     const saves = () => Promise.all([0, 1, 2].map((n3) => host.saves.get(host.p().key, n3)));
     const fight = fightScreen({ root: $2("battle"), icon: icon2, face, sound, pic: (q) => art2.pic(q), saves, load: (s) => load2(s), restart: () => play2() });
-    const menu = gameMenu({ root: $2("menu"), game: () => game, icon: icon2, face, sound, closed: () => {
+    const blur = () => {
       document.activeElement?.blur();
-    }, saves, save: (n3, s) => host.saves.put(host.p().key, n3, s), load: (s) => load2(s), quit: () => title() });
+    }, shop = shopScreen({ root: $2("shop"), icon: icon2, face, sound, closed: blur });
+    const menu = gameMenu({ root: $2("menu"), game: () => game, icon: icon2, face, sound, closed: blur, saves, save: (n3, s) => host.saves.put(host.p().key, n3, s), load: (s) => load2(s), quit: () => title() });
     const titles2 = titleScreen({ root: $2("titles"), p: host.p, art: art2, sound, saves, start: () => play2(), load: (s) => load2(s) });
     const openMenu = () => {
       if (game && !menu.show()) hint("The menu opens once this is over.");
@@ -6677,6 +6916,7 @@ ${box.value.trim() || "(say what you want here)"}
       titles2.close();
       menu.close();
       fight.close();
+      shop.close();
       if (!game) return;
       game.stop();
       game = null;
@@ -6692,6 +6932,9 @@ ${box.value.trim() || "(say what you want here)"}
       game = new Game(host.p(), art2, $2("screen"), { say: speech, typed, battle: (b) => {
         hint("");
         fight.show(b);
+      }, shop: (v) => {
+        hint("");
+        shop.show(v);
       }, end: (e) => {
         clear2();
         titles2.end(e);
@@ -6748,6 +6991,7 @@ ${box.value.trim() || "(say what you want here)"}
       if ($2("game").hidden) return false;
       if (titles2.open) titles2.key(e);
       else if (fight.open) fight.key(e);
+      else if (shop.open) shop.key(e);
       else if (menu.open) menu.key(e);
       else if ((e.key === "Escape" || e.code === "KeyX" && !e.ctrlKey && !e.metaKey && !e.altKey) && !e.repeat && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName ?? "")) {
         e.preventDefault();
@@ -6961,6 +7205,8 @@ ${box.value.trim() || "(say what you want here)"}
 
   // src/updates.json
   var updates_default = [
+    { version: "0.13", date: "2026-12-26", changes: ["Title screen: your game's name, New game and Continue, over one of your maps or a picture of your own. Set it up under the map name, Edit title screen.", "New event step: End the game. It rolls your credits, then goes back to the title.", "The in-game menu can go back to the title screen, under Save.", "The sample village has an ending. Beat the duck, then talk to Old Tobin."] },
+    { version: "0.12", date: "2026-12-26", changes: ["Shops: buy, sell, and see what equipment changes before paying.", "Items have prices. Set them in Edit items.", "New event step: Shop. Or tap an empty square and add a Shop, with its keeper.", "The merchant in the blue house in the sample village has a proper shop."] },
     { version: "0.11", date: "2026-12-26", changes: ["Variable editor: tap the map name, then Edit variables. See every number and switch in one list, make new ones, and set what each starts at.", "Tap a variable to rename it everywhere, write a note, or jump to the events that use it."] },
     { version: "0.10", date: "2026-12-26", changes: ["Turn-based battles: attack, skills, items, guard or run.", "Nine monsters and ten skills to start with. Make your own in Edit monsters and Edit skills, with your own pictures if you like.", "Put a monster on a map, or let groups turn up while the player walks.", "New event steps: Battle and Teach skill.", "The sample village has a wood and a cave at the end of the road."] },
     { version: "0.9", date: "2026-12-25", changes: ["X opens and closes the in-game menu, like Escape.", "Plugin buttons that used the X key moved to C, or the next free key. The Plugins list shows which."] },
@@ -8107,6 +8353,7 @@ ${box.value.trim() || "(say what you want here)"}
         const foe = p.monsters[0] ?? p.monsters.find((q) => q.id === monsters.add());
         add(foe.name, { look: BEAST + foe.id, trigger: "touch", wander: true, steps: [{ do: "battle", foes: [foe.id], run: true, lose: "over", win: [{ do: "remove" }], lost: [] }] });
       }],
+      ["Shop", "Someone who buys and sells", () => add("Shopkeeper", { look: 3, steps: [{ do: "say", text: "Have a look around." }, { do: "shop", goods: p.items.filter((i) => i.kind === "use" && i.price > 0).slice(0, 4).map((i) => i.id), sell: true, percent: 100 }] })],
       ["Scene", "Starts by itself on this map", () => add("Scene", { trigger: "start", steps: [{ do: "if", test: { test: "first" }, then: [], else: [] }] })]
     ];
     if (copied) kinds.unshift(["Paste", copied.name, () => {
@@ -8499,12 +8746,12 @@ ${box.value.trim() || "(say what you want here)"}
         { className: "row" },
         el("button", { className: "soft", textContent: "Save to file", onclick: saveFile }),
         el("button", { className: "soft", textContent: "Open file", onclick: () => $("open").click() }),
-        ...[["New project", () => blankProject(30, 24)], ["Load sample village", sampleProject]].map(([t, make5]) => el("button", { className: "soft", textContent: t, onclick() {
+        ...[["New project", () => blankProject(30, 24)], ["Load sample village", sampleProject]].map(([t, make6]) => el("button", { className: "soft", textContent: t, onclick() {
           if (!sure) {
             sure = true;
             this.textContent = "Replace this project?";
             this.onclick = () => {
-              use(make5());
+              use(make6());
               close();
             };
           }

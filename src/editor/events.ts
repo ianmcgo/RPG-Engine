@@ -50,6 +50,12 @@ export function eventEditor(host: Host) {
     s.onchange = () => { if (s.value === 'new') { const id = host.newItem(); change(() => put(id)); } else change(() => put(Number(s.value))); done(); };
     return el('div', { className: 'pickitem' }, ...(now ? [host.itemIcon(now.icon)] : []), s);
   };
+  /** What a shop has, in the order it is shown there. */
+  const goodsBox = (ids: number[], put: (v: number[]) => void, done: () => void) => {
+    const list = host.p().items, rest = list.filter(i => !ids.includes(i.id)), add = el('select', { 'aria-label': 'Add something for sale' }, el('option', { value: '', textContent: ids.length ? 'And…' : 'Pick an item…' }), ...rest.map(i => el('option', { value: String(i.id), textContent: `${i.name}, ${i.price}` })), el('option', { value: 'new', textContent: 'Make a new item…' }));
+    add.onchange = () => { if (!add.value) return; const id = add.value === 'new' ? host.newItem() : Number(add.value); change(() => put([...ids, id])); done(); };
+    return el('div', { className: 'group' }, ...ids.map(id => { const i = list.find(q => q.id === id); return el('span', { className: 'member' }, ...(i ? [host.itemIcon(i.icon)] : []), i ? `${i.name}, ${i.price}` : 'Deleted', iconButton(`Take out ${i?.name ?? 'this one'}`, 'M6 6l12 12M18 6L6 18', () => { change(() => put(ids.filter(q => q !== id))); done(); })); }), add);
+  };
   const skillBox = (value: number, put: (n: number) => void, done: () => void) => {
     const list = host.p().skills, now = list.find(k => k.id === value), s = el('select', { 'aria-label': 'Skill' }, ...(now ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted skill' : 'Pick a skill' })]), ...list.map(k => el('option', { value: String(k.id), textContent: k.name, selected: k === now })), el('option', { value: 'new', textContent: 'Make a new skill…' }));
     s.onchange = () => { const id = s.value === 'new' ? host.newSkill() : Number(s.value); change(() => put(id)); done(); }; return s;
@@ -84,6 +90,7 @@ export function eventEditor(host: Host) {
       case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
       case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
+      case 'goods': return [goodsBox((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'cond': return [condition(s[f.key] as Cond, c => put(c), merge, true)];
       case 'path': {
         const show = el('span', { className: 'path' }), paint = () => { show.textContent = String(s[f.key]).replace(/[dlur]/g, k => ({ d: '↓', l: '←', u: '↑', r: '→' })[k]!) || 'Tap the arrows'; }; paint();

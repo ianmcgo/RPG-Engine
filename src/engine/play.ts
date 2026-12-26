@@ -6,6 +6,7 @@ import { Self } from './items';
 import { Battle, Result } from './battle';
 import { BEAST, Scene } from './foes';
 import type { Bout } from './fight';
+import type { Visit } from './shop';
 import { STEPS, compare, names, Step, Cond, Play, Run, Wait } from './steps';
 
 const STEP: Record<Dir, [number, number]> = { down: [0, 1], left: [-1, 0], right: [1, 0], up: [0, -1] };
@@ -22,6 +23,8 @@ export interface Hooks { say(s: Speech | null): void; typed(): boolean; choose(c
   battle?(b: Bout): void;
   /** Rolls the credits. The game is over, and whoever shows this stops it. Without this the event just stops. */
   end?(e: { title: string; text: string }): void;
+  /** Shows a shop until it calls `close`. Without this shops are skipped. */
+  shop?(v: Visit): void;
   /** The buttons that plugins put on the screen have changed */
   buttons?(list: { plugin: number; id: string; label: string }[]): void;
   /** A plugin broke and was stopped. The game goes on without it. */
@@ -54,6 +57,8 @@ export class Game implements Play {
   hero: Actor; self: Self;
   /** The fight that is on, which covers the map */
   fighting: Bout | null = null; private steps = 0;
+  /** The shop that is open */
+  shopping: Visit | null = null;
   /** Stands still while the menu is open */
   halted = false;
   private people: Actor[] = []; private flags; private view!: MapView; private sets: Map<number, Tileset>;
@@ -75,11 +80,11 @@ export class Game implements Play {
     this.enter(at.map); if (s) this.armed = new Set(s.armed);
     this.hero.x = Math.min(this.hero.x, this.map.w - 1); this.hero.y = Math.min(this.hero.y, this.map.h - 1);
     this.runners = p.plugins.filter(g => g.on).map(g => new Runner(g.id, g.code, g.values, { cmd: (r, c) => this.command(r, c), fault: (r, m) => { this.note(`Plugin ${g.meta.name} stopped: ${m}`); hooks.fault?.(r.id, m); } }));
-    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, count: m.count(i.id) })), self: { level: m.level, hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
+    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m.count(i.id) })), self: { level: m.level, hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
     const o = { signal: this.off.signal };
     if (options.manual) return;
     addEventListener('keydown', e => {
-      if (this.halted || this.fighting) return;
+      if (this.halted || this.fighting || this.shopping) return;
       const t = e.target as HTMLElement; if (/INPUT|TEXTAREA|SELECT/.test(t.tagName ?? '')) return;
       const d = KEYS[e.code];
       if (d) { e.preventDefault(); if (!e.repeat) this.press(d); }
@@ -200,6 +205,7 @@ export class Game implements Play {
       if (ask.op === 'fade') yield* STEPS.fade.run({ do: 'fade', to: a }, this, all);
       if (ask.op === 'go') { const m = this.p.maps.find(q => q.id === a || q.name === a); if (m) yield* STEPS.go.run({ do: 'go', to: { map: m.id, x: Math.max(0, Math.floor(Number(b))), y: Math.max(0, Math.floor(Number(c))) }, dir: d }, this, all); else this.note(`There is no map called ${String(a)}`); }
       if (ask.op === 'battle') { const o = (b ?? {}) as { run?: boolean; over?: boolean }, ids = (Array.isArray(a) ? a : [a]).map(w => { const m = this.p.monsters.find(m => m.id === w || typeof w === 'string' && m.name.toLowerCase() === w.trim().toLowerCase()); if (!m) this.note(`There is no monster called ${String(w)}`); return m?.id ?? 0; }); answer = yield* this.fight(ids, o.run !== false, o.over !== false); }
+      if (ask.op === 'shop') { const o = (b ?? {}) as { sell?: boolean; percent?: number }, ids = (Array.isArray(a) ? a : [a]).map(w => { const i = this.self.item(w); if (!i) this.note(`There is no item called ${String(w)}`); return i?.id ?? 0; }); answer = yield* this.shop(ids, o.sell !== false, Math.max(0, Number(o.percent ?? 100) || 0)); }
       if (ask.op === 'walk') { const q = this.someone(a); if (q && DIRS.includes(b as Dir)) for (let n = Math.min(99, Number(c)); n > 0; n--) { let left = 1; yield { until: dt => q.moving || this.start(q, b as Dir) || (left -= dt) <= 0 }; yield { until: () => !q.moving }; } }
       if (ask.op === 'steps' && (yield* all(a as Step[])) === 'stop') return 'stop';
       r.reply(call, answer);
@@ -261,7 +267,7 @@ export class Game implements Play {
 
   // ---- Menu and saving
   /** The menu may open now: nobody is talking and nothing is running. */
-  get calm() { return !this.now && !this.speech && !this.choice && !this.fading && !this.halted && !this.fighting; }
+  get calm() { return !this.now && !this.speech && !this.choice && !this.fading && !this.halted && !this.fighting && !this.shopping; }
   halt() { this.halted = true; this.held = []; }
   get name() { return this.p.hero.name; }
   /** The game's money, if it keeps any under a usual name */
@@ -297,6 +303,13 @@ export class Game implements Play {
     };
     this.fighting = bout; this.note(`Battle: ${foes.map(m => m.name).join(', ')}`); this.hooks.battle(bout); yield { until: () => !this.fighting };
     const how = bout.battle.result ?? 'won'; if (how === 'lost') { this.self.heal('hp', 1); } this.note(`Battle ${how}`); this.fade(false); yield { until: () => !this.fading }; return how;
+  }
+  *shop(ids: number[], sells: boolean, percent: number): Generator<Wait, number, void> {
+    const goods = ids.map(id => this.self.item(id)).filter(i => !!i).map(item => ({ item, price: Math.max(0, Math.round(item.price * percent / 100)) }));
+    if (!goods.length && !sells) this.note('Skipped a shop with nothing for sale'); if (!this.hooks.shop || !goods.length && !sells) return 0;
+    const who = this.now?.who, coin = this.purse(), money = () => this.numbers.get(coin) ?? 0;
+    const v: Visit = { name: this.me, look: who && !who.tile && who.look < BEAST ? who.look : -1, goods, sells, self: this.self, coin, money, pay: n => this.setNumber(coin, money() + n), bought: 0, close: () => { this.shopping = null; this.appear(); } };
+    this.held = []; this.shopping = v; this.note('Shop opened'); this.hooks.shop(v); yield { until: () => !this.shopping }; this.note(`Shop closed, ${v.bought} bought`); return v.bought;
   }
   teach(id: number) { const s = this.p.skills.find(q => q.id === id); if (!s) { this.note('That skill no longer exists'); return ''; } this.self.taught.add(id); this.self.marks++; this.hooks.sound?.('good'); return s.name; }
 
@@ -393,7 +406,7 @@ export class Game implements Play {
   private loop = (now: number) => {
     if (!this.running) return;
     const dt = Math.min(0.05, (now - (this.last || now)) / 1000); this.last = now;
-    if (this.fighting) this.advance(dt); else if (!this.halted) this.frame(dt); else this.draw();
+    if (this.fighting) this.advance(dt); else if (this.shopping) { this.advance(dt); this.draw(); } else if (!this.halted) this.frame(dt); else this.draw();
     this.frames.push(performance.now() - now); if (this.frames.length > 600) this.frames.shift();
     this.raf = requestAnimationFrame(this.loop);
   };
