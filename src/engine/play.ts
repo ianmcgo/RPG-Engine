@@ -29,6 +29,8 @@ export interface Hooks { say(s: Speech | null): void; typed(): boolean; choose(c
   end?(e: { title: string; text: string }): void;
   /** Shows a shop until it calls `close`. Without this shops are skipped. */
   shop?(v: Visit): void;
+  /** Shows the save screen until it calls `done`. Without this it is skipped. */
+  save?(done: () => void): void;
   /** The buttons that plugins put on the screen have changed */
   buttons?(list: { plugin: number; id: string; label: string }[]): void;
   /** A plugin broke and was stopped. The game goes on without it. */
@@ -67,6 +69,8 @@ export class Game implements Play {
   fighting: Bout | null = null; private steps = 0; private paces = 0; private sting = 0;
   /** The shop that is open */
   shopping: Visit | null = null;
+  /** The save screen is open because an event opened it */
+  saving = false;
   /** Stands still while the menu is open */
   halted = false;
   private people: Actor[] = []; private flags; private view!: MapView; private sets: Map<number, Tileset>;
@@ -93,7 +97,7 @@ export class Game implements Play {
     const o = { signal: this.off.signal };
     if (options.manual) return;
     addEventListener('keydown', e => {
-      if (this.halted || this.fighting || this.shopping) return;
+      if (this.halted || this.fighting || this.shopping || this.saving) return;
       const t = e.target as HTMLElement; if (/INPUT|TEXTAREA|SELECT/.test(t.tagName ?? '')) return;
       const d = KEYS[e.code];
       if (d) { e.preventDefault(); if (!e.repeat) this.press(d); }
@@ -282,9 +286,16 @@ export class Game implements Play {
 
   // ---- Menu and saving
   /** The menu may open now: nobody is talking and nothing is running. */
-  get calm() { return !this.now && !this.speech && !this.choice && !this.fading && !this.halted && !this.fighting && !this.shopping; }
+  get calm() { return !this.now && !this.speech && !this.choice && !this.fading && !this.halted && !this.fighting && !this.shopping && !this.saving; }
   halt() { this.halted = true; this.held = []; }
   get name() { return this.p.hero.name; }
+  get rules() { return this.p.menu; }
+  /** The menu can save on this map. */
+  get maySave() { const how = this.p.menu.save; return how === 'any' || how === 'maps' && !!this.map.saves; }
+  *saveScreen(): Generator<Wait, void, void> {
+    if (this.p.menu.save === 'none') { this.note('Skipped the save screen, because saving is off'); return; } if (!this.hooks.save) return;
+    this.held = []; this.saving = true; this.note('Save screen opened'); this.hooks.save(() => { this.saving = false; }); yield { until: () => !this.saving }; this.note('Save screen closed');
+  }
   /** The game's money, if it keeps any under a usual name */
   money(): [string, number] | null { const hit = [...this.numbers].find(([n]) => MONEY.test(n)); return hit ? [hit[0][0].toUpperCase() + hit[0].slice(1), hit[1]] : null; }
   snapshot(): Saved {
@@ -449,7 +460,7 @@ export class Game implements Play {
   private loop = (now: number) => {
     if (!this.running) return;
     const dt = Math.min(0.05, (now - (this.last || now)) / 1000); this.last = now;
-    if (this.fighting) this.advance(dt); else if (this.shopping) { this.advance(dt); this.draw(); } else if (!this.halted) this.frame(dt); else this.draw();
+    if (this.fighting) this.advance(dt); else if (this.shopping || this.saving) { this.advance(dt); this.draw(); } else if (!this.halted) this.frame(dt); else this.draw();
     this.frames.push(performance.now() - now); if (this.frames.length > 600) this.frames.shift();
     this.raf = requestAnimationFrame(this.loop);
   };

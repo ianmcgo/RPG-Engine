@@ -26,6 +26,8 @@ export interface Play {
   fight(foes: number[], canRun: boolean, over: boolean): Generator<Wait, 'won' | 'lost' | 'ran', void>;
   /** Opens a shop until the player leaves, and says how many things were bought. `percent` is how its prices compare to the usual ones. */
   shop(goods: number[], sells: boolean, percent: number): Generator<Wait, number, void>;
+  /** Opens the save screen until the player leaves it. */
+  saveScreen(): Generator<Wait, void, void>;
   /** Changes the music until the player goes to a map with its own. Without a song, goes back to the map's. */
   tune(song: string | null): void; sound(kind: string): void; /** Music for the next fight only */ fightSong(song: string | null): void;
   /** Ends the game: the credits roll, and then the title comes back. */
@@ -43,7 +45,7 @@ export interface Play {
 /** Hold the event until this returns true. */
 export interface Wait { until(dt: number): boolean }
 export type Run = Generator<Wait | { at: Step }, 'stop' | void, void>;
-export interface StepDef { label: string; words: string; fields: Field[]; /** Belongs to a plugin that is switched off */ off?: boolean; make(): Step; run(s: Step, g: Play, all: (steps: Step[]) => Run): Run }
+export interface StepDef { label: string; words: string; fields: Field[]; /** Belongs to a plugin that is switched off */ off?: boolean; /** Something to know about it, shown in the editor */ note?: string; make(): Step; run(s: Step, g: Play, all: (steps: Step[]) => Run): Run }
 
 const WHO: Field['from'] = [['this', 'This one'], ['player', 'Player']];
 const DIRS: Field['from'] = [['down', 'Down'], ['left', 'Left'], ['right', 'Right'], ['up', 'Up']];
@@ -114,6 +116,10 @@ export const STEPS: Record<string, StepDef> = {
     fields: [{ key: 'goods', kind: 'goods', label: 'For sale' }, { key: 'sell', kind: 'pick', label: 'Selling', from: [[true, 'The player can sell things too'], [false, 'Only buying']] }, { key: 'percent', kind: 'value', label: 'Prices, % of the usual', min: 0, max: 1000 }],
     make: () => ({ do: 'shop', goods: [], sell: true, percent: 100 }),
     *run(s, g) { yield* g.shop((s.goods ?? []) as number[], String(s.sell) !== 'false', g.value(s.percent ?? 100)); },
+  },
+  save: {
+    label: 'Save screen', words: 'save point game slot load crystal inn bed', fields: [], note: 'Loading does not carry on with this event, so make this the last step.', make: () => ({ do: 'save' }),
+    *run(_, g) { yield* g.saveScreen(); },
   },
   battle: {
     label: 'Battle', words: 'fight monster enemy boss encounter combat attack',
