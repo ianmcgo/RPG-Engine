@@ -7,7 +7,7 @@ import { loadImage } from '../engine/render';
 import { el, iconButton } from './dom';
 import type { EffectScreens } from './effects';
 
-export interface MonsterHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; pic(m: Monster): HTMLCanvasElement; back(): void; /** Decodes a picture before it is used */ ready(m: Monster): Promise<void>; /** Plays one fight, straight from the editor */ fight(foes: number[]): void; say(s: string): void; effects: EffectScreens }
+export interface MonsterHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; pic(m: Monster): HTMLCanvasElement; back(): void; /** Decodes a picture before it is used */ ready(m: Monster): Promise<void>; /** Closes the settings, to mark on the map where monsters turn up */ mark(): void; /** Plays one fight, straight from the editor */ fight(foes: number[]): void; say(s: string): void; effects: EffectScreens }
 const X = 'M6 6l12 12M18 6L6 18';
 /** A monster's picture on a tile of its own, as big as fits. */
 export function portrait(pic: HTMLCanvasElement, box = 48) {
@@ -103,10 +103,11 @@ export function monsterScreens(host: MonsterHost) {
   function wild(m: GameMap): HTMLElement {
     const box = el('div', { className: 'stack wild' }), have = () => m.wild ??= { every: 20, groups: [] };
     const paint = () => {
-      const w = m.wild ?? { every: 20, groups: [] };
+      const w = m.wild ?? { every: 20, groups: [] }, marked = m.zone.reduce((n, v) => n + v, 0);
       box.replaceChildren(el('h2', { textContent: 'Monsters here' }), ...(w.groups.length ? [] : [el('p', { className: 'help flat', textContent: 'Add a group, and it can turn up while the player walks around on this map.' })]),
         ...w.groups.map((g, i) => el('div', { className: 'answer top' }, group(g, ids => { have().groups[i] = ids; }, paint), iconButton('Remove this group', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', () => { host.edit(() => { have().groups.splice(i, 1); }); paint(); }))),
         el('button', { type: 'button', className: 'soft', textContent: 'Add a group', onclick: () => { host.edit(() => { have().groups.push([]); }); paint(); } }),
+        ...(w.groups.length ? [el('div', { className: 'when' }, el('span', { textContent: `Where: ${marked ? `only on ${marked} marked ${marked === 1 ? 'square' : 'squares'}` : 'anywhere on this map'}` }), el('button', { type: 'button', className: 'soft', textContent: 'Mark where on the map', onclick: host.mark }))] : []),
         el('div', { className: 'row' }, ...(w.groups.length ? [number('Steps between fights, about', w.every, 1, 999, n => { have().every = n; }, 'wild' + m.id)] : []), choice('Battle background', SCENES.map(s => [s, PLACES[s]]), w.scene ?? 'auto', v => host.edit(() => { have().scene = v as Scene; }))));
     }; paint(); return box;
   }
