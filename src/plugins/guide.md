@@ -13,7 +13,7 @@ plugin({
   how: 'What to do in the editor or the game to see it.', // plain words, exact step and button names
   settings: { speed: { label: 'Speed', kind: 'number', value: 2, min: 1, max: 4 } },
   memory: () => ({ steps: 0 }),             // starting values of game.memory
-  buttons: { dash: { label: 'Dash', key: 'x' } },
+  buttons: { dash: { label: 'Dash', key: 'c' } },
   steps: { fish: { label: 'Fish', words: 'catch water', fields: [], *run(step, game) {} } },
   start(game) {}, enter(game) {}, walked(game) {}, tick(game, dt) {}, draw(game, pen) {}, hud(game, pen) {},
 });
@@ -50,6 +50,7 @@ Every part except `name` is optional.
 - `game.shake(0.4)`: seconds. `game.hint('Short note')`: a small message that goes away by itself.
 - `game.sound(kind)`: `'good'`, `'bad'`, `'coin'`, `'hit'`, `'step'`, `'open'`, `'splash'` or `'blip'`.
 - `game.turn(who, dir)`, `game.look(who, number)`, `game.hide(who)`, `game.show(who)`. `who` is `'player'`, `'this'` (the event running the step), or a person's id or name.
+- A button's `key` is one letter or digit. The game itself uses W, A, S, D, E, Z and X, so never those.
 - `game.button('dash', false)` hides a button, `true` shows it, `{ label: 'New' }` renames it.
 - `game.startEvent(who)`: runs the event of someone on this map.
 - `game.run(function* (game) { ... })`: starts a scene from `tick` or anywhere that is not a generator.
@@ -95,7 +96,7 @@ People come in these looks, by number: {{LOOKS}}.
 
 ## What a plugin cannot do
 
-It cannot play music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape or the Menu button: items, equipment, status, saves), save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.
+It cannot play music or load pictures, tiles or sounds. It cannot change the map's tiles or walls, make new events, add screens to the editor, change the built-in menu (Escape, X or the Menu button: items, equipment, status, saves), save the game, or talk to the internet. It cannot make the player walk through walls or change how wall blocking works. If the request needs one of these, do not fake it.
 
 ## Rules for good plugins
 

@@ -1,4 +1,5 @@
 [
+  { "version": "0.9", "date": "2026-12-25", "changes": ["X opens and closes the in-game menu, like Escape.", "Plugin buttons that used the X key moved to C, or the next free key. The Plugins list shows which."] },
   { "version": "0.8", "date": "2026-12-25", "changes": ["A link to the website in Settings, beside Patreon."] },
   { "version": "0.7", "date": "2026-12-25", "changes": ["A Settings button, with this update history and links.", "A message with a Refresh button when a new version is out. Your project is saved first, and you come back to the same map or game.", "The website now opens the app straight away."] },
   { "version": "0.6", "date": "2026-12-25", "changes": ["In-game menu on Escape or the Menu button: items, equipment, status and three save slots.", "Items you can make and edit, with nine to start from."] },

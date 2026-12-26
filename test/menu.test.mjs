@@ -11,6 +11,8 @@ const self = () => g.evaluate(() => { const s = window.game.self; return { hp: s
 const visible = () => g.locator('#menu').isVisible();
 
 await g.click('#play'); await g.waitForTimeout(200); await key('Escape'); assert.equal(await visible(), true); await shot('items');
+// X opens and closes it too, but not Ctrl+X
+await key('Escape', 'x'); assert.equal(await visible(), true); await key('x'); assert.equal(await visible(), false); await key('Control+x'); assert.equal(await visible(), false); await key('x'); assert.equal(await visible(), true);
 // The world stands still
 const at = await g.evaluate(() => window.game.time); await key('ArrowDown', 'ArrowUp'); await g.waitForTimeout(200); assert.equal(await g.evaluate(() => window.game.time), at); assert.deepEqual(await g.evaluate(() => [window.game.where.x, window.game.where.y]), [13, 13]);
 // Use a potion once hurt; with full health it stays

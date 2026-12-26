@@ -35,6 +35,8 @@ export function readMeta(raw: unknown): Meta {
     }) };
   }
   for (const [k, v] of Object.entries(record(d.buttons))) { if (!plainKey(k)) throw new Error(`The button name "${k}" may only use letters, digits, - and _.`); out.buttons[k] = { label: text(v?.label ?? k, 14), key: text(v?.key, 1).toLowerCase(), shown: v?.shown !== false }; }
+  // X opens the menu. Plugins written before it did move to the first of these keys that is free.
+  const keys = Object.values(out.buttons); for (const b of keys) if (b.key === 'x') b.key = ['c', 'v', 'f', 'r', 'q'].find(k => !keys.some(o => o.key === k)) ?? '';
   return out;
 }
 const START: Partial<Record<FieldKind, () => unknown>> = { value: () => 1, item: () => 0, place: () => null, look: () => 0, steps: () => [], options: () => [{ text: 'Yes', steps: [] }, { text: 'No', steps: [] }] };

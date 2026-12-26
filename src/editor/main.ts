@@ -650,7 +650,7 @@ toggle('whole', on => { wholeObjects = on; }); toggle('walls', on => { editWalls
 $('zin').onclick = () => zoomAt(1.3, map.width / 2, map.height / 2); $('zout').onclick = () => zoomAt(1 / 1.3, map.width / 2, map.height / 2);
 const writing = (e: Event) => /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName ?? '');
 addEventListener('keydown', e => {
-  if (game) { if (menu.open) { menu.key(e); return; } if (e.key === 'Escape' && !e.repeat && !writing(e)) { e.preventDefault(); openMenu(); } return; }
+  if (game) { if (menu.open) { menu.key(e); return; } if ((e.key === 'Escape' || e.code === 'KeyX' && !e.ctrlKey && !e.metaKey && !e.altKey) && !e.repeat && !writing(e)) { e.preventDefault(); openMenu(); } return; }
   if (dlg.open || writing(e)) return;
   if (e.ctrlKey || e.metaKey) { const k = e.key.toLowerCase(); if (k === 'z') { e.preventDefault(); e.shiftKey ? step(future, past, 'redo') : step(past, future, 'undo'); } if (k === 'y') { e.preventDefault(); step(future, past, 'redo'); } if (k === 's') { e.preventDefault(); saveFile(); } return; }
   if (e.code === 'Space' && !(e.target as HTMLElement).closest?.('button')) { space = true; e.preventDefault(); }

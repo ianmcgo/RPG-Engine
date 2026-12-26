@@ -28,9 +28,11 @@ await g.click('#project'); await shot('project'); await shut();
 await g.click('#play'); await g.waitForFunction(() => window.game.runners.every(r => r.meta), null, { timeout: 8000 });
 const at = () => g.evaluate(() => ({ ...window.game.where, t: window.game.time }));
 const go = async (k, ms) => { await g.keyboard.down(k); await g.waitForTimeout(ms); await g.keyboard.up(k); };
+// One of them asks for X, which belongs to the menu
+await g.keyboard.press('x'); assert.equal(await g.locator('#menu').isVisible(), true); await g.keyboard.press('x'); assert.equal(await g.locator('#menu').isVisible(), false); assert.deepEqual(await g.evaluate(() => window.debug.p.plugins.flatMap(q => Object.values(q.meta.buttons).map(b => b.key)).filter(k => k === 'x')), []);
 await go('ArrowDown', 500); await go('ArrowRight', 1500); await g.waitForTimeout(6500); await shot('play');
 assert.equal(await g.evaluate(() => window.game.getSwitch('raining')), true);
-const tiles = async run => { const a = await at(); if (run) await g.dispatchEvent('#extra button', 'pointerdown', { pointerId: 1 }).catch(() => {}); if (run) await g.keyboard.down('x'); await go('ArrowLeft', 700); if (run) await g.keyboard.up('x'); await g.waitForTimeout(250); return a.x - (await at()).x; };
+const tiles = async run => { const a = await at(); if (run) await g.dispatchEvent('#extra button', 'pointerdown', { pointerId: 1 }).catch(() => {}); if (run) await g.keyboard.down('c'); await go('ArrowLeft', 700); if (run) await g.keyboard.up('c'); await g.waitForTimeout(250); return a.x - (await at()).x; };
 const slow = await tiles(false); await go('ArrowRight', 1100); await g.waitForTimeout(300); const fast = await tiles(true); console.log('squares walked', slow, 'running', fast); assert.ok(fast > slow);
 const ms = await g.evaluate(() => { const f = [...window.game.frames].sort((a, b) => a - b); return [f[f.length >> 1], f[Math.floor(f.length * .95)]].map(n => +n.toFixed(1)); }); console.log('frame ms with 6 plugins', ms);
 await g.click('#stop');

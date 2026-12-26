@@ -4,7 +4,7 @@ plugin({
   how: 'Events tool, tap an empty square by the water, choose Nothing as its look, then type Fish in the box under What happens. In the game, stand by it and press Talk.',
   settings: { speed: { label: 'How fast the marker moves', kind: 'number', value: 1, min: 0.3, max: 3 } },
   memory: () => ({ on: false, at: 0, from: 0.4, wide: 0.2 }),
-  buttons: { reel: { label: 'Reel in', key: 'x', shown: false } },
+  buttons: { reel: { label: 'Reel in', key: 'c', shown: false } },
   steps: {
     fish: {
       label: 'Fish', words: 'fishing catch water rod minigame',
