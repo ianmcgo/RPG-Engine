@@ -7,6 +7,7 @@ import { titleScreen } from './title';
 import { shopScreen } from './shop';
 import { sound, ownSounds } from './sound';
 import { jukebox } from './music';
+import { filmScreen } from './films';
 import { Bus, setVolume, volume } from './audio';
 
 /** What the play screen needs from the page around it: the editor, or an exported game. */
@@ -68,14 +69,15 @@ export function gameShell(host: ShellHost) {
   const blur = () => { (document.activeElement as HTMLElement)?.blur(); }, shop = shopScreen({ root: $('shop'), icon, face, sound, closed: blur });
   const menu = gameMenu({ root: $('menu'), game: () => game, icon, face, sound, closed: blur, saves, save: (n, s) => host.saves.put(host.p().key, n, s), load: s => load(s), quit: () => title() });
   const titles = titleScreen({ root: $('titles'), p: host.p, art, sound, music: when => { music.play(host.p().music[when]); }, saves, start: () => play(), load: s => load(s) });
-  const openMenu = () => { if (game && !menu.show()) hint('The menu opens once this is over.'); };
+  const film = filmScreen($('films'), () => game?.act());
+  const openMenu = () => { if (game?.skip()) return; if (game && !menu.show()) hint('The menu opens once this is over.'); };
 
   // ---- Starting and stopping
   /** Takes the running game off the screen. */
   function clear() { volumes(false); titles.close(); menu.close(); fight.close(); shop.close(); if (!game) return; game.stop(); game = null; speech(null); hint(''); buttons([]); choice(null); host.ended?.(); }
   function play(start?: Start) {
     clear(); music.stop(); $('game').hidden = false;
-    game = new Game(host.p(), art, $('screen') as HTMLCanvasElement, { say: speech, typed, battle: b => { hint(''); fight.show(b); }, shop: v => { hint(''); shop.show(v); }, save: done => { hint(''); menu.show(done); }, end: e => { clear(); titles.end(e); }, choose: choice, sound, music: (k, again) => { music.play(k, again ? { fade: .3, again } : {}); }, hint, buttons, fault: (id, why) => hint(host.fault?.(id, why) ?? '') }, start);
+    game = new Game(host.p(), art, $('screen') as HTMLCanvasElement, { say: speech, typed, battle: b => { hint(''); fight.show(b); }, shop: v => { hint(''); shop.show(v); }, save: done => { hint(''); menu.show(done); }, end: e => { clear(); titles.end(e); }, choose: choice, sound, music: (k, again) => { music.play(k, again ? { fade: .3, again } : {}); }, film, hint, buttons, fault: (id, why) => hint(host.fault?.(id, why) ?? '') }, start);
     (document.activeElement as HTMLElement)?.blur(); host.began?.(game);
     // So that the first fight does not start in silence.
     const { battle, win } = host.p().music, g = game; setTimeout(() => { if (game === g) music.ready([battle, win]); }, 3000); return game;

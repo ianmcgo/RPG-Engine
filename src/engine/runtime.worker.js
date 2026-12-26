@@ -6,7 +6,7 @@
     for (let o = self; o; o = Object.getPrototypeOf(o)) if (Object.getOwnPropertyDescriptor(o, k)) try { Object.defineProperty(o, k, { value: undefined, writable: false, configurable: false }); } catch { /* fixed by the browser */ }
 
   let def = null, cmds = [], solid = null, lastSpot = '', memory = {}, saved = {}, kept = '{}', me = null, sceneId = 0, dead = false;
-  const s = { player: { x: 0, y: 0, px: 0, py: 0, dir: 'down', moving: false, name: '' }, people: [], map: { id: 0, name: '', w: 1, h: 1 }, maps: [], monsters: [], screen: { w: 176, h: 144 }, view: { x: 0, y: 0, w: 176, h: 144 }, held: {}, busy: false, time: 0, settings: {} };
+  const s = { player: { x: 0, y: 0, px: 0, py: 0, dir: 'down', moving: false, name: '' }, people: [], map: { id: 0, name: '', w: 1, h: 1 }, maps: [], monsters: [], films: [], screen: { w: 176, h: 144 }, view: { x: 0, y: 0, w: 176, h: 144 }, held: {}, busy: false, time: 0, settings: {} };
   let switches = {}, numbers = {}, items = [], self2 = {}, party = [], friends = [], effects = [];
   const itemOf = who => items.find(i => i.id === who || (typeof who === 'string' && i.name.toLowerCase() === who.trim().toLowerCase()));
   const scenes = new Map(), loose = new Set();
@@ -22,7 +22,7 @@
   const num = v => { const n = Number(v); if (!Number.isFinite(n)) throw new Error(`Expected a number but got ${String(v)}`); return n; };
   const str = v => String(v ?? '');
   const game = {
-    get player() { return s.player; }, get items() { return items; }, get map() { return s.map; }, get maps() { return s.maps; }, get monsters() { return s.monsters; }, get party() { return party; }, get friends() { return friends; }, get effects() { return effects; }, get people() { return s.people; }, get busy() { return s.busy; }, get time() { return s.time; }, get settings() { return s.settings; }, get screen() { return s.screen; }, get memory() { return memory; }, get saved() { return saved; }, get me() { return me; },
+    get player() { return s.player; }, get items() { return items; }, get map() { return s.map; }, get maps() { return s.maps; }, get monsters() { return s.monsters; }, get films() { return s.films; }, get party() { return party; }, get friends() { return friends; }, get effects() { return effects; }, get people() { return s.people; }, get busy() { return s.busy; }, get time() { return s.time; }, get settings() { return s.settings; }, get screen() { return s.screen; }, get memory() { return memory; }, get saved() { return saved; }, get me() { return me; },
     person: who => s.people.find(p => p.id === who || p.name === who) ?? null,
     getSwitch: n => !!switches[n], getNumber: n => numbers[n] ?? 0,
     setSwitch(n, on) { switches[str(n)] = !!on; cmd('switch', str(n), !!on); },
@@ -39,10 +39,10 @@
     speed: n => cmd('speed', num(n)), freeze: on => cmd('freeze', !!on), shake: n => cmd('shake', num(n)),
     tint: (color, strength = 0.4) => cmd('tint', str(color), num(strength)), sound: k => cmd('sound', k), music: k => cmd('music', str(k)), hint: t => cmd('hint', game.text(t)),
     turn: (who, dir) => cmd('turn', who, str(dir)), look: (who, n) => cmd('look', who, num(n)), hide: who => cmd('hide', who, true), show: who => cmd('hide', who, false),
-    button: (id, v) => cmd('button', str(id), typeof v === 'object' ? { ...v } : { shown: !!v }), startEvent: who => cmd('event', who),
+    button: (id, v) => cmd('button', str(id), typeof v === 'object' ? { ...v } : { shown: !!v }), startEvent: who => cmd('event', who), hideFilm: (who = null) => cmd('film', who),
     run(fn) { const it = typeof fn === 'function' ? fn(game) : fn; if (!it?.next) throw new Error('game.run needs a function*'); const call = 's' + ++sceneId; scenes.set(call, it); send({ t: 'scene', call, cmds: take() }); },
     say: (text, who) => op('say', str(text), who === undefined ? undefined : str(who)), ask: (text, options) => op('ask', str(text), [...options].map(str)), wait: n => op('wait', num(n)),
-    walk: (who, dir, steps = 1) => op('walk', who, str(dir), num(steps)), go: (map, x, y, dir = '') => op('go', map, num(x), num(y), str(dir)), fade: to => op('fade', str(to)), battle: (who, o = {}) => op('battle', (Array.isArray(who) ? who : [who]).map(w => typeof w === 'number' ? w : str(w)), { run: o.run !== false, over: o.over !== false }), shop: (goods, o = {}) => op('shop', (Array.isArray(goods) ? goods : [goods]).map(w => typeof w === 'number' ? w : str(w)), { sell: o.sell !== false, percent: num(o.percent ?? 100) }), steps: list => op('steps', JSON.parse(JSON.stringify(list ?? []))),
+    walk: (who, dir, steps = 1) => op('walk', who, str(dir), num(steps)), go: (map, x, y, dir = '') => op('go', map, num(x), num(y), str(dir)), fade: to => op('fade', str(to)), film: (who, o = {}) => op('film', who, { where: str(o.where ?? 'mid'), width: o.width === undefined ? null : num(o.width), time: str(o.time ?? 'once'), seconds: num(o.seconds ?? 5), wait: o.wait !== false, skip: o.skip !== false, sound: str(o.sound ?? 'alone') }), battle: (who, o = {}) => op('battle', (Array.isArray(who) ? who : [who]).map(w => typeof w === 'number' ? w : str(w)), { run: o.run !== false, over: o.over !== false }), shop: (goods, o = {}) => op('shop', (Array.isArray(goods) ? goods : [goods]).map(w => typeof w === 'number' ? w : str(w)), { sell: o.sell !== false, percent: num(o.percent ?? 100) }), steps: list => op('steps', JSON.parse(JSON.stringify(list ?? []))),
   };
   Object.freeze(game);
   const pen = (view, out) => {
