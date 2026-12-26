@@ -48,7 +48,7 @@ let p: Project, m: GameMap, view: MapView, tool: Tool = 'paint';
 const art = new Art();
 let cam = { x: 0, y: 0 }, cell = 32, dirty = true, chosen: GameEvent | Hero | null = null, spare: [number, number] | null = null;
 interface Clip { w: number; h: number; cells: Record<Layer, Uint32Array> }
-let stamp: { set: number; c: number; r: number; w: number; h: number; join?: number; clip?: Clip } = { set: 1, c: 0, r: 0, w: 1, h: 1 }, wanted: Layer | 'auto' = 'auto', wholeObjects = true, editWalls = false, current = 1;
+let stamp: { set: number; c: number; r: number; w: number; h: number; join?: number; clip?: Clip } = { set: 1, c: 0, r: 0, w: 1, h: 1 }, wanted: Layer | 'auto' = 'auto', /** Marking where random battles happen, in place of painting tiles */ zoning = false, wholeObjects = true, editWalls = false, current = 1;
 let hover: [number, number] | null = null, area: [number, number, number, number] | null = null;
 const map = $<HTMLCanvasElement>('map'), pal = $<HTMLCanvasElement>('pal'), dlg = $<HTMLDialogElement>('dlg');
 const tileset = () => p.tilesets.find(t => t.id === current && !t.join) ?? p.tilesets[0];
@@ -61,7 +61,7 @@ let batch: Change[] | null = null;
 /** Everything done inside counts as one change. */
 function together(fn: () => void) { const mine: Change[] = batch = []; try { fn(); } finally { batch = null; } if (mine.length) did({ undo: () => [...mine].reverse().forEach(c => c.undo()), redo: () => mine.forEach(c => c.redo()), on: mine[0].on }); }
 function did(c: Change) { c.on ??= m.id; if (batch) { batch.push(c); return; } past.push(c); if (past.length > 300) past.shift(); future.length = 0; changed(); }
-function changed() { dirty = true; ($('undo') as HTMLButtonElement).disabled = !past.length; ($('redo') as HTMLButtonElement).disabled = !future.length; queueSave(); }
+function changed() { dirty = true; if (zoning) drawZone(); ($('undo') as HTMLButtonElement).disabled = !past.length; ($('redo') as HTMLButtonElement).disabled = !future.length; queueSave(); }
 function step(from: Change[], to: Change[], way: 'undo' | 'redo') { finishStroke(); const c = from.pop(); if (!c) return; if (way === 'undo') c.undo(); show(c.on!); if (way === 'redo') { c.redo(); show(c.on!); } to.push(c); changed(); }
 
 let stroke: Map<string, [Uint32Array, number, number]> | null = null;
@@ -181,13 +181,20 @@ function drawMap() {
     for (let x = Math.max(0, Math.ceil(cam.x / cell)); x <= m.w && x * cell - cam.x < w; x++) ctx.fillRect(x * cell - cam.x, Math.max(0, -cam.y), 1, Math.min(h, m.h * cell - cam.y));
     for (let y = Math.max(0, Math.ceil(cam.y / cell)); y <= m.h && y * cell - cam.y < h; y++) ctx.fillRect(Math.max(0, -cam.x), y * cell - cam.y, Math.min(w, m.w * cell - cam.x), 1);
   }
+  if (zoning) {
+    const on = (x: number, y: number) => inside(x, y) && m.zone[y * m.w + x], edge = Math.max(1, Math.round(2 * dpr)), x1 = Math.min(m.w, Math.ceil((cam.x + w) / cell)), y1 = Math.min(m.h, Math.ceil((cam.y + h) / cell));
+    for (let y = Math.max(0, Math.floor(cam.y / cell)); y < y1; y++) for (let x = Math.max(0, Math.floor(cam.x / cell)); x < x1; x++) if (on(x, y)) {
+      const a = x * cell - cam.x, b = y * cell - cam.y; ctx.fillStyle = 'rgba(232,0,120,.6)'; ctx.fillRect(a, b, cell, cell); ctx.fillStyle = '#fff';
+      if (!on(x, y - 1)) ctx.fillRect(a, b, cell, edge); if (!on(x, y + 1)) ctx.fillRect(a, b + cell - edge, cell, edge); if (!on(x - 1, y)) ctx.fillRect(a, b, edge, cell); if (!on(x + 1, y)) ctx.fillRect(a + cell - edge, b, edge, cell);
+    }
+  }
   const frame = (x: number, y: number, cw: number, ch: number, color: string) => { ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#1c1433'; ctx.strokeRect(x * cell - cam.x - dpr, y * cell - cam.y - dpr, cw * cell + 2 * dpr, ch * cell + 2 * dpr); ctx.strokeStyle = color; ctx.strokeRect(x * cell - cam.x + dpr, y * cell - cam.y + dpr, cw * cell - 2 * dpr, ch * cell - 2 * dpr); };
   for (const c of m.events) if (c.look < 0 && !c.tile && cell >= 12) { // things with no picture get a small tag, so doors can be found
     const x = c.x * cell - cam.x, y = c.y * cell - cam.y, s = Math.max(8, Math.round(cell * .34)); ctx.fillStyle = '#1c1433'; ctx.fillRect(x + cell - s - 1, y + 1, s, s); ctx.fillStyle = c.trigger === 'touch' ? '#7fd8f0' : c.trigger === 'start' ? '#f7a8c4' : '#ffdf7a'; ctx.fillRect(x + cell - s + dpr - 1, y + 1 + dpr, s - 2 * dpr, s - 2 * dpr);
   }
   if (tool === 'people') { for (const c of actors()) frame(c.x, c.y, 1, 1, c === chosen ? '#ffdf7a' : 'rgba(255,255,255,.65)'); if (spare) frame(spare[0], spare[1], 1, 1, '#ffdf7a'); }
   if (area) { const [a, b, c, d] = area; frame(Math.min(a, c), Math.min(b, d), Math.abs(a - c) + 1, Math.abs(b - d) + 1, '#ffdf7a'); }
-  else if (hover && tool !== 'move' && tool !== 'people') { const s = tool === 'paint'; frame(hover[0], hover[1], s ? stamp.w : 1, s ? stamp.h : 1, '#ffdf7a'); }
+  else if (hover && tool !== 'move' && tool !== 'people') { const s = tool === 'paint' && !zoning; frame(hover[0], hover[1], s ? stamp.w : 1, s ? stamp.h : 1, '#ffdf7a'); }
 }
 
 /** See-through art goes on the object layer, solid art on the ground, so there are no layers to manage. */
@@ -216,6 +223,7 @@ function lay(layer: Uint32Array, x: number, y: number, v: number) {
 }
 function uncover(layer: Uint32Array, x: number, y: number) { if (wanted === 'auto' && layer === m.ground) setCell(m.detail, x, y, 0); }
 function putStamp(x: number, y: number, ox: number, oy: number) {
+  if (zoning) { setCell(m.zone, x, y, 1); return; }
   if (stamp.join) { lay(layerFor(), x, y, pack(stamp.join, 0)); return; }
   if (stamp.clip) {
     const k = stamp.clip, bx = x - mod(x - ox, k.w), by = y - mod(y - oy, k.h);
@@ -237,12 +245,13 @@ function blanks(t: Tileset) {
 function firstTile() { const t = tileset(), blank = blanks(t); let n = 0; while (n < t.cols * t.rows - 1 && blank.has(n)) n++; return { set: t.id, c: n % t.cols, r: Math.floor(n / t.cols), w: 1, h: 1 }; }
 function flood(x: number, y: number) {
   if (x < 0 || y < 0 || x >= m.w || y >= m.h) return;
-  const layer = layerFor(), t = tileset(), blank = stamp.join ? null : blanks(t);
+  const layer = layerFor(), t = tileset(), blank = stamp.join || zoning ? null : blanks(t);
   // Look-alike grass counts as one thing, and so do all the pieces of one path or pond. A path filled into a field stops at whatever is on its own layer.
   const one = (v: number) => { const s = p.tilesets.find(q => q.id === setOf(v)); return s?.join ? 'j' + s.id : s?.image === 'starter' && tileOf(v) < 3 ? 'grass' : String(v); };
-  const kind = (i: number) => one(m.ground[i]) + '|' + one(m.detail[i]) + (layer === m.object || layer === m.above ? '|' + one(layer[i]) : '');
+  const kind = (i: number) => one(m.ground[i]) + '|' + one(m.detail[i]) + (zoning ? '|' + one(m.object[i]) : layer === m.object || layer === m.above ? '|' + one(layer[i]) : '');
   const from = y * m.w + x, want = kind(from), seen = new Uint8Array(m.w * m.h), todo = [from]; seen[from] = 1; const hit: number[] = [];
   while (todo.length) { const i = todo.pop()!; if (kind(i) !== want) continue; hit.push(i); const cx = i % m.w; for (const n of [cx ? i - 1 : -1, cx < m.w - 1 ? i + 1 : -1, i - m.w, i + m.w]) if (n >= 0 && n < seen.length && !seen[n]) { seen[n] = 1; todo.push(n); } }
+  if (zoning) { for (const i of hit) setCell(m.zone, i % m.w, Math.floor(i / m.w), 1); return; }
   for (const i of hit) { const a = i % m.w, b = Math.floor(i / m.w), v = stampAt(a, b, x, y); if (!blank?.has(tileOf(v))) lay(layer, a, b, v); }
 }
 function copyArea([a, b, c, d]: [number, number, number, number]) {
@@ -252,6 +261,7 @@ function copyArea([a, b, c, d]: [number, number, number, number]) {
 }
 function line(a: [number, number], b: [number, number], fn: (x: number, y: number) => void) { const n = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), 1); for (let i = 0; i <= n; i++) fn(Math.round(a[0] + (b[0] - a[0]) * i / n), Math.round(a[1] + (b[1] - a[1]) * i / n)); }
 
+const rubbed = () => zoning ? m.zone : m[eraseLayer];
 let eraseLayer: Layer = 'object', drag: { x: number; y: number; from: [number, number]; at: [number, number]; pan: boolean; person: GameEvent | Hero | null; moved: boolean } | null = null, space = false;
 const fingers = new Map<number, [number, number]>(); let pinch: { d: number; x: number; y: number } | null = null;
 const spot = (e: PointerEvent): [number, number] => { const b = map.getBoundingClientRect(), k = devicePixelRatio || 1; return [Math.floor(((e.clientX - b.left) * k + cam.x) / cell), Math.floor(((e.clientY - b.top) * k + cam.y) / cell)]; };
@@ -267,7 +277,7 @@ map.addEventListener('pointerdown', e => {
   if (pan) return;
   if (e.button === 2) { pickFromMap(x, y); drag = null; return; }
   if (tool === 'paint') { putStamp(x, y, x, y); settle(); }
-  if (tool === 'erase') { eraseLayer = wanted !== 'auto' ? wanted : inside(x, y) && [...LAYERS].reverse().find(l => m[l][y * m.w + x]) || 'ground'; setCell(m[eraseLayer], x, y, 0); settle(); }
+  if (tool === 'erase') { eraseLayer = wanted !== 'auto' ? wanted : inside(x, y) && [...LAYERS].reverse().find(l => m[l][y * m.w + x]) || 'ground'; setCell(rubbed(), x, y, 0); settle(); }
   if (tool === 'box' || tool === 'copy') area = [x, y, x, y];
   if (tool === 'people') { const here = actors().filter(c => c.x === x && c.y === y), tall = actors().filter(c => !('tile' in c && c.tile) && c.look >= 0 && c.x === x && c.y - 1 === y), all = here.length ? here : tall;
     // Tapping again goes to the next one when several share a square.
@@ -288,7 +298,7 @@ map.addEventListener('pointermove', e => {
   if (x === drag.at[0] && y === drag.at[1]) return;
   const { from, at } = drag; drag.moved = true; if (e.pointerType === 'mouse') hover = [x, y];
   if (tool === 'paint') line(at, [x, y], (a, b) => putStamp(a, b, from[0], from[1])), settle();
-  if (tool === 'erase') line(at, [x, y], (a, b) => setCell(m[eraseLayer], a, b, 0)), settle();
+  if (tool === 'erase') line(at, [x, y], (a, b) => setCell(rubbed(), a, b, 0)), settle();
   if (tool === 'box' || tool === 'copy') area = [...from, x, y];
   if (tool === 'people' && drag.person && inside(x, y) && !actors().some(c => c !== drag!.person && c.x === x && c.y === y)) { const c = drag.person; edit(() => { c.x = x; c.y = y; }, 'move' + ('id' in c ? c.id : 'hero') + from); }
   drag.at = [x, y]; dirty = true;
@@ -303,10 +313,11 @@ function lift(e: PointerEvent) {
   if (tool === 'copy' && area) { copyArea(area); area = null; return; }
   if (tool === 'box' && area) {
     const [a, b, c, d] = area, x0 = Math.min(a, c), y0 = Math.min(b, d), x1 = Math.min(m.w - 1, Math.max(a, c)), y1 = Math.min(m.h - 1, Math.max(b, d)); area = null;
-    if (stamp.clip) { for (let y = y0; y <= y1; y += stamp.h) for (let x = x0; x <= x1; x += stamp.w) putStamp(x, y, x0, y0); }
+    if (zoning) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) setCell(m.zone, x, y, 1); }
+    else if (stamp.clip) { for (let y = y0; y <= y1; y += stamp.h) for (let x = x0; x <= x1; x += stamp.w) putStamp(x, y, x0, y0); }
     else { const l = layerFor(), blank = stamp.join ? null : blanks(tileset()); for (let y = Math.max(0, y0); y <= y1; y++) for (let x = Math.max(0, x0); x <= x1; x++) { const v = stampAt(x, y, x0, y0); if (!blank?.has(tileOf(v))) lay(l, x, y, v); } }
   }
-  if (tool === 'fill') { if (stamp.clip) say('Fill needs a single tile or a joining brush.'); else flood(at[0], at[1]); }
+  if (tool === 'fill') { if (stamp.clip && !zoning) say('Fill needs a single tile or a joining brush.'); else flood(at[0], at[1]); }
   if (tool === 'people' && !person && !moved && inside(...from)) { choose(null, from); }
   finishStroke(); dirty = true;
 }
@@ -315,16 +326,32 @@ map.addEventListener('pointerleave', () => { hover = null; dirty = true; });
 map.addEventListener('contextmenu', e => e.preventDefault());
 map.addEventListener('wheel', e => { e.preventDefault(); const b = map.getBoundingClientRect(), k = devicePixelRatio || 1; if (e.ctrlKey || !e.shiftKey && Math.abs(e.deltaX) < 1) zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, (e.clientX - b.left) * k, (e.clientY - b.top) * k); else { cam.x += (e.deltaX || e.deltaY) * k; cam.y += e.deltaX ? e.deltaY * k : 0; clampCam(); dirty = true; } }, { passive: false });
 function pickFromMap(x: number, y: number) {
-  if (!inside(x, y)) return; const i = y * m.w + x, v = m.above[i] || m.object[i] || m.detail[i] || m.ground[i]; if (!v) return;
+  if (!inside(x, y) || zoning) return; const i = y * m.w + x, v = m.above[i] || m.object[i] || m.detail[i] || m.ground[i]; if (!v) return;
   if (joinOf(v)) stamp = { set: current, c: 0, r: 0, w: 1, h: 1, join: setOf(v) }; else { current = setOf(v); const t = tileset(), n = tileOf(v); stamp = { set: current, c: n % t.cols, r: Math.floor(n / t.cols), w: 1, h: 1 }; }
   setTool('paint'); drawAll();
 }
 
 function setTool(t: Tool) {
+  if (zoning && t === 'copy') setZoning(false);
   tool = t; chosen = t === 'people' ? chosen : null; spare = null; area = null;
   for (const b of $('tools').children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.t === t));
-  say(TOOLS.find(x => x[0] === t)![3]); map.style.cursor = t === 'move' ? 'grab' : t === 'people' ? 'pointer' : 'crosshair';
+  say(zoning && ZONE_HINTS[t] || TOOLS.find(x => x[0] === t)![3]); map.style.cursor = t === 'move' ? 'grab' : t === 'people' ? 'pointer' : 'crosshair';
   drawPerson(); dirty = true;
+}
+// ---- Where random battles happen: marked with the same tools as tiles
+const ZONE_HINTS: Partial<Record<Tool, string>> = { paint: 'Drag over the squares where monsters turn up.', box: 'Drag to mark a rectangle.', fill: 'Tap to mark everything that matches, such as a whole patch of tall grass.', erase: 'Drag over marked squares to make them safe again.' };
+function setZoning(on: boolean) {
+  finishStroke(); zoning = on; if (on) { wanted = 'auto'; view.focus = null; view.refresh(); }
+  $<HTMLSelectElement>('layer').value = on ? 'zone' : wanted; dirty = true;
+}
+function markZone() { close(); setZoning(true); setTool(['paint', 'box', 'fill'].includes(tool) ? tool : 'paint'); }
+function drawZone() {
+  const n = m.zone.reduce((a, v) => a + v, 0), all = (v: number) => { finishStroke(); for (let i = 0; i < m.zone.length; i++) setCell(m.zone, i % m.w, Math.floor(i / m.w), v); finishStroke(); }, some = !!m.wild?.groups.some(g => g.length);
+  $('zonePane').replaceChildren(el('div', { className: 'zone' }, el('h2', { textContent: 'Where random battles happen' }),
+    el('p', { className: 'help flat', textContent: n ? `Only on the ${n} marked ${n === 1 ? 'square' : 'squares'}. Everywhere else is safe.` : 'Anywhere on this map, because nothing is marked. Mark some squares, and the rest becomes safe.' }),
+    ...(some ? [] : [el('p', { className: 'help flat', textContent: 'No monsters turn up on this map yet, so pick some first.' })]),
+    el('div', { className: 'chips' }, el('button', { type: 'button', className: 'soft', textContent: 'Mark whole map', disabled: n === m.zone.length, onclick: () => all(1) }), el('button', { type: 'button', className: 'soft', textContent: 'Clear', disabled: !n, onclick: () => all(0) }),
+      el('button', { type: 'button', className: 'soft', textContent: some ? 'Monsters here' : 'Pick monsters', onclick: () => { mapSheet(); dlg.showModal(); dlg.querySelector('.wild')?.scrollIntoView(); } }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: () => { setZoning(false); setTool('paint'); } }))));
 }
 let palCell = 32;
 function drawPal() {
@@ -414,7 +441,7 @@ const effects = effectScreens({ p: () => p, dlg, edit, back: () => projectSheet(
 const items = itemScreens({ steps: itemSteps, effects, p: () => p, dlg, edit, icon: itemIcon, back: () => projectSheet(), redraw: () => drawPerson() });
 const friends = friendScreens({ p: () => p, dlg, edit, back: () => projectSheet(), people: art.people, kit: items.kit });
 const beast = (id: number, size = 44) => { const q = p.monsters.find(o => o.id === id); return q ? portrait(art.pic(q), size) : el('span'); };
-const monsters = monsterScreens({ effects, p: () => p, dlg, edit, pic: q => art.pic(q), back: () => projectSheet(), say, ready: q => art.beasts({ ...p, monsters: [...p.monsters, q] }), fight: tryFight });
+const monsters = monsterScreens({ mark: markZone, effects, p: () => p, dlg, edit, pic: q => art.pic(q), back: () => projectSheet(), say, ready: q => art.beasts({ ...p, monsters: [...p.monsters, q] }), fight: tryFight });
 const events = eventEditor({
   beast, group: (ids, put, redraw) => monsters.group(ids, put, redraw, () => { const id = monsters.add(); edit(() => put([...ids, id])); monsters.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); }),
   newSkill: () => { const id = monsters.addSkill(); monsters.skill(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
@@ -440,7 +467,7 @@ function choose(c: GameEvent | Hero | null, at: [number, number] | null = null) 
 }
 function drawPerson() {
   const item = using && p.items.find(i => i.id === using!.id && i.kind !== 'gear'); if (!item || tool !== 'people') using = null;
-  const pane = $('personPane'), on = tool === 'people'; $('tilesPane').hidden = on; pane.hidden = !on; $('app').classList.toggle('events', on && !!(chosen || spare || using));
+  const pane = $('personPane'), on = tool === 'people'; $('tilesPane').hidden = on || zoning; $('zonePane').hidden = on || !zoning; pane.hidden = !on; if (zoning) drawZone(); $('app').classList.toggle('events', on && !!(chosen || spare || using));
   if (!on) { drawPal(); return; }
   if (using && item) { using.ev.steps = item.steps ??= []; events.draw(pane, using.ev, { name: item.name, keeps: item.kind === 'key', back: () => { choose(null); items.detail(item.id, items.list); dlg.showModal(); } }); return; }
   if (chosen || !spare) { events.draw(pane, chosen); return; }
@@ -565,9 +592,9 @@ async function giveFile(filename: string, data: string, type: string) {
   } catch { return false; }
 }
 function resize(w: number, h: number) {
-  const q = m, grab = () => ({ w: q.w, h: q.h, ...Object.fromEntries(LAYERS.map(l => [l, q[l]])) as Record<Layer, Uint32Array> }), old = grab(), fresh = newMap(0, '', w, h, q.ground.some((v, i) => i < 400 && setOf(v) === 1 && tileOf(v) < 3) ? 'grass' : 'empty', p.tilesets);
-  for (const l of LAYERS) for (let y = 0; y < Math.min(h, q.h); y++) fresh[l].set(q[l].subarray(y * q.w, y * q.w + Math.min(w, q.w)), y * w);
-  const next = { w, h, ...Object.fromEntries(LAYERS.map(l => [l, fresh[l]])) as Record<Layer, Uint32Array> }, on = () => [...q.events, ...(p.hero.map === q.id ? [p.hero] : [])], was = on().map(c => ['id' in c ? c.id : -1, c.x, c.y]);
+  const q = m, grab = () => ({ w: q.w, h: q.h, zone: q.zone, ...Object.fromEntries(LAYERS.map(l => [l, q[l]])) as Record<Layer, Uint32Array> }), old = grab(), fresh = newMap(0, '', w, h, q.ground.some((v, i) => i < 400 && setOf(v) === 1 && tileOf(v) < 3) ? 'grass' : 'empty', p.tilesets);
+  for (const l of [...LAYERS, 'zone'] as const) for (let y = 0; y < Math.min(h, q.h); y++) fresh[l].set(q[l].subarray(y * q.w, y * q.w + Math.min(w, q.w)), y * w);
+  const next = { w, h, zone: fresh.zone, ...Object.fromEntries(LAYERS.map(l => [l, fresh[l]])) as Record<Layer, Uint32Array> }, on = () => [...q.events, ...(p.hero.map === q.id ? [p.hero] : [])], was = on().map(c => ['id' in c ? c.id : -1, c.x, c.y]);
   const put = (s: typeof old, back: boolean) => { Object.assign(q, s); for (const c of on()) { const o = was.find(e => e[0] === ('id' in c ? c.id : -1)); if (back && o) [, c.x, c.y] = o; else { c.x = Math.min(c.x, w - 1); c.y = Math.min(c.y, h - 1); } } view.refresh(); clampCam(); };
   put(next, false); did({ undo: () => put(old, true), redo: () => put(next, false) });
 }
@@ -671,8 +698,8 @@ $('here').onclick = playHere;
 $('play').onclick = () => { if (p.title.always) showTitle(); else play(); }; $('stop').onclick = shell.stop;
 
 // ---- Wiring -------------------------------------------------------------------------------------
-$('layer').append(...(['auto', ...LAYERS] as const).map(l => el('option', { value: l, textContent: LAYER_NAMES[l] })));
-$<HTMLSelectElement>('layer').onchange = e => { wanted = (e.target as HTMLSelectElement).value as Layer | 'auto'; view.focus = wanted === 'auto' ? null : wanted; view.refresh(); dirty = true; };
+$('layer').append(...(['auto', ...LAYERS] as const).map(l => el('option', { value: l, textContent: LAYER_NAMES[l] })), el('option', { value: 'zone', textContent: 'Random battles' }));
+$<HTMLSelectElement>('layer').onchange = e => { const v = (e.target as HTMLSelectElement).value; if (v === 'zone') { markZone(); return; } wanted = v as Layer | 'auto'; view.focus = wanted === 'auto' ? null : wanted; view.refresh(); dirty = true; };
 $('settings').innerHTML = icon('M4 7h9M17 7h3M15 5a2 2 0 100 4 2 2 0 000-4M4 17h3M11 17h9M9 15a2 2 0 100 4 2 2 0 000-4');
 $('undo').innerHTML = icon('M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2'); $('redo').innerHTML = icon('M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2');
 $('undo').onclick = () => step(past, future, 'undo'); $('redo').onclick = () => step(future, past, 'redo');
