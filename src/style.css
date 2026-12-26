@@ -30,7 +30,7 @@ header{display:flex;align-items:center;gap:4px;padding:6px 10px}
 #side{grid-row:4;background:var(--panel);border-top:1px solid var(--line);overflow:hidden;display:flex}
 #side section{flex:1;display:flex;flex-direction:column;overflow:hidden}
 .bar{display:flex;gap:8px;padding:8px 10px 0}
-.bar select{flex:1}
+.bar select{flex:1;min-width:0}.bar .icon{flex:none}.uses{margin:0;padding-left:20px}
 select,input:not([type=file],[type=checkbox]),textarea{background:var(--field);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:8px 12px;width:100%}
 .help{margin:8px 12px 0;font-size:14px;color:var(--soft)}.help .r{color:light-dark(#b3263c,#ff8b98)}.help .b{color:light-dark(#1f5fb0,#8cc4ff)}.help .o{color:light-dark(#8f4a00,#ffb95c)}
 #ways{display:flex;gap:6px}#ways .chip{flex:none;padding:8px 11px}#ways .chip:has(svg){width:42px;padding:0;display:grid;place-items:center}#ways svg{width:20px;height:20px}#wallsHelp{display:flex;gap:10px;align-items:center;min-height:44px}#wallsHelp p{margin:0;flex:1}#wallsHelp .chip{flex:none;color:var(--ink)}
@@ -237,5 +237,13 @@ claude-share{flex:none}
 @media(prefers-reduced-motion:reduce){#start span{animation:none!important}}
 .answer>h3{flex:1;margin:0;align-self:center}
 .film{display:flex;flex-direction:column;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;overflow-x:auto}.film canvas{image-rendering:pixelated;max-width:100%;flex:none}
+#films{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.reel{position:absolute}.reel>:is(img,video){display:block;width:100%;height:100%;object-fit:contain}.reel .tiny{image-rendering:pixelated}
+.reel.full{inset:0;background:#000;pointer-events:auto}.reel:is(.mid,.top){left:0;right:0;top:64px;height:42%;display:grid;place-items:start center;pointer-events:none}.reel.mid{top:8%;height:62%;place-items:center}
+.reel:is(.mid,.top)>:is(img,video){width:auto;height:auto;max-width:100%;max-height:100%;inline-size:var(--wide);min-height:0;pointer-events:auto;object-fit:contain}
+.reel.onmap{left:0;top:0;will-change:transform}
+.reel .skip{position:absolute;right:16px;bottom:16px;animation:reelskip .3s 1s both}@keyframes reelskip{from{opacity:0}}
+.filming>:is(#pad,#talk,#extra,#note),.filming #menuBtn{display:none!important}
+.filmrow{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;align-items:center}.filmrow>:is(img,video){width:112px;height:84px;object-fit:contain;background:#120d1f;border-radius:8px}.filmrow>div{display:grid;gap:4px;min-width:0}
 
 .zone{display:grid;gap:10px;align-content:start;padding:14px;overflow:auto}.zone h2{margin:0}.zone button:disabled{opacity:.5}

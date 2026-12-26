@@ -29,5 +29,6 @@ Build first, then run a test from this folder, such as `node test/story.test.mjs
 - `src/editor/`: the map, event, item, monster and plugin editors
 - `src/engine/`: the game itself
 - `src/player/`: the page that a shared game runs in. `build.mjs` builds it first and puts it inside the editor, which fills in the project
+- `src/engine/films.ts`: GIFs and videos (`films` in the project) on the play screen. `src/editor/films.ts` adds them, and the built-in plugin `films.plugin.js` has the steps
 - `src/plugins/`: the built-in plugins, listed in `src/editor/builtin.ts`, and `guide.md` on writing more
 - `src/starter/`: the starter tiles, icons and sample game, all drawn in code

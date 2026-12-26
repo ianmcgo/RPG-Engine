@@ -1,3 +1,4 @@
+import { deleteSheet, familyOf, wipe } from './tilesets';
 import { Project, GameMap, GameEvent, Hero, Tileset, Layer, LAYERS, pack, setOf, tileOf, save, load, flagSets, isSolid, leaving, entering, Dir } from '../engine/project';
 import { Art, MapView, loadImage } from '../engine/render';
 import { joined, joinSet, kinOf, PATCH } from '../engine/join';
@@ -29,6 +30,7 @@ import { musicScreens } from './music';
 import { scoreMaps } from '../engine/music';
 import { shareSheet } from './share';
 import { debugPanel } from './debug';
+import { filmScreens } from './films';
 import { store } from './store';
 import { updater, settingsSheet } from './updates';
 import { $, el, icon, iconButton } from './dom';
@@ -100,7 +102,7 @@ const pictures: string[] = [], picture = (url: string) => { const n = pictures.i
 /** Small settings (characters, tilesets, name) are undone by keeping a copy from before and after. */
 function edit(fn: () => void, merge = '') {
   // Pictures stay out of the copies and leave a number behind, because they are long.
-  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, friends: p.friends, trail: p.trail, grows: p.grows, skills: p.skills, effects: p.effects, vars: p.vars, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
+  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, friends: p.friends, trail: p.trail, grows: p.grows, skills: p.skills, effects: p.effects, vars: p.vars, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), films: p.films.map(f => ({ ...f, data: picture(f.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
   const images = new Map(p.tilesets.map(t => [t.id, t.image]));
   const before = snap(); fn(); p.tilesets.forEach(t => images.set(t.id, t.image)); let after = snap();
   if (before === after) return;
@@ -108,8 +110,8 @@ function edit(fn: () => void, merge = '') {
   const back = (s: string) => {
     const d = JSON.parse(s); d.tilesets.forEach((t: Tileset) => { t.image = images.get(t.id)!; });
     p.name = d.name; p.hero = d.hero; p.items = d.items; p.friends = d.friends; if (d.trail === false) p.trail = false; else delete p.trail; if (d.grows === false) p.grows = false; else delete p.grows; p.skills = d.skills; p.effects = d.effects; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; if (q.music === undefined) delete mine.music; else mine.music = q.music; } }
-    p.music = d.music; p.clips = d.clips.map((c: { data: number }) => ({ ...c, data: pictures[c.data] }));
-    chosen = chosen && ('id' in chosen ? m.events.find(c => c.id === (chosen as GameEvent).id) ?? null : p.hero); art.joins(p); if (!tileset()) current = p.tilesets[0].id; view.refresh(); drawAll();
+    p.music = d.music; p.clips = d.clips.map((c: { data: number }) => ({ ...c, data: pictures[c.data] })); p.films = d.films.map((f: { data: number }) => ({ ...f, data: pictures[f.data] }));
+    chosen = chosen && ('id' in chosen ? m.events.find(c => c.id === (chosen as GameEvent).id) ?? null : p.hero); art.joins(p); mend(); view.refresh(); drawAll();
   };
   const last = past[past.length - 1] as Change & { merge?: string; set?: (s: string) => void };
   if (merge && last?.merge === merge && !future.length && !batch) { last.set!(after); changed(); return; }
@@ -119,7 +121,7 @@ function edit(fn: () => void, merge = '') {
 // ---- Saving -------------------------------------------------------------------------------------
 let timer = 0;
 function queueSave() { clearTimeout(timer); timer = window.setTimeout(flush, 500); }
-async function flush() { clearTimeout(timer); if (!await store.put(save(p))) say('This browser is blocking storage, so use Save to file before you leave.'); }
+async function flush() { clearTimeout(timer); if (!await store.put(() => p)) say('This browser is blocking storage or has no room left, so use Save to file before you leave.'); }
 addEventListener('visibilitychange', () => { if (document.hidden && p) { finishStroke(); flush(); } });
 
 async function use(next: Project) {
@@ -130,7 +132,7 @@ async function use(next: Project) {
   if (next.mute) { scoreMaps(next); delete next.mute; }
   if (next.sober) { if (!next.effects.length) next.effects = starterEffects(); delete next.sober; }
   using = null; next.plugins = renew(tidy(next.plugins));
-  await art.all(next); p = next; syncSteps(p); past.length = future.length = 0; current = p.tilesets[0].id; stamp = { set: current, c: 0, r: 0, w: 1, h: 1 };
+  await art.all(next); p = next; clearCache.clear(); blankCache.clear(); topSet = 0; syncSteps(p); past.length = future.length = 0; current = p.tilesets[0].id; stamp = { set: current, c: 0, r: 0, w: 1, h: 1 };
   m = p.maps.find(q => q.id === p.hero.map) ?? p.maps[0]; places.clear(); open(m, true); changed();
 }
 const places = new Map<number, { x: number; y: number; cell: number }>();
@@ -402,13 +404,35 @@ function pickJoin(id: number) { stamp = { set: current, c: 0, r: 0, w: 1, h: 1, 
 /** The person marked the edges themselves: a 3 by 3 block, an RPG Maker style 2 by 3 block, or 4 in a row. */
 function markJoin() {
   const t = tileset(), f = edgeFinder(pixels(t), t).mark(stamp.c, stamp.r, stamp.w, stamp.h); if (!f) return;
-  const id = nextId(p.tilesets), q = joinSet(id, `Edges ${p.tilesets.filter(o => o.join?.from === t.id).length + 1}`, t, { from: t.id, ...f });
+  const id = newSet(), q = joinSet(id, `Edges ${p.tilesets.filter(o => o.join?.from === t.id).length + 1}`, t, { from: t.id, ...f });
   edit(() => { p.tilesets.push(q); }); art.joins(p); view.refresh(); pickJoin(id); say(f.kind === '3x3' && !f.inner ? 'It joins up now. I found no inside corners next to it, so those stay square.' : 'It joins up now. Paint with it to see.');
 }
 function dropJoin(q: Tileset) {
   if (p.maps.some(o => LAYERS.some(l => o[l].some(v => setOf(v) === q.id)))) { say(`${q.name} is still used on a map. Erase it there first.`); return; }
   edit(() => { p.tilesets = p.tilesets.filter(o => o !== q); }); stamp = firstTile(); view.refresh(); drawPal();
 }
+/** Deletes the open tileset, the edges cut from it, and every square that shows them. */
+$('drop').onclick = () => {
+  finishStroke(); const t = tileset(), sheets = p.tilesets.filter(q => !q.join); if (sheets.length < 2) { say('This is your only tileset. Add another one before you delete it.'); return; }
+  deleteSheet(dlg, p, t, () => {
+    const ids = familyOf(p, t), cells = wipe(p, ids), gone = (e: { tile?: number }) => !!e.tile && ids.has(setOf(e.tile)), at = sheets.indexOf(t);
+    const put = (way: 'undo' | 'redo') => { cells[way](); view.refresh(); dirty = true; };
+    newSet(0); if (copied && gone(copied)) delete copied.tile;
+    together(() => {
+      put('redo'); did({ undo: () => put('undo'), redo: () => put('redo') });
+      edit(() => { for (const q of p.maps) for (const e of q.events) if (gone(e)) { delete e.tile; e.look = -1; } p.tilesets = p.tilesets.filter(q => !ids.has(q.id)); });
+    });
+    current = (sheets[at + 1] ?? sheets[at - 1]).id; mend(); view.refresh(); drawAll(); say(`${t.name} is gone. Undo brings it back.`);
+  });
+};
+/** After tilesets come or go: whatever is in hand must still exist. */
+function mend() {
+  const has = (id: number) => p.tilesets.some(t => t.id === id); current = tileset().id;
+  if (stamp.clip ? LAYERS.some(l => stamp.clip!.cells[l].some(v => v && !has(setOf(v)))) : !has(stamp.join ?? stamp.set)) stamp = firstTile();
+}
+/** Numbers for new tilesets. One that was deleted is never given out again, because Undo can bring it back. */
+let topSet = 0;
+function newSet(n = 1) { const id = Math.max(topSet, ...p.tilesets.map(t => t.id)) + 1; topSet = id + n - 1; return id; }
 const nextId = (list: { id: number }[]) => Math.max(0, ...list.map(t => t.id)) + 1;
 const pixels = (t: Tileset) => { const c = art.sheets.get(t.id)!; return c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height) as Pixels; };
 function tileCanvas(v: number) { const c = el('canvas', { width: 32, height: 32 }), x = c.getContext('2d')!; x.imageSmoothingEnabled = false; art.tile(x, new Map(p.tilesets.map(t => [t.id, t])), v, 0, 0, 32); return c; }
@@ -480,10 +504,11 @@ const events = eventEditor({
   newFriend: () => { const id = friends.add(); friends.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
   kit: () => items.kit(), itemIcon, newItem: () => { const id = items.add(); items.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
   p: () => p, map: () => m, edit, say, people: art.people, tileCanvas, redraw: () => { dirty = true; },
-  pickedTile: () => stamp.set === 1 && !stamp.c && !stamp.r || stamp.join || stamp.clip ? CHEST : pack(stamp.set, stamp.r * p.tilesets.find(t => t.id === stamp.set)!.cols + stamp.c),
+  pickedTile: () => stamp.set === 1 && !stamp.c && !stamp.r || stamp.join || stamp.clip ? chest() : pack(stamp.set, stamp.r * p.tilesets.find(t => t.id === stamp.set)!.cols + stamp.c),
   pickPlace, makeRoom, wayBack, noise: (...a) => music.noise(...a),
   // “The map’s own” and “the usual” can be listened to as well.
   song: (v, put, label, from) => music.song(v, put, label, from, k => k === 'none' ? '' : k || (from.some(o => o[0] === 'none') ? m.music ?? '' : p.music.battle)),
+  newFilm: done => { films.pick(id => { close(); done(id); }, close); dlg.showModal(); },
   remove: ev => { edit(() => { m.events = m.events.filter(o => o !== ev); }); choose(null); },
   copy: ev => { copied = structuredClone(ev); say('Copied. Tap an empty square, then Paste.'); choose(null); },
 });
@@ -496,6 +521,8 @@ function choose(c: GameEvent | Hero | null, at: [number, number] | null = null) 
   const to = c ?? (at && { x: at[0], y: at[1] }); if (!to) return; const x = (to.x + .5) * cell - cam.x, y = (to.y + .5) * cell - cam.y, w = map.clientWidth * devicePixelRatio, h = map.clientHeight * devicePixelRatio, pad = cell * 1.5;
   if (x < cell || y < pad || x > w - cell || y > h - cell) { cam.x += x - w / 2; cam.y += y - h / 2; clampCam(); }
 }
+/** The starter chest, unless those tiles were deleted. */
+const chest = () => p.tilesets.some(t => t.id === 1 && t.image === 'starter') ? CHEST : 0;
 function drawPerson() {
   const item = using && p.items.find(i => i.id === using!.id && i.kind !== 'gear'); if (!item || tool !== 'people') using = null;
   const pane = $('personPane'), on = tool === 'people'; $('tilesPane').hidden = on || zoning; $('zonePane').hidden = on || !zoning; pane.hidden = !on; if (zoning) drawZone(); $('app').classList.toggle('events', on && !!(chosen || spare || using));
@@ -508,7 +535,7 @@ function drawPerson() {
     ['Person', 'Stands or wanders, and talks', () => add('New person', { look: 1 + m.events.length % 5, steps: [{ do: 'say', text: 'Hello!' }] })],
     ['Door or exit', 'Leads to another map', () => add('Door', { trigger: 'touch', steps: [{ do: 'go', to: null, dir: '' }] })],
     ['Sign', 'Text on something you painted', () => add('Sign', { steps: [{ do: 'say', text: '' }] })],
-    ['Chest', 'Gives something once', () => add('Chest', { tile: CHEST, steps: [{ do: 'if', test: { test: 'first' }, then: [{ do: 'say', text: 'You found 10 gold!' }, { do: 'number', name: 'gold', op: 'add', value: 10 }], else: [{ do: 'say', text: 'It’s empty.' }] }] })],
+    ['Chest', 'Gives something once', () => add('Chest', { tile: chest(), steps: [{ do: 'if', test: { test: 'first' }, then: [{ do: 'say', text: 'You found 10 gold!' }, { do: 'number', name: 'gold', op: 'add', value: 10 }], else: [{ do: 'say', text: 'It’s empty.' }] }] })],
     ['Monster', 'Fights when touched', () => { const foe = p.monsters[0] ?? p.monsters.find(q => q.id === monsters.add())!; add(foe.name, { look: BEAST + foe.id, trigger: 'touch', wander: true, steps: [{ do: 'battle', foes: [foe.id], run: true, lose: 'over', win: [{ do: 'remove' }], lost: [] }] }); }],
     ['Shop', 'Someone who buys and sells', () => add('Shopkeeper', { look: 3, steps: [{ do: 'say', text: 'Have a look around.' }, { do: 'shop', goods: p.items.filter(i => i.kind === 'use' && i.price > 0).slice(0, 4).map(i => i.id), sell: true, percent: 100 }] })],
     ['Party member', 'Joins the player', () => { const f = p.friends.find(q => !q.start && !p.maps.some(o => JSON.stringify(o.events).includes(`"op":"join","who":${q.id},`))) ?? p.friends.find(q => q.id === friends.add())!;
@@ -588,11 +615,11 @@ async function importImage(file: File) {
     addBtn.disabled = n.cols * n.rows < 1 || n.cols * n.rows > 65000;
   }
   const addBtn = el('button', { className: 'go', textContent: 'Add tileset', onclick: async () => {
-    const n = tileCount(g, w, h), id = Math.max(...p.tilesets.map(t => t.id)) + 1;
+    const n = tileCount(g, w, h), id = newSet();
     const t: Tileset = { id, name: file.name.replace(/\.[^.]+$/, '').slice(0, 40), image: url, tw: g.tw, th: g.th, margin: g.margin, gap: g.gap, cols: n.cols, rows: n.rows, solid: guessSolid(px, g), over: [], objects: findObjects(px, g) };
     const film = moveFinder(px, g), a1 = /(?:^|[^a-z0-9])A1(?:[^0-9]|$)/i.test(file.name) ? film.a1() : null, edges = a1 ?? film.group(edgeFinder(px, g).all()); if (edges.moves.length) t.moves = edges.moves; if (a1) t.solid = a1.solid;
     await art.add(t); const found = edges.found.map((f, i) => joinSet(id + 1 + i, `${t.name.slice(0, 14)} ${i + 1}`, t, { from: id, ...f }));
-    edit(() => { p.tilesets.push(t, ...found); }); art.joins(p); view.refresh(); current = id; stamp = firstTile();
+    newSet(found.length); edit(() => { p.tilesets.push(t, ...found); }); art.joins(p); view.refresh(); current = id; stamp = firstTile();
     close(); setTool('paint'); drawAll(); say(`${t.name} is ready to paint with.${t.solid.length ? ' Check Edit walls, because walls are only a first guess.' : ''}${found.length ? ` ${found.length} ${found.length === 1 ? 'set' : 'sets'} of edges should join up.` : ''}${edges.moves.length ? ` ${edges.moves.length === 1 ? 'One of them moves' : `${edges.moves.length} of them move`} when you play.` : ''}`);
   } });
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: found.sure ? 'Tileset ready' : 'Which one looks right?' }),
@@ -647,6 +674,7 @@ const plugins = pluginScreens({
 });
 const variables = variableScreens({ p: () => p, dlg, edit, back: projectSheet, goTo(q, ev) { close(); show(q.id); setTool('people'); choose(ev); cam = { x: Math.round((ev.x + .5) * cell - map.width / 2), y: Math.round((ev.y + .5) * cell - map.height / 2) }; clampCam(); dirty = true; }, goToItem: i => itemSteps(i.id) });
 const music = musicScreens({ p: () => p, dlg, edit, back: projectSheet, player: () => shell.music });
+const films = filmScreens({ p: () => p, dlg, edit, back: projectSheet, add: list => together(() => { edit(() => { p.films = [...p.films, ...list]; }); plugins.use('GIFs and videos'); }) });
 /** Maps first, because that is what this is opened for most. */
 function projectSheet() {
   const list = el('div', { className: 'maps' }, ...p.maps.map(q => el('div', { className: 'answer' },
@@ -658,6 +686,7 @@ function projectSheet() {
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'Maps' }), list, el('button', { className: 'soft', textContent: 'New map', onclick: newMapSheet }),
     el('h2', { textContent: 'Title screen' }), el('p', { className: 'help flat', textContent: 'The first thing a player sees, with your game’s name, New game and Continue.' }), el('button', { className: 'soft', textContent: 'Edit title screen', onclick: titles }),
     el('h2', { textContent: 'Music and sounds' }), el('p', { className: 'help flat', textContent: 'What plays on the title screen, in battles and at the end, and files of your own.' }), el('button', { className: 'soft', textContent: 'Edit music and sounds', onclick: music.sheet }),
+    el('h2', { textContent: 'GIFs and videos' }), el('p', { className: 'help flat', textContent: p.films.length ? `${p.films.slice(0, 6).map(f => f.name).join(', ')}${p.films.length > 6 ? ` and ${p.films.length - 6} more` : ''}.` : 'Your own GIFs and MP4s, for events to show.' }), el('button', { className: 'soft', textContent: 'Edit GIFs and videos', onclick: films.sheet }),
     el('h2', { textContent: 'Items' }), el('p', { className: 'help flat', textContent: p.items.length ? `${p.items.slice(0, 6).map(i => i.name).join(', ')}${p.items.length > 6 ? ` and ${p.items.length - 6} more` : ''}. What the player starts with is in the Events tool, on the player.` : 'Potions, swords, keys and anything else the player can carry.' }), el('button', { className: 'soft', textContent: 'Edit items', onclick: items.list }),
     el('h2', { textContent: 'Party' }), el('p', { className: 'help flat', textContent: p.friends.length ? `${p.friends.map(f => f.name).slice(0, 6).join(', ')} can join the player.` : 'People who can join the player and fight along.' }), el('button', { className: 'soft', textContent: 'Edit party', onclick: friends.list }),
     el('h2', { textContent: 'Monsters and battles' }), el('p', { className: 'help flat', textContent: p.monsters.length ? `${p.monsters.slice(0, 6).map(q => q.name).join(', ')}${p.monsters.length > 6 ? ` and ${p.monsters.length - 6} more` : ''}.` : 'What the player can fight, and what everyone can do in a fight.' }), el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Edit monsters', onclick: monsters.list }), el('button', { className: 'soft', textContent: 'Edit skills', onclick: monsters.skills }), el('button', { className: 'soft', textContent: 'Edit effects', onclick: effects.list })),
@@ -732,7 +761,7 @@ $('play').onclick = () => { if (p.title.always) showTitle(); else play(); }; $('
 $('layer').append(...(['auto', ...LAYERS] as const).map(l => el('option', { value: l, textContent: LAYER_NAMES[l] })), el('option', { value: 'zone', textContent: 'Random battles' }));
 $<HTMLSelectElement>('layer').onchange = e => { const v = (e.target as HTMLSelectElement).value; if (v === 'zone') { markZone(); return; } wanted = v as Layer | 'auto'; view.focus = wanted === 'auto' ? null : wanted; view.refresh(); dirty = true; };
 $('settings').innerHTML = icon('M4 7h9M17 7h3M15 5a2 2 0 100 4 2 2 0 000-4M4 17h3M11 17h9M9 15a2 2 0 100 4 2 2 0 000-4');
-$('undo').innerHTML = icon('M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2'); $('redo').innerHTML = icon('M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2');
+$('drop').innerHTML = icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', 20); $('undo').innerHTML = icon('M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2'); $('redo').innerHTML = icon('M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2');
 $('undo').onclick = () => step(past, future, 'undo'); $('redo').onclick = () => step(future, past, 'redo');
 $('tools').append(...TOOLS.map(([t, name, d]) => { const b = el('button', { 'data-t': t, onclick: () => setTool(t) }); b.innerHTML = icon(d); b.append(name); return b; }));
 $<HTMLSelectElement>('sets').onchange = e => { current = +(e.target as HTMLSelectElement).value; stamp = firstTile(); drawPal(); };
@@ -752,7 +781,7 @@ const ro = new ResizeObserver(() => { if (p) { clampCam(); drawPal(); dirty = tr
 
 (async () => {
   let start: Project | null = null; const kept = update.kept();
-  try { const s = await store.get(); if (s) start = load(s); } catch { /* unreadable copy: fall back to the sample */ }
+  try { const s = await store.get(); if (s) start = s; } catch { /* unreadable copy: fall back to the sample */ }
   try { await use(start ?? sampleProject()); } catch { await use(sampleProject()); }
   setTool('paint'); comeBack(await kept); drawMap(); update.start(!!start); document.fonts?.ready.then(() => { dirty = true; });
 })();
