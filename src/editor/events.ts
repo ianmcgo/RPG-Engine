@@ -1,5 +1,5 @@
 import type { Project, GameMap, GameEvent, Hero, Trigger } from '../engine/project';
-import { STEPS, OPS, Step, Cond, Field, Option } from '../engine/steps';
+import { STEPS, OPS, wanted, Step, Cond, Field, Option } from '../engine/steps';
 import { LOOKS } from '../starter/art';
 import { BEAST } from '../engine/foes';
 import { namesOf } from './variables';
@@ -19,6 +19,7 @@ export interface Host {
   itemIcon(n: number): HTMLElement; /** Makes an item, opens it, and gives its number */ newItem(): number;
   /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number; /** Makes someone who can join, opens them, and gives their number */ newFriend(): number; newEffect(): number;
   /** Picks a song or a sound, with a button to hear it */ song(value: string, put: (v: string) => void, label: string, from: [string, string][]): HTMLElement; noise(value: string, put: (v: string) => void, label: string): HTMLElement;
+  /** Adds a GIF or video, and gives its number */ newFilm(done: (id: number) => void): void;
   remove(ev: GameEvent): void; copy(ev: GameEvent): void;
 }
 const ARROWS: [string, string, string][] = [['l', 'Left', 'M19 12H5M11 6l-6 6 6 6'], ['u', 'Up', 'M12 19V5M6 11l6-6 6 6'], ['d', 'Down', 'M12 5v14M6 13l6 6 6-6'], ['r', 'Right', 'M5 12h14M13 6l6 6-6 6']];
@@ -74,6 +75,11 @@ export function eventEditor(host: Host) {
     const list = host.p().effects, now = list.find(k => k.id === value), s = el('select', { 'aria-label': 'Effect' }, ...(any ? [el('option', { value: '0', textContent: any, selected: !value })] : []), ...(now || any && !value ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted effect' : 'Pick an effect' })]), ...list.map(k => el('option', { value: String(k.id), textContent: k.name, selected: k === now })), el('option', { value: 'new', textContent: 'Make a new effect…' }));
     s.onchange = () => { if (!s.value) return; const id = s.value === 'new' ? host.newEffect() : Number(s.value); change(() => put(id)); done(); }; return s;
   };
+  /** A GIF or video, or a new one. */
+  const filmBox = (value: number, put: (n: number) => void, done: () => void, all = false) => {
+    const list = host.p().films, now = list.find(f => f.id === value), s = el('select', { 'aria-label': 'GIF or video' }, ...(all ? [el('option', { value: '-1', textContent: 'Everything', selected: value === -1 })] : []), ...(now || all && value === -1 ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted file' : 'Pick a GIF or video' })]), ...list.map(f => el('option', { value: String(f.id), textContent: f.name, selected: f === now })), el('option', { value: 'new', textContent: 'Add a file…' }));
+    s.onchange = () => { if (s.value === 'new') { done(); host.newFilm(id => { change(() => put(id)); done(); }); } else if (s.value) { change(() => put(Number(s.value))); done(); } }; return s;
+  };
   function looks(value: number, put: (n: number) => void, more: HTMLElement[] = [], beasts = true) {
     const row = el('div', { className: 'looks' }, ...more);
     LOOKS.forEach((l, i) => { const cv = el('canvas', { width: 16, height: 24 }); cv.getContext('2d')!.drawImage(host.people, 16, i * 24, 16, 24, 0, 0, 16, 24); row.append(el('button', { type: 'button', 'aria-label': l.name, title: l.name, 'aria-pressed': value === i, onclick: () => put(i) }, cv)); });
@@ -101,13 +107,14 @@ export function eventEditor(host: Host) {
         const i = el('input', { type: 'text', value: s[f.key] ?? '', maxLength: 40 }); i.oninput = () => host.edit(() => put(i.value), merge); return lab(i); }
       case 'switch': case 'number': return [nameBox(f.kind, String(s[f.key] ?? ''), put, merge, f.label)];
       case 'value': return lab(valueBox(s[f.key], put, merge, f.label, f.min, f.max));
-      case 'pick': return [picker(used ? f.from!.filter(o => o[0] !== 'this') : f.from!, s[f.key], v => { change(() => put(v)); if (STEPS[s.do].fields.some(q => q.only || q.kind === 'effect')) again(s); }, f.label)];
+      case 'pick': return [picker(used ? f.from!.filter(o => o[0] !== 'this') : f.from!, s[f.key], v => { change(() => put(v)); if (STEPS[s.do].fields.some(q => q.only || q.when || q.kind === 'effect')) again(s); }, f.label)];
       case 'look': return [looks(Number(s[f.key]), n => { change(() => put(n)); again(); })];
       case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
       case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
       case 'friend': return f.hero ? [el('label', {}, f.label, friendBox(Number(s[f.key] ?? 0), put, () => again(s), true, f.all))] : [friendBox(Number(s[f.key]), put, () => again(s))];
       case 'effect': return [effectBox(Number(s[f.key]), put, () => again(s), s.op === 'cure' ? 'Everything' : '')];
+      case 'film': return [filmBox(Number(s[f.key]), put, () => again(s), f.all)];
       case 'goods': return [goodsBox((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'song': return lab(host.song(String(s[f.key] ?? ''), v => change(() => put(v)), f.label, f.from as [string, string][]));
       case 'sound': return [host.noise(String(s[f.key] ?? ''), v => change(() => put(v)), f.label)];
@@ -143,7 +150,7 @@ export function eventEditor(host: Host) {
       if (on) head.append(
         iconButton('Move up', UP, () => { if (i) { change(() => { list.splice(i - 1, 0, ...list.splice(i, 1)); }); again(); } }), iconButton('Move down', DOWN, () => { if (i < list.length - 1) { change(() => { list.splice(i + 1, 0, ...list.splice(i, 1)); }); again(); } }),
         iconButton('Copy', COPY, () => { clip = [structuredClone(s)]; host.say('Step copied. Paste it in any event.'); again(); }), iconButton('Remove', BIN, () => { change(() => { list.splice(i, 1); }); open = null; again(); }));
-      box.append(el('div', { className: 'step', 'data-step': idOf(s), 'data-do': s.do, tabIndex: -1 }, head, ...(def?.fields ?? []).filter(f => !f.only || f.only(s)).flatMap(f => field(s, f)), ...(def?.note ? [el('p', { className: 'help flat', textContent: def.note })] : [])));
+      box.append(el('div', { className: 'step', 'data-step': idOf(s), 'data-do': s.do, tabIndex: -1 }, head, ...(def?.fields ?? []).filter(f => wanted(f, s)).flatMap(f => field(s, f)), ...(def?.note ? [el('p', { className: 'help flat', textContent: def.note })] : [])));
     });
     box.append(adder(list)); return box;
   }

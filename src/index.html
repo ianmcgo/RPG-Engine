@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tile RPG maker</title>
-<meta name="claude:search" content="An RPG making tool in the browser. Paint a map with 16-bit tiles, drop in tilesets that set up their own tile size, link several maps with doors, make items and equipment, monsters and turn-based battles, write events with choices, switches and conditions, switch on built-in plugins such as weather, quests, a mini-map and fishing or add your own, and press Play to walk around with a menu for items, equipment, status and saves. Light lavender console look with violet buttons. Also: map editor, tilemap editor, RPG Maker alternative, game maker.">
+<meta name="claude:search" content="An RPG making tool in the browser. Paint a map with 16-bit tiles, drop in tilesets that set up their own tile size, link several maps with doors, make items and equipment, monsters and turn-based battles, write events with choices, switches and conditions, switch on built-in plugins such as weather, quests, a mini-map and fishing, show GIFs and MP4 videos in events, or add your own, and press Play to walk around with a menu for items, equipment, status and saves. Light lavender console look with violet buttons. Also: map editor, tilemap editor, RPG Maker alternative, game maker.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;600&family=Jersey+15&family=Figtree:wght@400;500;600;700&display=swap">
 <style>/*CSS*/</style>
 </head>
@@ -23,16 +23,18 @@
     <div id="zoom"><button id="here" title="Play from here" aria-label="Play from here"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div></main>
   <aside id="side">
     <section id="tilesPane">
-      <div class="bar"><select id="sets" aria-label="Tileset"></select><button id="add" class="soft">Add tileset</button></div>
+      <div class="bar"><select id="sets" aria-label="Tileset"></select><button id="drop" class="icon" aria-label="Delete this tileset" title="Delete this tileset" aria-haspopup="dialog"></button><button id="add" class="soft">Add tileset</button></div>
       <div class="bar slide"><select id="layer" class="chip" aria-label="Layer to paint on"></select><button id="whole" class="chip" aria-pressed="true">Pick whole objects</button><button id="moving" class="chip" hidden>Make it move</button><button id="walls" class="chip" aria-pressed="false">Edit walls</button></div>
       <p id="wallsHelp" class="help" hidden>Tap a tile to change it. <b class="r">Red</b> blocks the player. <b class="b">Blue</b> is drawn in front of characters, like a treetop.</p>
       <div id="palWrap"><div id="brushes" hidden></div><canvas id="pal" aria-label="Tiles"></canvas></div>
     </section>
+    <section id="zonePane" hidden></section>
     <section id="personPane" hidden></section>
   </aside>
 </div>
 <!--game--><div id="game" hidden>
   <canvas id="screen" aria-label="Game"></canvas>
+  <div id="films"></div>
   <div id="debug"></div>
   <div id="top"><button id="volBtn" class="soft" aria-label="Loudness" title="Loudness" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/></svg></button><button id="menuBtn" class="soft">Menu</button><button id="stop" class="soft">Edit</button></div>
   <div id="volume" role="group" aria-label="Loudness" hidden></div>

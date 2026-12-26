@@ -11,11 +11,12 @@ import nametags from '../plugins/nametags.plugin.js';
 import run from '../plugins/run.plugin.js';
 import follower from '../plugins/follower.plugin.js';
 import fishing from '../plugins/fishing.plugin.js';
+import films from '../plugins/films.plugin.js';
 import { readMeta, Meta, Plugin } from '../engine/plugins';
 import { LOOKS } from '../starter/art';
 
 /** The plugins that come with the app. They are only copied into a project once somebody uses them. */
-export const BUILTIN: { code: string; meta: Meta; from: string }[] = [weather, daynight, quests, countdown, feelings, status, minimap, mapnames, nametags, run, follower, fishing].map(b => { const meta = readMeta(b.meta); return { code: b.code, meta, from: `Came with the app: ${meta.name}` }; });
+export const BUILTIN: { code: string; meta: Meta; from: string }[] = [weather, daynight, quests, countdown, feelings, status, minimap, mapnames, nametags, run, follower, fishing, films].map(b => { const meta = readMeta(b.meta); return { code: b.code, meta, from: `Came with the app: ${meta.name}` }; });
 /** Which built-in one this is, also after somebody changed its code. -1 for one of their own. */
 export const builtinOf = (g: Plugin) => BUILTIN.findIndex(b => g.asked === b.from || g.asked.startsWith(b.from + '\n'));
 export const changed = (g: Plugin) => { const b = BUILTIN[builtinOf(g)]; return !!b && g.code !== b.code; };

@@ -1,0 +1,60 @@
+// GIFs and videos: adding files, picking them in an event, every place and length, skipping, saving, and a shared game.
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+fs.mkdirSync('/tmp/shots', { recursive: true });
+const at = f => fileURLToPath(new URL(f, import.meta.url)), url = new URL('../dist/index.html', import.meta.url).href;
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--autoplay-policy=user-gesture-required'] }), errors = [];
+const watch = g => { g.setDefaultTimeout(8000); g.on('pageerror', e => { errors.push(e.stack); console.log(e.stack); }); return g; };
+fs.writeFileSync('/tmp/fake.mp4', 'not a video'); fs.writeFileSync('/tmp/huge.mp4', Buffer.alloc(26e6));
+const once = fs.readFileSync(at('media/once.gif'));
+for (const [n, o] of [['phone', { viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }], ['desk', { viewport: { width: 1280, height: 800 } }]]) {
+  const c = await b.newContext(o); let g = watch(await c.newPage()); await g.goto(url); await g.waitForFunction(() => window.debug?.p); const shot = k => g.screenshot({ path: `/tmp/shots/f-${n}-${k}.png` });
+  const h264 = await g.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')); console.log(n, 'H.264 here:', h264 || 'no');
+  // Adding
+  await g.click('#project'); await g.click('text=Edit GIFs and videos'); await g.setInputFiles('#filmfile', [at('media/once.gif'), at('media/clip.mp4'), '/tmp/fake.mp4', '/tmp/huge.mp4']);
+  await g.waitForSelector('.filmrow >> nth=1', { timeout: 30000 }); await g.waitForTimeout(500); await shot('sheet'); const told = await g.locator('.sheet [role=status]').textContent(); assert.match(told, /fake\.mp4 is not a GIF/); assert.match(told, /huge\.mp4 is 26 MB/);
+  const films = await g.evaluate(() => debug.p.films.map(({ data, ...f }) => ({ ...f, type: data.slice(0, 15) }))); console.log(JSON.stringify(films));
+  assert.deepEqual([films[0].kind, films[0].w, films[0].h, films[0].secs], ['gif', 32, 32, 1]); assert.deepEqual([films[1].kind, films[1].w, films[1].h, Math.round(films[1].secs), films[1].sound], ['video', 320, 180, 2, true]);
+  assert.equal(await g.evaluate(() => debug.p.plugins.find(q => q.meta.name === 'GIFs and videos').on), true); await g.click('.sheet .end >> text=Back'); await g.evaluate(() => document.getElementById('dlg').close());
+  await g.click('#undo'); assert.deepEqual(await g.evaluate(() => [debug.p.films.length, debug.p.plugins.length]), [0, 0]); await g.click('#redo'); assert.deepEqual(await g.evaluate(() => [debug.p.films.length, debug.p.plugins.length]), [2, 1]);
+  // The steps in the event editor
+  await g.click('[data-t=people]'); await g.evaluate(() => { const d = debug, e = d.m.events[0]; e.steps = []; e.when = []; e.wander = false; const r = document.getElementById('map').getBoundingClientRect(), k = devicePixelRatio; window.spot = [r.left + ((e.x + .5) * d.cell - d.cam.x) / k, r.top + ((e.y + .5) * d.cell - d.cam.y) / k]; });
+  await g.mouse.click(...await g.evaluate(() => window.spot)); await g.locator('.add input').last().fill('mp4'); await g.click('.menu button:has-text("Show GIF or video")');
+  const fields = () => g.locator('.step select, .step input').evaluateAll(l => l.filter(e => !e.closest('.add')).map(e => e.ariaLabel)); assert.deepEqual(await fields(), ['GIF or video', 'Where', 'Width, % of the screen', 'How long', 'Meanwhile', 'Skipping', 'Sound of a video']);
+  await g.selectOption('.step [aria-label="GIF or video"]', { label: 'clip' }); await g.selectOption('.step [aria-label="Where"]', 'this'); assert.ok((await fields()).includes('Width in squares')); await g.selectOption('.step [aria-label="How long"]', 'stay'); assert.deepEqual(await fields(), ['GIF or video', 'Where', 'Width in squares', 'How long', 'Sound of a video']); await g.locator('.step').first().scrollIntoViewIfNeeded(); await shot('step');
+  await g.selectOption('.step [aria-label="GIF or video"]', 'new'); await g.setInputFiles('#filmfile', at('media/once.gif')); await g.waitForFunction(() => debug.m.events[0].steps[0].film === 3); assert.equal(await g.locator('#dlg[open]').count(), 0);
+  // Playing
+  await g.evaluate(() => { const m = debug.m; m.events = [{ ...m.events[0], steps: [], trigger: 'act' }]; delete m.wild; }); await g.click('#play'); await g.waitForFunction(() => game.runners.length && game.runners.every(r => r.meta && !r.dead));
+  const show = (o, then = []) => g.evaluate(([o, then]) => { game.setSwitch('after', false); const id = debug.p.plugins.find(q => q.meta.name === 'GIFs and videos').id; const step = { do: `${id}.show`, film: 2, where: 'mid', part: 80, squares: 2, time: 'once', secs: 1, then: 'wait', skip: 'yes', sound: 'alone', ...o }; window.t0 = performance.now(); game.begin({ ...game.people[0], ev: { ...game.people[0].ev, steps: [step, ...then, { do: 'switch', name: 'after', on: 'on' }] } }); }, [o, then]);
+  const after = async () => { await g.waitForFunction(() => game.getSwitch('after'), null, { polling: 20 }); return g.evaluate(() => (performance.now() - t0) / 1000); }, on = () => g.locator('.reel').count(), calm = () => g.waitForFunction(() => game.calm);
+  const lit = k => g.evaluate(k => { const v = document.querySelector('.reel video'); return v && [v.videoWidth, v.currentTime > 0, v.muted]; }, k);
+  const near = (a, lo, hi, k) => { console.log(n, k, a.toFixed(2)); assert.ok(a > lo && a < hi, `${k}: ${a}`); };
+  await show({ where: 'full' }); await g.waitForTimeout(1300); await shot('full'); assert.deepEqual(await lit(), [320, true, false]); assert.equal(await g.locator('#pad').isVisible(), false); near(await after(), 1.8, 3.5, 'video to its end'); assert.equal(await on(), 0); await calm();
+  await show({ film: 1 }); await g.waitForTimeout(500); await shot('mid'); near(await after(), .9, 1.7, 'GIF to its end'); await calm();
+  await show({ where: 'top', time: 'secs', secs: 3 }); await g.waitForTimeout(700); await shot('top'); near(await after(), 2.7, 4, 'three seconds'); await calm();
+  // Skipping, by button or key, and not when that is off
+  await show({ where: 'full' }); await g.waitForTimeout(1500); if (n === 'phone') await g.tap('.skip'); else await g.keyboard.press('Space'); near(await after(), 1.2, 1.95, 'skipped'); await calm(); await show({}); await g.waitForTimeout(900); await g.keyboard.press('Escape'); near(await after(), .8, 1.5, 'skipped with Escape'); await calm(); assert.equal(await g.locator('#menu').isVisible(), false);
+  await show({ where: 'full', skip: 'no' }); await g.waitForTimeout(800); assert.equal(await g.locator('.skip').count(), 0); await g.keyboard.press('Space'); near(await after(), 1.8, 3.5, 'not skipped'); await calm();
+  // On the map, staying while people talk and walk, in a saved game, and hidden again
+  await show({ film: 1, where: 'this', squares: 3, time: 'stay' }); near(await after(), 0, .8, 'stays and goes on'); await show({ where: 'player', squares: 4, time: 'stay', sound: 'no' }, [{ do: 'say', text: 'Look at that.' }]); await g.waitForTimeout(900); await shot('map'); assert.equal(await on(), 2); assert.deepEqual(await lit(), [320, true, true]);
+  const box = await g.evaluate(() => { const r = document.querySelector('.reel.onmap img').getBoundingClientRect(), s = document.getElementById('screen'), cell = Math.max(16, Math.round(Math.min(s.width / 11, s.height / 9) / 16) * 16) / devicePixelRatio; return r.width / cell; }); near(box, 2.99, 3.01, 'squares wide');
+  await g.evaluate(() => { game.act(); game.act(); }); await calm(); const save = await g.evaluate(() => game.snapshot()); assert.equal(save.films.length, 2); await g.evaluate(s => { debug.play({ map: s.map, x: s.x, y: s.y, dir: s.dir, saved: s }); }, save); await g.waitForFunction(() => game.runners.every(r => r.meta)); assert.equal(await on(), 2);
+  // A fight covers them, and holds the video
+  await g.evaluate(() => { game.begin({ ...game.people[0], ev: { ...game.people[0].ev, steps: [{ do: 'battle', foes: [1], run: true, lose: 'on', win: [], lost: [] }] } }); }); await g.waitForSelector('#battle:visible'); assert.equal(await g.locator('#films').isVisible(), false); assert.equal(await g.evaluate(() => document.querySelector('.reel video').paused), true); await g.evaluate(() => { game.fighting.battle.result = 'won'; game.fighting.close(); }); await calm(); assert.equal(await g.locator('#films').isVisible(), true);
+  await g.evaluate(() => { document.getElementById('battle').hidden = true; });
+  await g.evaluate(() => { const id = debug.p.plugins.find(q => q.meta.name === 'GIFs and videos').id; game.begin({ ...game.people[0], ev: { ...game.people[0].ev, steps: [{ do: `${id}.hide`, film: 1 }] } }); }); await calm(); await g.waitForFunction(() => document.querySelectorAll('.reel').length === 1); await g.evaluate(() => { const id = debug.p.plugins.find(q => q.meta.name === 'GIFs and videos').id; game.begin({ ...game.people[0], ev: { ...game.people[0].ev, steps: [{ do: `${id}.hide`, film: -1 }] } }); }); await g.waitForFunction(() => !document.querySelector('.reel'));
+  // One that cannot be shown does not hold the game up
+  await calm(); await g.evaluate(() => { debug.p.films.push({ id: 9, name: 'Broken', kind: 'video', data: 'data:video/mp4;base64,AAAA', w: 16, h: 9, secs: 1, sound: false }); }); await show({ film: 9, skip: 'no' }); near(await after(), 0, 2, 'broken file'); await show({ film: 77 }); await after(); await g.evaluate(() => { debug.p.films.pop(); });
+  await g.click('#stop'); assert.equal(await on(), 0);
+  // Kept after a reload, and in a shared game without the editor
+  await g.evaluate(() => { const id = debug.p.plugins[0].id, e = debug.m.events[0]; e.trigger = 'start'; e.when = []; e.steps = [{ do: `${id}.show`, film: 2, where: 'full', time: 'once', then: 'wait', skip: 'yes', sound: 'alone' }, { do: 'say', text: 'After the film' }]; }); await g.click('#project'); await g.fill('#prname', 'Film test'); await g.waitForTimeout(900); await g.reload(); await g.waitForFunction(() => window.debug?.p); assert.equal(await g.evaluate(() => debug.p.films.length), 3);
+  // Files are kept beside the project, and go when nothing uses them any more
+  const kept = () => g.evaluate(() => new Promise(ok => { const r = indexedDB.open('tile-rpg-maker'); r.onsuccess = () => { const t = r.result.transaction('projects').objectStore('projects'), a = t.getAllKeys(), c = t.get('current'); c.onsuccess = () => { ok([a.result.filter(k => k.startsWith('film-')).length, c.result.length < 200000]); r.result.close(); }; }; }));
+  assert.deepEqual(await kept(), [2 + 0, true]); await g.evaluate(() => { window.f3 = debug.p.films; debug.p.films = debug.p.films.filter(f => f.kind === 'gif'); }); await g.click('#project'); await g.fill('#prname', 'Film test 2'); await g.waitForTimeout(900); assert.equal((await kept())[0], 1); await g.evaluate(() => { debug.p.films = f3; }); await g.fill('#prname', 'Film test'); await g.waitForTimeout(900); assert.equal((await kept())[0], 2); await g.evaluate(() => document.getElementById('dlg').close());
+
+  await g.click('#project'); await g.click('text=Make a game to share'); const [d] = await Promise.all([g.waitForEvent('download'), g.click('text=Save the game')]); await d.saveAs('/tmp/shots/film.html'); await g.close();
+  g = watch(await c.newPage()); g.on('request', r => { if (/^https?:/.test(r.url())) errors.push(`asked for ${r.url()}`); }); await g.goto('file:///tmp/shots/film.html'); await g.waitForSelector('#start:not([disabled]), #titles >> text=New game'); /* The browser may let it start by itself */ if (await g.locator('#start').count()) await g.click('#start'); await g.click('text=New game'); await g.waitForSelector('.reel.full video'); await g.waitForTimeout(900); await shot('shared'); assert.deepEqual(await lit(), [320, true, false]); await g.waitForSelector('#speech:visible'); assert.equal(await on(), 0); await c.close();
+}
+assert.deepEqual(errors, []); await b.close(); console.log('films ok');

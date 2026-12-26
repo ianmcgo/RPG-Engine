@@ -89,5 +89,5 @@ export function pluginScreens(host: PluginHost) {
         soft('Back', list), soft('Try it', () => { if (!get(id)!.on) put(id, { on: true, fault: undefined }); host.close(); host.play(); }, 'go')));
     message = '';
   }
-  return { list, summary, /** A plugin broke while the game was running. */ broke(id: number, m: string) { const g = get(id); if (g) put(id, { on: false, fault: m }); return g?.meta.name ?? 'A plugin'; } };
+  return { list, summary, /** Switches a built-in one on */ use(name: string) { const i = BUILTIN.findIndex(b => b.meta.name === name); if (!get(-i - 1)!.on) put(-i - 1, { on: true, fault: undefined }); }, /** A plugin broke while the game was running. */ broke(id: number, m: string) { const g = get(id); if (g) put(id, { on: false, fault: m }); return g?.meta.name ?? 'A plugin'; } };
 }
