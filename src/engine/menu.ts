@@ -36,7 +36,7 @@ export function gameMenu(host: MenuHost) {
     cmds.replaceChildren(...TABS.filter(([k]) => k !== 'party' || folk.length > 2).map(([k, n]) => { const b = button(tab === k ? 'on' : '', () => go(k), n); b.dataset.k = 'tab-' + k; return b; }), button('', close, 'Close'));
     const money = g.money();
     side.classList.toggle('many', folk.length > 1);
-    side.replaceChildren(...(folk.length > 1 ? [make('div', 'all', ...folk.slice(0, PARTY).map(q => { const n = q.stats(); return make('div', '', make('div', 'title', make('b', '', q.name), ...marks(q), span('', `Lv ${q.level}`)), bar('HP', q.hp, n.hp, 'hp'), bar('MP', q.mp, n.mp, 'mp')); }))] : [make('div', 'who', host.face(g.hero.look), make('div', '', make('b', '', g.name), span('', `Level ${me.level}`), ...marks(me))), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp')]),
+    side.replaceChildren(...(folk.length > 1 ? [make('div', 'all', ...folk.slice(0, PARTY).map(q => { const n = q.stats(); return make('div', '', make('div', 'title', make('b', '', q.name), ...marks(q), span('', `Lv ${q.level}`)), bar('HP', q.hp, n.hp, 'hp'), bar('MP', q.mp, n.mp, 'mp')); }))] : [make('div', 'who', host.face(me.face), make('div', '', make('b', '', g.name), span('', `Level ${me.level}`), ...marks(me))), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp')]),
       make('dl', '', ...([...(money ? [[money[0], String(money[1])]] : []), ['Place', g.map.name], ['Time', clock(g.time)]] as [string, string][]).flatMap(([a, b]) => [make('dt', '', a), make('dd', '', b)])));
     body.replaceChildren(...({ items: drawItems, equip: drawEquip, status: drawStatus, party: drawParty, save: drawSave })[tab](g)); body.scrollTop = top;
     if (focus) (host.root.querySelector<HTMLElement>(`:is(${focus}):not(:disabled)`) ?? body.querySelector<HTMLElement>('.row.on') ?? body.querySelector<HTMLElement>('button') ?? cmds.querySelector<HTMLElement>('.on'))?.focus({ preventScroll: true });
@@ -76,7 +76,7 @@ export function gameMenu(host: MenuHost) {
   }
   function drawStatus(g: Game) {
     const folk = g.party.all, me = folk[at], t = me.stats(), need = needed(me.level);
-    return [...people(g), make('div', 'portrait', host.face(me.look), make('div', '', make('h3', '', me.name), make('p', '', `Level ${me.level}`), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp'), me.level >= TOP ? make('p', 'does', 'Highest level') : bar('XP', me.xp, need, 'xp'))),
+    return [...people(g), make('div', 'portrait', host.face(me.face), make('div', '', make('h3', '', me.name), make('p', '', `Level ${me.level}`), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp'), me.level >= TOP ? make('p', 'does', 'Highest level') : bar('XP', me.xp, need, 'xp'))),
       ...(me.ails.size ? [make('div', 'ails', ...me.state.map(e => make('p', '', mark(e), span('name', e.name), span('num', explain(e)))))] : []),
       make('div', 'stats', ...STATS.slice(2).map(s => { const plain = t[s] - Object.values(me.worn).reduce((n, id) => n + (me.item(id)?.adds[s] ?? 0), 0); return make('div', '', span('', STAT_NAMES[s]), make('b', '', String(t[s])), span('same', t[s] === plain ? '' : `${plain} ${signed(t[s] - plain)}`)); })),
       ...(me.known.length ? [make('div', 'skills', make('h3', '', 'Skills'), ...me.known.map(k => {
@@ -92,7 +92,7 @@ export function gameMenu(host: MenuHost) {
   function drawParty(g: Game): Node[] {
     const folk = g.party.all;
     return [make('div', 'list one', ...folk.map((q, i) => {
-      const b = button('row' + (moving === i && i ? ' on' : ''), () => { if (moving) { if (moving !== i) g.party.swap(moving, i); moving = 0; } else moving = i; host.sound('blip'); draw(`[data-k="p${i}"]`); }, host.face(q.look), span('name', q.name), span('num', i >= PARTY ? 'Waits' : i ? `Level ${q.level}` : 'Leads')); b.dataset.k = 'p' + i; b.disabled = !i; return b;
+      const b = button('row' + (moving === i && i ? ' on' : ''), () => { if (moving) { if (moving !== i) g.party.swap(moving, i); moving = 0; } else moving = i; host.sound('blip'); draw(`[data-k="p${i}"]`); }, host.face(q.face), span('name', q.name), span('num', i >= PARTY ? 'Waits' : i ? `Level ${q.level}` : 'Leads')); b.dataset.k = 'p' + i; b.disabled = !i; return b;
     })), make('p', 'does', moving ? `Who changes places with ${folk[moving].name}?` : `Tap someone to change the order. The first ${PARTY} fight, and monsters go for the ones in front more often.`)];
   }
   function drawSave(g: Game) {

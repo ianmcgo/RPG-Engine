@@ -1,7 +1,8 @@
-import { drawIcons } from '../starter/icons';
+import { drawIcons, ICON_NAMES } from '../starter/icons';
 import { Project, GameMap, Tileset, Layer, LAYERS, Flags, flagSets, setOf, tileOf } from './project';
 import { compose } from './join';
 import { Monster, BEAST } from './foes';
+import { OWN, Pic, filled } from './pics';
 import { drawMonster } from '../starter/monsters';
 import { beatAt, frameOf, joinMove, moveOf, shifted, turn } from './moves';
 import { drawTiles, drawWaves, WAVES, drawPeople, FRAME_W, FRAME_H, LOOKS } from '../starter/art';
@@ -38,7 +39,40 @@ export class Art {
   pic(m: Monster): Surface { const own = m.image && this.own.get(m.image); if (own) return own; let c = this.drawn.get(m.art); if (!c) this.drawn.set(m.art, c = painted(drawMonster(m.art))); return c; }
   /** Decodes pictures of the person's own, and remembers which monster is which for `person`. */
   async beasts(p: Project) { this.monsters = new Map(p.monsters.map(m => [m.id, m])); await Promise.all(p.monsters.map(async m => { if (!m.image || this.own.has(m.image)) return; try { const i = await loadImage(m.image), c = canvas(i.naturalWidth, i.naturalHeight); c.getContext('2d')!.drawImage(i, 0, 0); this.own.set(m.image, c); } catch { /* the built-in picture shows instead */ } })); }
-  async all(p: Project) { this.sheets.clear(); this.films.clear(); this.made.clear(); await this.beasts(p); await Promise.all(p.tilesets.filter(t => !t.join).map(t => this.add(t))); this.joins(p); }
+  // ---- The person's own pictures
+  private pics = new Map<number, Pic>(); /** By the file itself, so that undo finds them again */ private files = new Map<string, { img: Surface; box: Map<number, number[]> }>(); private small = new Map<string, Surface>();
+  /** Decodes them. Until that is done, or when it can't be, a built-in picture shows. */
+  async decode(list: Pic[]) { await Promise.all(list.map(async q => { if (this.files.has(q.data)) return; try { const i = await loadImage(q.data), c = canvas(i.naturalWidth, i.naturalHeight); c.getContext('2d', { willReadFrequently: true })!.drawImage(i, 0, 0); this.files.set(q.data, { img: c, box: new Map() }); } catch { /* the built-in one shows */ } })); }
+  /** Remembers which picture is which. */
+  async gallery(p: Project) { this.pics = new Map(p.pics.map(q => [q.id, q])); await this.decode(p.pics); }
+  /** Where in its file to cut a picture from. Empty edges are left out, so feet touch the ground. */
+  private part(look: number, dir = 'down', frame = 1) {
+    const q = this.pics.get(look - OWN), f = q && this.files.get(q.data); if (!q || !f) return null; const { img } = f, cols = q.walk ?? 1, rows = q.walk ? 4 : 1, w = Math.max(1, Math.floor(img.width / cols)), h = Math.max(1, Math.floor(img.height / rows));
+    let b = f.box.get(cols); if (!b) f.box.set(cols, b = filled(img.getContext('2d')!.getImageData(0, 0, img.width, img.height), w, h));
+    // Sheets three across stand still in the middle one, and sheets four across in the first.
+    const c = cols === 3 ? frame : cols === 4 ? [1, 0, 3][frame] : 0, r = q.walk ? Math.max(0, ['down', 'left', 'right', 'up'].indexOf(dir)) : 0;
+    return { q, img, x: c * w + b[0], y: r * h + b[1], w: b[2], h: b[3] };
+  }
+  /** How many squares it can stick out of its own */
+  reach(look: number) { const s = this.part(look); return s ? Math.ceil(s.q.tall * Math.max(1, s.w / s.h)) : 0; }
+  walks(look: number) { return !!this.pics.get(look - OWN)?.walk; }
+  private mine(ctx: CanvasRenderingContext2D, look: number, dir: string, frame: number, x: number, y: number, cell: number) {
+    const s = this.part(look, dir, frame); if (!s) return false; const h = Math.max(1, Math.round(s.q.tall * cell)), w = Math.max(1, Math.round(h * s.w / s.h)), left = Math.round(x + (cell - w) / 2), top = Math.round(y + cell - cell / 16 - h) - (!s.q.walk && frame !== 1 ? Math.round(cell / 16) : 0);
+    if (h >= s.h) { const was = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(s.img, s.x, s.y, s.w, s.h, left, top, w, h); ctx.imageSmoothingEnabled = was; return true; }
+    // Making a picture smaller well takes a while, so each size is made once.
+    const key = [s.q.id, s.q.data.length, s.q.data.slice(-24), s.x, s.y, w, h].join(); let c = this.small.get(key);
+    if (!c) { if (this.small.size > 400) this.small.clear(); c = canvas(w, h); const k = c.getContext('2d')!; k.imageSmoothingQuality = 'high'; k.drawImage(s.img, s.x, s.y, s.w, s.h, 0, 0, w, h); this.small.set(key, c); }
+    ctx.drawImage(c, left, top); return true;
+  }
+  /** A picture to put on a page, `most` pixels at the longest side */
+  private page(cls: string, img: Surface, x: number, y: number, w: number, h: number, most = 0) {
+    const k = most ? Math.min(1, most / Math.max(w, h)) : 1, c = canvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))), g = c.getContext('2d')!; c.className = most ? `${cls} mine${Math.max(w, h) > 64 ? ' fine' : ''}` : cls; c.ariaHidden = 'true';
+    g.imageSmoothingEnabled = k < 1; g.imageSmoothingQuality = 'high'; g.drawImage(img, x, y, w, h, 0, 0, c.width, c.height); return c;
+  }
+  icon(n: number) { const s = n >= OWN ? this.part(n) : null; return s ? this.page('pic', s.img, s.x, s.y, s.w, s.h, 128) : this.page('pic', this.icons, (n < ICON_NAMES.length ? n : 0) * 16, 0, 16, 16); }
+  /** Someone from the front, for menus and fights */
+  face(look: number) { const s = look >= OWN ? this.part(look) : null; return s ? this.page('face', s.img, s.x, s.y, s.w, s.h, 256) : this.page('face', this.people, FRAME_W, (look < LOOKS.length ? look : 0) * FRAME_H, FRAME_W, FRAME_H); }
+  async all(p: Project) { await this.gallery(p); this.sheets.clear(); this.films.clear(); this.made.clear(); await this.beasts(p); await Promise.all(p.tilesets.filter(t => !t.join).map(t => this.add(t))); this.joins(p); }
   /** Joined edges are never stored; they are put together again from the tileset they came from. */
   joins(p: Project) {
     for (const t of p.tilesets) {
@@ -57,6 +91,7 @@ export class Art {
     ctx.drawImage(img, t.margin + (n % t.cols) * (t.tw + t.gap), t.margin + Math.floor(n / t.cols) * (t.th + t.gap), t.tw, t.th, Math.round(x), Math.round(y), cell, cell);
   }
   person(ctx: CanvasRenderingContext2D, look: number, dir: string, frame: number, x: number, y: number, cell: number) {
+    if (look >= OWN) { if (this.mine(ctx, look, dir, frame, x, y, cell)) return; look = 0; }
     if (look >= BEAST) { this.beast(ctx, look - BEAST, dir, frame, x, y, cell); return; }
     const s = cell / 16, col = ['down', 'left', 'right', 'up'].indexOf(dir) * 3 + frame;
     ctx.drawImage(this.people, col * FRAME_W, Math.min(look, LOOKS.length - 1) * FRAME_H, FRAME_W, FRAME_H, Math.round(x), Math.round(y - 10 * s), cell, 24 * s);

@@ -5,6 +5,8 @@ import type { Effect } from './effects';
 /** Someone who can travel with the player. The player is number 0 and is kept in `hero`, not here. */
 export interface Friend {
   id: number; name: string; look: number; kit: Kit;
+  /** Another picture for menus and fights */
+  face?: number;
   /** Skill id and the level it is learned at */
   learns: [number, number][];
   /** In the party from the start */
@@ -18,7 +20,7 @@ export const newFriend = (id: number, name: string, more: Partial<Friend> = {}):
 export function tidyFriends(list: unknown): Friend[] {
   const out: Friend[] = [];
   for (const f of Array.isArray(list) ? list : []) if (f && Number.isInteger(f.id) && f.id > 0 && !out.some(o => o.id === f.id)) out.push({
-    id: f.id, name: String(f.name ?? 'Friend').slice(0, 40), look: Number.isInteger(f.look) && f.look >= 0 ? f.look : 0, kit: tidyKit(f.kit), start: f.start === true, keepsUp: f.keepsUp !== false,
+    id: f.id, name: String(f.name ?? 'Friend').slice(0, 40), look: Number.isInteger(f.look) && f.look >= 0 ? f.look : 0, ...(Number.isInteger(f.face) && f.face > 0 ? { face: f.face } : {}), kit: tidyKit(f.kit), start: f.start === true, keepsUp: f.keepsUp !== false,
     learns: (Array.isArray(f.learns) ? f.learns : []).filter((l: unknown) => Array.isArray(l) && Number.isInteger(l[0])).map((l: number[]) => [l[0], Math.max(1, Math.min(TOP, Math.round(Number(l[1])) || 1))] as [number, number]),
   });
   return out;
@@ -28,8 +30,8 @@ export type PackedParty = { bag: [number, number][]; /** Who travels along, in o
 /** Everyone who travels together, and the one bag they share. */
 export class Party {
   readonly lead: Self; private met = new Map<number, Self>();
-  constructor(private p: { items: Item[]; skills: Skill[]; effects?: Effect[]; friends: Friend[]; hero: { name: string; look: number; kit: Kit } }) {
-    this.lead = new Self(p.items, p.hero.kit, p.skills, { id: 0, name: p.hero.name, look: p.hero.look }); this.lead.pool.effects = p.effects ?? []; for (const f of p.friends) if (f.start) this.join(f.id);
+  constructor(private p: { items: Item[]; skills: Skill[]; effects?: Effect[]; friends: Friend[]; hero: { name: string; look: number; face?: number; kit: Kit } }) {
+    this.lead = new Self(p.items, p.hero.kit, p.skills, { id: 0, name: p.hero.name, look: p.hero.look, face: p.hero.face }); this.lead.pool.effects = p.effects ?? []; for (const f of p.friends) if (f.start) this.join(f.id);
   }
   get all() { return this.lead.pool.all; }
   /** The ones who fight */
@@ -37,7 +39,7 @@ export class Party {
   has(id: number) { return this.all.some(s => s.id === id); }
   /** By number, or by name whatever the capitals */
   friend(who: unknown) { return this.p.friends.find(f => f.id === who) ?? (typeof who === 'string' ? this.p.friends.find(f => f.name.toLowerCase() === who.trim().toLowerCase()) : undefined); }
-  private make(f: Friend) { return new Self(this.p.items, f.kit, this.p.skills, { id: f.id, name: f.name, look: f.look, learns: f.learns }, this.lead.pool); }
+  private make(f: Friend) { return new Self(this.p.items, f.kit, this.p.skills, { id: f.id, name: f.name, look: f.look, face: f.face, learns: f.learns }, this.lead.pool); }
   /** Somebody who comes back is as they were when they left. */
   join(id: number) {
     const f = this.friend(id); if (!f || this.has(id)) return; let s = this.met.get(id);

@@ -4,10 +4,11 @@ import type { Plugin, Setting } from '../engine/plugins';
 import { check, Report } from '../engine/check';
 import { BUILTIN, builtinOf, changed, fullGuide, codeIn } from './builtin';
 import { LOOKS } from '../starter/art';
+import { OWN } from '../engine/pics';
 import { el } from './dom';
 
 export interface PluginHost {
-  p(): Project; art: Art; dlg: HTMLDialogElement; people: HTMLCanvasElement; say(s: string): void; play(): void; back(): void; close(): void;
+  p(): Project; art: Art; dlg: HTMLDialogElement; say(s: string): void; play(): void; back(): void; close(): void;
   /** Swaps the list of plugins, in a way that can be undone. Changes with the same `merge` are undone together. */
   set(list: Plugin[], merge?: string): void;
 }
@@ -68,7 +69,7 @@ export function pluginScreens(host: PluginHost) {
     const g = get(id)!, now = g.values[k] ?? s.value, save = (v: unknown) => { const q = get(id); if (q) put(id, { values: { ...q.values, [k]: v } }, `plug${id}${k}`); }, lab = (n: Node) => el('label', {}, s.label, n);
     if (s.kind === 'yesno') { const c = el('input', { type: 'checkbox', checked: !!now }); c.onchange = () => save(c.checked); return el('label', { className: 'check' }, c, s.label); }
     if (s.kind === 'pick') { const c = el('select', {}, ...(s.from ?? []).map(([v, t]) => el('option', { value: v, textContent: t, selected: v === String(now) }))); c.onchange = () => save(c.value); return lab(c); }
-    if (s.kind === 'look') { const row = el('div', { className: 'looks' }, ...LOOKS.map((l, i) => { const cv = el('canvas', { width: 16, height: 24 }); cv.getContext('2d')!.drawImage(host.people, 16, i * 24, 16, 24, 0, 0, 16, 24); return el('button', { type: 'button', title: l.name, 'aria-label': l.name, 'aria-pressed': i === Number(now), onclick(this: HTMLElement) { save(i); for (const b of row.children) b.setAttribute('aria-pressed', String(b === this)); } }, cv); })); return el('div', { className: 'field' }, el('b', { textContent: s.label }), row); }
+    if (s.kind === 'look') { const row = el('div', { className: 'looks' }, ...[...LOOKS.map((l, i) => ({ name: l.name, i })), ...host.p().pics.map(q => ({ name: q.name, i: OWN + q.id }))].map(({ name, i }) => { const cv = host.art.face(i); return el('button', { type: 'button', title: name, 'aria-label': name, 'aria-pressed': i === Number(now), onclick(this: HTMLElement) { save(i); for (const b of row.children) b.setAttribute('aria-pressed', String(b === this)); } }, cv); })); return el('div', { className: 'field' }, el('b', { textContent: s.label }), row); }
     const i = el('input', { type: s.kind === 'number' ? 'number' : s.kind === 'color' ? 'color' : 'text', value: String(now), maxLength: 200, ...(s.kind === 'number' ? { step: 'any', inputMode: 'decimal' } : {}) });
     i.oninput = () => { if (s.kind !== 'number') { save(i.value); return; } const n = Number(i.value); if (i.value !== '' && Number.isFinite(n)) save(Math.max(s.min ?? -1e9, Math.min(s.max ?? 1e9, n))); };
     return lab(i);

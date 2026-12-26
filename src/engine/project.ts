@@ -6,6 +6,7 @@ import { Item, Kit, tidyItems, tidyKit } from './items';
 import { Title, tidyTitle } from './title';
 import { Clip, Score, tidyClips, tidyScore } from './music';
 import { Film, tidyFilms } from './films';
+import { Pic, tidyPics } from './pics';
 import { Variable, tidyVars } from './variables';
 import { Effect, tidyEffects } from './effects';
 import { Monster, Skill, Wild, tidyMonsters, tidySkills, tidyWild } from './foes';
@@ -43,7 +44,7 @@ export type Dir = 'down' | 'left' | 'right' | 'up';
 export type Trigger = 'act' | 'touch' | 'start';
 export interface GameEvent {
   id: number; name: string;
-  /** Character number, or -1 for nothing */
+  /** Character number, or -1 for nothing. From BEAST up it is a monster, and from OWN up a picture of the person's own. */
   look: number;
   /** A map cell value to show instead of a character */
   tile?: number;
@@ -55,13 +56,13 @@ export interface GameEvent {
 export const LAYERS = ['ground', 'detail', 'object', 'above'] as const;
 export type Layer = typeof LAYERS[number];
 export interface GameMap { id: number; name: string; w: number; h: number; ground: Uint32Array; detail: Uint32Array; object: Uint32Array; above: Uint32Array; events: GameEvent[]; /** A song, '' for silence, or nothing to leave on what was playing */ music?: string; /** Monsters that turn up while walking here */ wild?: Wild; /** 1 on the squares where they turn up. With none marked they turn up everywhere. */ zone: Uint32Array }
-export interface Hero { name: string; look: number; map: number; x: number; y: number; dir: Dir; kit: Kit }
+export interface Hero { name: string; look: number; /** Another picture for menus and fights */ face?: number; map: number; x: number; y: number; dir: Dir; kit: Kit }
 export interface Project {
   name: string; hero: Hero; maps: GameMap[]; tilesets: Tileset[]; plugins: Plugin[]; items: Item[]; monsters: Monster[]; skills: Skill[]; vars: Variable[];
   title: Title;
   /** What can come over someone in a fight */
   effects: Effect[]; /** From before there were effects */ sober?: true;
-  music: Score; /** Sounds and music the person added */ clips: Clip[]; /** GIFs and videos the person added */ films: Film[];
+  music: Score; /** Sounds and music the person added */ clips: Clip[]; /** GIFs and videos the person added */ films: Film[]; /** Pictures the person added, for people, items and things on maps */ pics: Pic[];
   /** Who can join the player */
   friends: Friend[];
   /** False when the party stays out of sight on maps */
@@ -136,18 +137,19 @@ function fromV1(d: Record<string, any>) {
   };
 }
 export const newKey = () => Math.random().toString(36).slice(2, 12);
-/** `films`: the files of films that were kept apart from the text, by key. */
-export function load(text: string, films?: Map<string, string>): Project {
+/** `files`: films and pictures that were kept apart from the text, by key. */
+export function load(text: string, files?: Map<string, string>): Project {
   let d = JSON.parse(text); const old = d?.version < 3;
   const bad = () => new Error('This is not a project file.');
   if (!d || !Array.isArray(d.tilesets) || !d.hero) throw bad();
   if (d.version > VERSION) throw new Error('This project was saved by a newer version.');
   if (d.version === 1) { if (!Array.isArray(d.ground) || !Array.isArray(d.people)) throw bad(); d = fromV1(d); }
+  const whole = (list: unknown) => files && Array.isArray(list) ? list.map((f: { data?: unknown }) => ({ ...f, data: files.get(String(f?.data).replace(/^kept:/, '')) ?? f?.data })) : list;
   if (!Array.isArray(d.maps) || !d.maps.length || d.maps.some((m: GameMap) => !(m.w > 0 && m.h > 0 && m.w <= 1000 && m.h <= 1000))) throw bad();
   return {
     name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), friends: tidyFriends(d.friends), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows); return good?.length ? { ...rest, moves: good } : rest; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
     title: tidyTitle(d.title),
-    music: tidyScore(d.music), clips: tidyClips(d.clips), films: tidyFilms(films && Array.isArray(d.films) ? d.films.map((f: { data?: unknown }) => ({ ...f, data: films.get(String(f?.data).replace(/^kept:/, '')) ?? f?.data })) : d.films), ...(d.music ? {} : { mute: true }),
+    music: tidyScore(d.music), clips: tidyClips(d.clips), films: tidyFilms(whole(d.films)), pics: tidyPics(whole(d.pics)), ...(d.music ? {} : { mute: true }),
     maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), zone: cells(m.zone, m.w, m.h).map(v => v ? 1 : 0), events: m.events ?? [], ...(typeof m.music === 'string' ? { music: m.music } : {}), ...(m.wild ? { wild: tidyWild(m.wild) } : {}) })),
   };
 }

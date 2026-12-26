@@ -90,7 +90,7 @@ export function fightScreen(host: FightHost) {
     if (!bout) return; const us = bout.battle.us, many = us.length > 1; who.classList.toggle('many', many);
     us.forEach((me, i) => {
       const t = me.stats(), hp = shown.hp[i], cls = hp <= t.hp * .25 ? 'hp low' : 'hp'; let card = who.children[i] as HTMLButtonElement;
-      if (!card) { card = make('button', 'card', host.face(me.look), make('div', 'bars')); card.type = 'button'; card.tabIndex = -1; card.onclick = () => tapUs?.(i); who.append(card); }
+      if (!card) { card = make('button', 'card', host.face(me.face), make('div', 'bars')); card.type = 'button'; card.tabIndex = -1; card.onclick = () => tapUs?.(i); who.append(card); }
       card.lastElementChild!.replaceChildren(make('div', 'title', make('b', '', me.name), make('span', '', many ? hp <= 0 ? 'Down' : `Lv ${me.level}` : `Level ${me.level}`), ...signs(shown.ails[i])), bar('HP', hp, t.hp, cls), bar('MP', shown.mp[i], t.mp, 'mp')); card.classList.toggle('down', hp <= 0);
     });
     [...marks.children].forEach((b, i) => { const f = bout!.battle.foes[i], hp = Math.max(0, shown.foes[i]); (b as HTMLElement).hidden = hp <= 0; (b.querySelector('i') as HTMLElement).style.width = `${Math.min(100, hp / f.m.hp * 100)}%`; b.querySelector('.marks')?.remove(); const on = hp > 0 ? signs(shown.foeAils[i]) : []; b.prepend(...on); b.setAttribute('aria-label', [`${f.name}, ${Math.ceil(hp / f.m.hp * 100)} percent health`, ...bout!.battle.us[0].pool.effects.filter(e => shown.foeAils[i]?.includes(e.id)).map(lower)].join(', ')); b.classList.toggle('ready', !!shown.ready[i]); });

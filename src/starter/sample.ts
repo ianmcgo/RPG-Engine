@@ -69,7 +69,7 @@ export const CHEST = pack(1, at(4, 6)), CHEST_OPEN = pack(1, at(10, 7));
 
 export function blankProject(w: number, h: number, name = 'My RPG'): Project {
   const t = starterTileset(), tilesets = [t, ...starterJoins(2, t)];
-  return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), effects: starterEffects(), vars: [], friends: [], title: newTitle(), music: newScore(), clips: [], films: [], key: newKey(), maps: [{ ...newMap(1, 'First map', w, h, 'grass', tilesets), music: 'village' }], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
+  return { name, tilesets, plugins: [], items: starterItems(), monsters: starterMonsters(), skills: starterSkills(), effects: starterEffects(), vars: [], friends: [], title: newTitle(), music: newScore(), clips: [], films: [], pics: [], key: newKey(), maps: [{ ...newMap(1, 'First map', w, h, 'grass', tilesets), music: 'village' }], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
 }
 
 /** A healer who can join in the wood. */

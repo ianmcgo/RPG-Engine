@@ -61,8 +61,7 @@ export function gameShell(host: ShellHost) {
   }
 
   // ---- Menu and fights
-  const cut = (cls: string, img: HTMLCanvasElement, x: number, y: number, w: number, h: number) => { const c = make('canvas', cls); c.width = w; c.height = h; c.ariaHidden = 'true'; c.getContext('2d')!.drawImage(img, x, y, w, h, 0, 0, w, h); return c; };
-  const icon = (n: number) => cut('pic', art.icons, n * 16, 0, 16, 16), face = (look: number) => cut('face', art.people, 16, Math.min(look, art.people.height / 24 - 1) * 24, 16, 24);
+  const icon = (n: number) => art.icon(n), face = (look: number) => art.face(look);
   const saves = () => Promise.all([0, 1, 2].map(n => host.saves.get(host.p().key, n)));
   const fight = fightScreen({ root: $('battle'), icon, face, sound: fightSound, pic: q => art.pic(q), saves, load: s => load(s), restart: () => play() });
   const blur = () => { (document.activeElement as HTMLElement)?.blur(); }, shop = shopScreen({ root: $('shop'), icon, face, sound, closed: blur });

@@ -106,7 +106,7 @@ At most 1500 things are drawn in each per frame, so draw only what is inside `pe
 
 ## Looks
 
-People come in these looks, by number: {{LOOKS}}.
+People come in these looks, by number: {{LOOKS}}. Numbers from 1000 to 999999 are the project's monsters, and from 1000000 up pictures the person added.
 
 ## What a plugin cannot do
 
