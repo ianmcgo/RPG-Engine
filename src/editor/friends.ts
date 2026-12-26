@@ -19,7 +19,7 @@ export function friendScreens(host: FriendHost) {
   function list() {
     sheet(el('h2', { textContent: 'Party' }), el('p', { className: 'help flat', textContent: `The player, and whoever joins on the way. Up to ${PARTY} fight at once, and the rest wait.` }),
       el('div', { className: 'kinds' }, ...P().friends.map(f => el('button', { type: 'button', className: 'soft item', onclick: () => detail(f.id, list) }, body(f.look), el('b', { textContent: f.name }), el('span', { textContent: f.start ? 'From the start' : 'Joins later' })))),
-      ...(P().friends.length ? [check(P().trail !== false, 'They walk behind the player', on => { if (on) delete P().trail; else P().trail = false; }), el('p', { className: 'help flat', textContent: 'To have someone join, tap an empty square with the Events tool and pick Party member, or use the Party step.' })] : []),
+      ...(P().friends.length ? [check(P().trail !== false, 'They walk behind the player', on => { if (on) delete P().trail; else P().trail = false; }), check(P().grows !== false, 'Monsters get tougher when more people fight', on => { if (on) delete P().grows; else P().grows = false; }), el('p', { className: 'help flat', textContent: 'To have someone join, tap an empty square with the Events tool and pick Party member, or use the Party step.' })] : []),
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft', textContent: 'Back', onclick: host.back }), el('button', { type: 'button', className: 'go', textContent: 'New party member', onclick: () => detail(add(), list, true) })));
   }
   /** `done` is where to go afterwards. */

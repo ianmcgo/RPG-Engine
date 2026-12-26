@@ -1,4 +1,5 @@
 import type { Skill } from './foes';
+import type { Step } from './steps';
 import { Effect, Lays, tidyLays } from './effects';
 
 /** Items, equipment and what the player is made of. */
@@ -24,10 +25,16 @@ export interface Item extends Lays {
   price: number;
   /** Also gets someone back up who fell in a battle */
   raises?: boolean;
+  /** What happens when it is used from the menu. `use` items are gone afterwards and `key` items stay. */
+  steps?: Step[];
 }
 export interface Kit { level: number; stats: Stats; /** Item id and how many */ has: [number, number][]; wears: number[] }
 export const newKit = (): Kit => ({ level: 1, stats: { hp: 30, mp: 10, attack: 6, defense: 5, speed: 5 }, has: [], wears: [] });
 export const newItem = (id: number, name: string, more: Partial<Item> = {}): Item => ({ id, name, about: '', icon: 0, kind: 'use', slot: 'weapon', hp: 0, mp: 0, adds: {}, price: 0, ...more });
+/** Using it from the menu makes something happen. */
+export const acts = (i: Item) => i.kind !== 'gear' && !!i.steps?.length;
+/** It does something to whoever gets it. */
+export const treats = (i: Item) => i.kind === 'use' && !!(i.hp || i.mp || i.raises || i.cures?.length);
 export const MOST = 99, TOP = 99;
 /** Every level adds a tenth of what level 1 has, and at least 1. */
 export const grown = (base: number, level: number) => base + (level - 1) * Math.max(base > 0 ? 1 : 0, Math.round(base / 10));
@@ -44,7 +51,7 @@ export function tidyItems(list: unknown): Item[] {
   const out: Item[] = [];
   for (const i of Array.isArray(list) ? list : []) if (i && Number.isInteger(i.id) && i.id > 0 && !out.some(o => o.id === i.id)) out.push({
     id: i.id, name: String(i.name ?? 'Item').slice(0, 40), about: String(i.about ?? '').slice(0, 200), icon: n(i.icon, 0, 999), kind: ['use', 'gear', 'key'].includes(i.kind) ? i.kind : 'key', slot: SLOTS.includes(i.slot) ? i.slot : 'extra', hp: n(i.hp, 0, 9999), mp: n(i.mp, 0, 9999),
-    adds: Object.fromEntries(STATS.filter(s => i.adds?.[s]).map(s => [s, n(i.adds[s], -999, 999)])), price: 0, ...(i.raises === true ? { raises: true } : {}), ...tidyLays(i),
+    adds: Object.fromEntries(STATS.filter(s => i.adds?.[s]).map(s => [s, n(i.adds[s], -999, 999)])), price: 0, ...(i.raises === true ? { raises: true } : {}), ...tidyLays(i), ...(i.kind !== 'gear' && Array.isArray(i.steps) && i.steps.length ? { steps: i.steps.filter((s: any) => typeof s?.do === 'string') } : {}),
   }) && (out[out.length - 1].price = i.price === undefined ? worth(out[out.length - 1]) : n(i.price, 0, 999999));
   return out;
 }
@@ -117,7 +124,8 @@ export class Self {
   full() { this.ails.clear(); this.fresh(); }
   private fresh() { this.down = false; Object.assign(this, { hp: this.stats().hp, mp: this.stats().mp }); this.marks++; }
   useful(i: Item) { const t = this.stats(); return i.kind === 'use' && this.count(i.id) > 0 && (this.down ? !!i.raises : i.hp > 0 && this.hp < t.hp || i.mp > 0 && this.mp < t.mp || this.has(i.cures)); }
-  use(i: Item) { if (!this.useful(i)) return false; this.give(i.id, -1); if (this.down) this.raise(i.hp || 1); else if (i.hp) this.heal('hp', i.hp); if (i.mp) this.heal('mp', i.mp); this.lose(i.cures); return true; }
+  /** `anyway` uses it up even when it gives them nothing, for items that also run steps. */
+  use(i: Item, anyway = false) { if (!this.useful(i)) { if (!anyway || i.kind !== 'use' || !this.count(i.id)) return false; this.give(i.id, -1); return true; } this.give(i.id, -1); if (this.down) this.raise(i.hp || 1); else if (i.hp) this.heal('hp', i.hp); if (i.mp) this.heal('mp', i.mp); this.lose(i.cures); return true; }
   /** 0 takes off what is there. */
   wear(slot: Slot, id: number) {
     const i = this.item(id); if (id && (!i || i.kind !== 'gear' || i.slot !== slot || !this.bag.get(id))) return;

@@ -1,13 +1,14 @@
 import type { Project } from '../engine/project';
-import { Item, Kit, resale, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stat, newItem, grown, MOST, TOP } from '../engine/items';
+import { Item, Kit, acts, resale, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stat, newItem, grown, MOST, TOP } from '../engine/items';
 import { ICON_NAMES } from '../starter/icons';
 import { el, iconButton } from './dom';
 import type { EffectScreens } from './effects';
 
-export interface ItemHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; icon(n: number): HTMLElement; back(): void; redraw(): void; effects: EffectScreens }
+export interface ItemHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; icon(n: number): HTMLElement; back(): void; redraw(): void; effects: EffectScreens; /** Shows what happens when an item is used, in the Events panel */ steps(id: number): void }
 const X = 'M6 6l12 12M18 6L6 18';
 /** What an item does, in a few words. */
-export const short = (i: Item) => i.kind === 'key' ? 'Key item' : i.kind === 'use' ? [i.hp && `${i.hp} HP`, i.mp && `${i.mp} MP`, i.raises && 'gets someone up'].filter(Boolean).join(', ') || 'Does nothing yet' : [SLOT_NAMES[i.slot], ...STATS.filter(s => i.adds[s]).map(s => `${STAT_NAMES[s]} ${i.adds[s]! > 0 ? '+' : ''}${i.adds[s]}`)].join(', ');
+const ran = (i: Item) => acts(i) && 'something happens';
+export const short = (i: Item) => i.kind === 'key' ? ['Key item', ran(i)].filter(Boolean).join(', ') : i.kind === 'use' ? [i.hp && `${i.hp} HP`, i.mp && `${i.mp} MP`, i.raises && 'gets someone up', ran(i)].filter(Boolean).join(', ') || 'Does nothing yet' : [SLOT_NAMES[i.slot], ...STATS.filter(s => i.adds[s]).map(s => `${STAT_NAMES[s]} ${i.adds[s]! > 0 ? '+' : ''}${i.adds[s]}`)].join(', ');
 export function itemScreens(host: ItemHost) {
   const { dlg } = host, get = (id: number) => host.p().items.find(i => i.id === id);
   const sheet = (...kids: Node[]) => { dlg.replaceChildren(el('div', { className: 'sheet' }, ...kids)); dlg.scrollTop = 0; };
@@ -15,7 +16,7 @@ export function itemScreens(host: ItemHost) {
   function add() { const id = Math.max(0, ...host.p().items.map(i => i.id)) + 1; host.edit(() => { host.p().items.push(newItem(id, 'New item', { price: 10 })); }); return id; }
 
   function list() {
-    sheet(el('h2', { textContent: 'Items' }), el('div', { className: 'kinds' }, ...host.p().items.map(i => el('button', { type: 'button', className: 'soft item', onclick: () => detail(i.id, list) }, host.icon(i.icon), el('b', { textContent: i.name }), el('span', { textContent: [i.kind === 'use' && !i.hp && !i.mp && !i.raises && i.cures ? '' : short(i), i.kind === 'gear' && i.cures ? `keeps off ${i.cures.length === 1 ? '1 effect' : `${i.cures.length} effects`}` : host.effects.brief(i)].filter(Boolean).join(', ') })))),
+    sheet(el('h2', { textContent: 'Items' }), el('div', { className: 'kinds' }, ...host.p().items.map(i => el('button', { type: 'button', className: 'soft item', onclick: () => detail(i.id, list) }, host.icon(i.icon), el('b', { textContent: i.name }), el('span', { textContent: [i.kind === 'use' && !i.hp && !i.mp && !i.raises && !acts(i) && i.cures ? '' : short(i), i.kind === 'gear' && i.cures ? `keeps off ${i.cures.length === 1 ? '1 effect' : `${i.cures.length} effects`}` : host.effects.brief(i)].filter(Boolean).join(', ') })))),
       ...(host.p().items.length ? [] : [el('p', { className: 'help flat', textContent: 'Potions, swords, keys and anything else the player can carry.' })]),
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft', textContent: 'Back', onclick: host.back }), el('button', { type: 'button', className: 'go', textContent: 'New item', onclick: () => detail(add(), list, true) })));
   }
@@ -30,8 +31,9 @@ export function itemScreens(host: ItemHost) {
     const kinds: [Item['kind'], string][] = [['use', 'Use it up'], ['gear', 'Wear it'], ['key', 'Just have it']];
     sheet(el('h2', { textContent: fresh ? 'New item' : i.name }), el('label', {}, 'Name', name), el('label', {}, 'Description', about),
       el('div', { className: 'icons' }, ...ICON_NAMES.map((n, k) => { const b = el('button', { type: 'button', title: n, 'aria-label': n, 'aria-pressed': k === i.icon, onclick: () => { set(q => { q.icon = k; }); again(); } }, host.icon(k)); return b; })),
-      el('div', { className: 'chips' }, ...kinds.map(([k, t]) => el('button', { type: 'button', className: 'chip', 'aria-pressed': i.kind === k, textContent: t, onclick: () => { if (k === i.kind) return; set(q => { q.kind = k; delete q.effect; delete q.odds; delete q.cures; }); again(); } }))),
+      el('div', { className: 'chips' }, ...kinds.map(([k, t]) => el('button', { type: 'button', className: 'chip', 'aria-pressed': i.kind === k, textContent: t, onclick: () => { if (k === i.kind) return; set(q => { q.kind = k; if (k === 'gear') delete q.steps; delete q.effect; delete q.odds; delete q.cures; }); again(); } }))),
       ...(i.kind === 'use' ? [el('div', { className: 'row' }, number('Gives HP', i.hp, 0, 9999, n => set(q => { q.hp = n; }, 'h'), key + 'h'), number('Gives MP', i.mp, 0, 9999, n => set(q => { q.mp = n; }, 'm'), key + 'm')), raises, ...host.effects.cures('Cures', () => get(id), again)] : []),
+      ...(i.kind !== 'gear' ? [el('button', { type: 'button', className: 'soft wide', textContent: `What happens when it is used${i.steps?.length ? ` (${i.steps.length === 1 ? '1 step' : `${i.steps.length} steps`})` : '…'}`, onclick: () => host.steps(id) }), el('p', { className: 'help flat', textContent: i.kind === 'key' ? 'With steps, it can be used from the menu as often as they like.' : 'The same steps as in events, like Go to, Say or Switch. They run when it is used from the menu, not in a fight.' })] : []),
       ...(i.kind === 'gear' ? [el('div', { className: 'chips' }, ...SLOTS.map((s: Slot) => el('button', { type: 'button', className: 'chip', 'aria-pressed': i.slot === s, textContent: SLOT_NAMES[s], onclick: () => { set(q => { q.slot = s; if (s !== 'weapon') { delete q.effect; delete q.odds; } }); again(); } }))), el('div', { className: 'row nums' }, ...STATS.map((s: Stat) => number(`${STAT_NAMES[s]} +`, i.adds[s] ?? 0, -999, 999, n => set(q => { if (n) q.adds[s] = n; else delete q.adds[s]; }, s), key + s))), ...(i.slot === 'weapon' ? [host.effects.lays('A blow with it can make them', () => get(id), key, again)] : []), ...host.effects.cures('Keeps off', () => get(id), again)] : []),
       el('div', { className: 'row nums' }, number('Price', i.price, 0, 999999, n => { set(q => { q.price = n; }, 'c'); pays(); }, key + 'c')), half,
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = host.p(); p.items = p.items.filter(q => q.id !== id); }); done(); } }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: done })));

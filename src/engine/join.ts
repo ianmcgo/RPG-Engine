@@ -1,3 +1,4 @@
+import { joinSize } from './moves';
 import { GameMap, Join, LAYERS, Layer, Project, Tileset, pack, setOf } from './project';
 
 /** Neighbours that are the same kind: north 1, east 2, south 4, west 8, then corners NE 16, SE 32, SW 64, NW 128. */
@@ -32,6 +33,8 @@ export function compose(src: CanvasImageSource, t: Tileset, j: Join): HTMLCanvas
         const col = m & W && m & E ? 1 : m & E ? 0 : m & W ? 2 : qx * 2, row = m & N && m & S ? 1 : m & S ? 0 : m & N ? 2 : qy * 2;
         part(qx, qy, j.c + col, j.r + row); continue;
       }
+      // A waterfall runs on up and down, and only has a left and a right side.
+      if (j.kind === 'fall') { const x = h ? 2 - qx : qx * 3; part(qx, qy, j.c + (x >> 1), j.r, x & 1, qy); continue; }
       // 2x3: icon and inside corners on top, then a 2 by 2 body read as 4 by 4 quarters.
       if (missing) { part(qx, qy, j.c + 1, j.r); continue; }
       const bx = h ? 2 - qx : qx * 3, by = v ? 2 - qy : qy * 3;
@@ -42,7 +45,7 @@ export function compose(src: CanvasImageSource, t: Tileset, j: Join): HTMLCanvas
 }
 
 /** Source tiles that belong to a set of edges: its own block, its inside corners and look-alikes. */
-const pieces = (j: Join, cols: number) => { const [w, h] = j.kind === '3x3' ? [3, 3] : j.kind === '2x3' ? [2, 3] : [4, 1]; return [...Array.from({ length: w * h }, (_, i) => (j.r + Math.floor(i / w)) * cols + j.c + i % w), ...j.inner ?? [], ...j.same ?? []]; };
+const pieces = (j: Join, cols: number) => { const [w, h] = joinSize(j); return [...Array.from({ length: w * h }, (_, i) => (j.r + Math.floor(i / w)) * cols + j.c + i % w), ...j.inner ?? [], ...j.same ?? []]; };
 /** Map cell values of plain tiles that count as part of a set of edges, and which set that is. */
 export type Kin = Map<number, number>;
 export function kinOf(tilesets: Tileset[]): Kin {

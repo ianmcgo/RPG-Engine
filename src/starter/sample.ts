@@ -96,7 +96,8 @@ export function sampleProject(): Project {
   for (const [c, r, x, y] of [[7, 4, 11, 8], [8, 4, 10, 8], [9, 4, 4, 8], [5, 4, 16, 8], [4, 4, 22, 8], [6, 4, 16, 15], [8, 5, 9, 19], [5, 6, 15, 8], [5, 6, 24, 12]]) put('object', c, r, x, y);
   for (const [n, x, y] of [[3, 3, 12], [4, 6, 15], [5, 9, 12], [3, 16, 13], [4, 20, 12], [5, 23, 7], [3, 1, 10], [4, 26, 7], [5, 7, 17], [4, 15, 3]]) put('detail', n, 0, x, y);
   join();
-  Object.assign(p.hero, { x: 13, y: 13 }); p.friends.push(wren()); p.items.push(newItem(10, 'Tobin’s book', { icon: ICON_NAMES.indexOf('Book'), kind: 'key', about: '“The Duck Did It.” Chapter nine is missing a corner.' }));
+  Object.assign(p.hero, { x: 13, y: 13 }); p.friends.push(wren()); p.items.push(newItem(10, 'Tobin’s book', { icon: ICON_NAMES.indexOf('Book'), kind: 'key', about: '“The Duck Did It.” Chapter nine is missing a corner.' }),
+    newItem(16, 'Homeward feather', { icon: ICON_NAMES.indexOf('Feather'), price: 15, about: 'Pulls gently towards Mossford.', steps: [say('The feather tugs at your sleeve, and then at the rest of you.'), go(1, 13, 13, 'down')] }));
   const person = (id: number, name: string, look: number, x: number, y: number, steps: Step[], wander = false) => newEvent(id, name, x, y, { look, steps, wander });
   m.events = [
     person(1, 'Maren', 1, 9, 10, [
@@ -135,7 +136,7 @@ export function sampleProject(): Project {
   const b = inside(3, 'Blue house', 9, 8, [19, 9]);
   b.lay(COUNTER, 1, 4, 5, 1, 'object'); b.put('object', 14, 4, 1, 2, 2, 2); b.put('object', 8, 4, 7, 3); b.put('object', 9, 5, 7, 4); b.put('ground', 13, 6, 5, 1); b.join();
   b.r.events.push(newEvent(2, 'Merchant', 6, 4, { look: 3, dir: 'down', steps: [
-    say('Potions, steel and yesterday’s bread. {coins} coins will get you something, I’m sure.'), { do: 'shop', goods: [1, 2, 3, 13, 11, 5, 6, 7, 8, 9], sell: true, percent: 100 }] }));
+    say('Potions, steel and yesterday’s bread. {coins} coins will get you something, I’m sure.'), { do: 'shop', goods: [1, 2, 3, 13, 11, 16, 5, 6, 7, 8, 9], sell: true, percent: 100 }] }));
   a.r.music = b.r.music = 'home'; wood(p, tools); cave(p, tools); return p;
 }
 type Tools = (m: GameMap) => { put(l: Layer, c: number, r: number, x: number, y: number, w?: number, h?: number): void; lay(set: number, x: number, y: number, w: number, h: number, l?: Layer): void; join(): void };

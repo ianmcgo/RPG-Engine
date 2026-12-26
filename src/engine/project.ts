@@ -1,3 +1,4 @@
+import { Move, tidyMoves } from './moves';
 import type { Step, Cond } from './steps';
 import type { Plugin } from './plugins';
 import { Friend, tidyFriends } from './party';
@@ -11,9 +12,9 @@ import { Monster, Skill, Wild, tidyMonsters, tidySkills, tidyWild } from './foes
 /** The project format. The editor and Claude write it; the engine only reads it. Bump VERSION and extend `load` when it changes. */
 export const VERSION = 3;
 
-/** Where a set of joining edges is cut from: `3x3` block, RPG Maker style `2x3` block, or a `row` of left, middle, right, single. */
+/** Where a set of joining edges is cut from: `3x3` block, RPG Maker style `2x3` block, a `row` of left, middle, right, single, or a `fall`: two tiles side by side for a waterfall of any width. */
 export interface Join {
-  from: number; kind: '3x3' | '2x3' | 'row'; c: number; r: number;
+  from: number; kind: '3x3' | '2x3' | 'row' | 'fall'; c: number; r: number;
   /** Tile numbers whose north-west, north-east, south-west and south-east corner is missing */
   inner?: number[];
   /** Other tiles of the same stuff, which it runs into without an edge */
@@ -32,6 +33,8 @@ export interface Tileset {
   over: number[];
   /** Groups picked together, as [col, row, width, height] */
   objects: number[][];
+  /** Tiles that move, like water */
+  moves?: Move[];
   join?: Join;
 }
 export type Dir = 'down' | 'left' | 'right' | 'up';
@@ -62,6 +65,8 @@ export interface Project {
   friends: Friend[];
   /** False when the party stays out of sight on maps */
   trail?: boolean;
+  /** False when monsters stay as they are however many people fight them */
+  grows?: boolean;
   /** Keeps the saved games of one project apart from those of another */
   key: string;
   /** Set by `load` for a file from before there were items. Never saved. */
@@ -85,7 +90,7 @@ const every = { has: () => true }, none = { has: () => false };
 export const flagSets = (p: Project) => new Map<number, Flags>(p.tilesets.map(t => {
   const src = t.join && p.tilesets.find(s => s.id === t.join!.from);
   if (!t.join || !src) return [t.id, { solid: new Set(t.solid), over: new Set(t.over) }];
-  const mid = (t.join.r + (t.join.kind === 'row' ? 0 : 1)) * src.cols + t.join.c + (t.join.kind === '2x3' ? 0 : 1);
+  const mid = (t.join.r + (t.join.kind === 'row' || t.join.kind === 'fall' ? 0 : 1)) * src.cols + t.join.c + (t.join.kind === '2x3' || t.join.kind === 'fall' ? 0 : 1);
   return [t.id, { solid: src.solid.includes(mid) ? every : none, over: src.over.includes(mid) ? every : none }];
 }));
 export const isSolid = (m: GameMap, sets: Map<number, Flags>, x: number, y: number) => {
@@ -138,7 +143,7 @@ export function load(text: string): Project {
   if (d.version === 1) { if (!Array.isArray(d.ground) || !Array.isArray(d.people)) throw bad(); d = fromV1(d); }
   if (!Array.isArray(d.maps) || !d.maps.length || d.maps.some((m: GameMap) => !(m.w > 0 && m.h > 0 && m.w <= 1000 && m.h <= 1000))) throw bad();
   return {
-    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), friends: tidyFriends(d.friends), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets, plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
+    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), friends: tidyFriends(d.friends), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows); return good?.length ? { ...rest, moves: good } : rest; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
     title: tidyTitle(d.title),
     music: tidyScore(d.music), clips: tidyClips(d.clips), ...(d.music ? {} : { mute: true }),
     maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), events: m.events ?? [], ...(typeof m.music === 'string' ? { music: m.music } : {}), ...(m.wild ? { wild: tidyWild(m.wild) } : {}) })),

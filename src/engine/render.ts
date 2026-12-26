@@ -3,7 +3,8 @@ import { Project, GameMap, Tileset, Layer, LAYERS, Flags, flagSets, setOf, tileO
 import { compose } from './join';
 import { Monster, BEAST } from './foes';
 import { drawMonster } from '../starter/monsters';
-import { drawTiles, drawPeople, FRAME_W, FRAME_H, LOOKS } from '../starter/art';
+import { beatAt, frameOf, joinMove, moveOf, shifted, turn } from './moves';
+import { drawTiles, drawWaves, WAVES, drawPeople, FRAME_W, FRAME_H, LOOKS } from '../starter/art';
 
 const CHUNK = 16;
 type Surface = HTMLCanvasElement;
@@ -12,12 +13,23 @@ const painted = (p: { w: number; h: number; px: Uint8ClampedArray }) => { const 
 
 export const loadImage = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('That image could not be opened.')); i.src = src; });
 
+interface Film { sheets: Surface[]; ms: number; back?: boolean; has(n: number): boolean }
 /** Decoded images, shared by the editor and the running game. */
 export class Art {
   sheets = new Map<number, Surface>();
+  /** Sets that keep a whole sheet for every picture, because their tiles are put together by code */
+  private films = new Map<number, Film>(); private made = new Map<number, string>();
+  /** The sheet and the tile to draw for tile `n` at this moment, in seconds. */
+  at(t: Tileset, n: number, clock: number): [Surface | undefined, number] { const f = this.films.get(t.id); return f?.has(n) ? [f.sheets[turn(beatAt(clock, f.ms), f.sheets.length, f.back)], n] : [this.sheets.get(t.id), clock ? frameOf(t, n, clock) : n]; }
+  /** How often the tile changes, in milliseconds, or 0 if it stays still */
+  beat(t: Tileset, n: number) { const f = this.films.get(t.id); return f?.has(n) ? f.ms : moveOf(t, n)?.mv.ms ?? 0; }
   people = painted(drawPeople()); icons = painted(drawIcons());
   async add(t: Tileset) {
-    if (t.image === 'starter') { this.sheets.set(t.id, painted(drawTiles())); return; }
+    if (t.image === 'starter') {
+      const base = painted(drawTiles()), film = Array.from({ length: WAVES.frames }, (_, k) => { if (!k) return base; const c = canvas(base.width, base.height), x = c.getContext('2d')!; x.drawImage(base, 0, 0); x.drawImage(painted(drawWaves(k)), 0, 0); return c; });
+      // The corner of that block holds lily pads and a rock, not water.
+      this.sheets.set(t.id, base); this.films.set(t.id, { sheets: film, ms: WAVES.ms, back: true, has: n => { const c = n % t.cols - WAVES.c, r = Math.floor(n / t.cols) - WAVES.r; return c >= 0 && c < WAVES.w && r >= 0 && r < (c < 3 ? 3 : 2); } }); return;
+    }
     const i = await loadImage(t.image), c = canvas(i.naturalWidth, i.naturalHeight);
     c.getContext('2d')!.drawImage(i, 0, 0); this.sheets.set(t.id, c);
   }
@@ -26,18 +38,22 @@ export class Art {
   pic(m: Monster): Surface { const own = m.image && this.own.get(m.image); if (own) return own; let c = this.drawn.get(m.art); if (!c) this.drawn.set(m.art, c = painted(drawMonster(m.art))); return c; }
   /** Decodes pictures of the person's own, and remembers which monster is which for `person`. */
   async beasts(p: Project) { this.monsters = new Map(p.monsters.map(m => [m.id, m])); await Promise.all(p.monsters.map(async m => { if (!m.image || this.own.has(m.image)) return; try { const i = await loadImage(m.image), c = canvas(i.naturalWidth, i.naturalHeight); c.getContext('2d')!.drawImage(i, 0, 0); this.own.set(m.image, c); } catch { /* the built-in picture shows instead */ } })); }
-  async all(p: Project) { this.sheets.clear(); await this.beasts(p); await Promise.all(p.tilesets.filter(t => !t.join).map(t => this.add(t))); this.joins(p); }
+  async all(p: Project) { this.sheets.clear(); this.films.clear(); this.made.clear(); await this.beasts(p); await Promise.all(p.tilesets.filter(t => !t.join).map(t => this.add(t))); this.joins(p); }
   /** Joined edges are never stored; they are put together again from the tileset they came from. */
   joins(p: Project) {
     for (const t of p.tilesets) {
-      const src = t.join && p.tilesets.find(s => s.id === t.join!.from); if (!t.join || !src || this.sheets.has(t.id)) continue;
+      const src = t.join && p.tilesets.find(s => s.id === t.join!.from); if (!t.join || !src) continue;
+      const j = t.join, own = src.image === 'starter', mv = own ? undefined : joinMove(src, j), key = JSON.stringify([j, mv]); if (this.sheets.has(t.id) && this.made.get(t.id) === key) continue;
       // The built-in edges are drawn without the grass behind them, so they sit on any ground.
-      const img = src.image === 'starter' ? painted(drawTiles(true)) : this.sheets.get(src.id); if (img) this.sheets.set(t.id, compose(img, src, t.join));
+      const img = own ? painted(drawTiles(true)) : this.sheets.get(src.id); if (!img) continue;
+      const first = compose(img, src, j); this.sheets.set(t.id, first); this.made.set(t.id, key); this.films.delete(t.id);
+      if (own && j.c === WAVES.c && j.r === WAVES.r) this.films.set(t.id, { sheets: [first, ...[1, 2].map(k => compose(painted(drawWaves(k, true)), src, j))], ms: WAVES.ms, back: true, has: () => true });
+      if (mv) this.films.set(t.id, { sheets: [first, ...Array.from({ length: mv.frames - 1 }, (_, k) => compose(img, src, shifted(j, mv, k + 1, src.cols)))], ms: mv.ms, back: mv.back, has: () => true });
     }
   }
   /** One tile, such as a chest used as an event. */
-  tile(ctx: CanvasRenderingContext2D, sets: Map<number, Tileset>, v: number, x: number, y: number, cell: number) {
-    const t = sets.get(setOf(v)), img = this.sheets.get(setOf(v)), n = tileOf(v); if (!t || !img) return;
+  tile(ctx: CanvasRenderingContext2D, sets: Map<number, Tileset>, v: number, x: number, y: number, cell: number, clock = 0) {
+    const t = sets.get(setOf(v)); if (!t) return; const [img, n] = this.at(t, tileOf(v), clock); if (!img) return;
     ctx.drawImage(img, t.margin + (n % t.cols) * (t.tw + t.gap), t.margin + Math.floor(n / t.cols) * (t.th + t.gap), t.tw, t.th, Math.round(x), Math.round(y), cell, cell);
   }
   person(ctx: CanvasRenderingContext2D, look: number, dir: string, frame: number, x: number, y: number, cell: number) {
@@ -53,7 +69,9 @@ export class Art {
 }
 const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
 
-interface Chunk { low: Surface; high: Surface | null; used: number; stale: boolean }
+interface Chunk { low: Surface; high: Surface | null; used: number; stale: boolean;
+  /** Squares with something that moves, how often each kind changes, and what was showing when they were last drawn */
+  live: number[]; beats: number[]; showed: string }
 
 /** Draws the map in cached 16 by 16 blocks, so the cost depends on the screen and not on the map size. */
 export class MapView {
@@ -63,6 +81,8 @@ export class MapView {
   /** While one layer is being painted, the others are faint. */
   focus: Layer | null = null;
   private detail = 16;
+  /** The moment to show, in seconds. It stays 0 in the editor, where nothing moves. */
+  clock = 0;
   constructor(public p: Project, public m: GameMap, public art: Art) { this.refresh(); }
   /** Call after tilesets change. */
   refresh() {
@@ -77,30 +97,37 @@ export class MapView {
     const k = `:${x >> 4}:${y >> 4}`;
     for (const r of [4, 8, this.detail]) { const c = this.chunks.get(r + k); if (c) c.stale = true; }
   }
-  private build(c: Chunk, cx: number, cy: number, r: number) {
-    const { m } = this, low = c.low.getContext('2d')!;
-    low.clearRect(0, 0, c.low.width, c.low.height);
-    let high: CanvasRenderingContext2D | null = null; c.high = null;
-    for (const name of LAYERS)
-      for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) {
-        const mx = cx * CHUNK + x, my = cy * CHUNK + y;
-        if (mx >= m.w || my >= m.h) continue;
-        const v = m[name][my * m.w + mx]; if (!v) continue;
-        const s = this.sets.get(setOf(v)), img = this.art.sheets.get(setOf(v)); if (!s || !img) continue;
-        const n = tileOf(v), { t } = s;
-        let ctx = low;
-        if (name === 'above' || s.over.has(n)) { if (!high) { c.high = canvas(CHUNK * r, CHUNK * r); high = c.high.getContext('2d')!; } ctx = high; }
-        ctx.imageSmoothingEnabled = r < t.tw; ctx.globalAlpha = this.focus && this.focus !== name ? 0.3 : 1;
-        ctx.drawImage(img, t.margin + (n % t.cols) * (t.tw + t.gap), t.margin + Math.floor(n / t.cols) * (t.th + t.gap), t.tw, t.th, x * r, y * r, r, r);
-      }
-    c.stale = false;
+  private build(c: Chunk, cx: number, cy: number, r: number, clock: number) {
+    c.low.getContext('2d')!.clearRect(0, 0, c.low.width, c.low.height); c.high = null; c.live = []; const beats = new Set<number>();
+    for (let y = 0; y < CHUNK; y++) for (let x = 0; x < CHUNK; x++) { const b = this.square(c, cx, cy, x, y, r, clock); if (b.length) { c.live.push(y * CHUNK + x); for (const ms of b) beats.add(ms); } }
+    c.beats = r > 8 ? [...beats] : []; c.showed = this.shows(c, clock); c.stale = false;
+  }
+  private shows(c: Chunk, clock: number) { return c.beats.map(ms => beatAt(clock, ms)).join(); }
+  /** Draws one square with everything on it, and says how often what is there changes. */
+  private square(c: Chunk, cx: number, cy: number, x: number, y: number, r: number, clock: number): number[] {
+    const { m } = this, mx = cx * CHUNK + x, my = cy * CHUNK + y, beats: number[] = []; if (mx >= m.w || my >= m.h) return beats;
+    for (const name of LAYERS) {
+      const v = m[name][my * m.w + mx]; if (!v) continue;
+      const s = this.sets.get(setOf(v)); if (!s) continue; const { t } = s, plain = tileOf(v), [img, n] = this.art.at(t, plain, clock); if (!img) continue;
+      const ms = this.art.beat(t, plain); if (ms) beats.push(ms);
+      if (name === 'above' || s.over.has(plain)) c.high ??= canvas(CHUNK * r, CHUNK * r);
+      const ctx = (name === 'above' || s.over.has(plain) ? c.high! : c.low).getContext('2d')!;
+      ctx.imageSmoothingEnabled = r < t.tw; ctx.globalAlpha = this.focus && this.focus !== name ? 0.3 : 1;
+      ctx.drawImage(img, t.margin + (n % t.cols) * (t.tw + t.gap), t.margin + Math.floor(n / t.cols) * (t.th + t.gap), t.tw, t.th, x * r, y * r, r, r);
+    }
+    return beats;
+  }
+  /** Only the squares that move are drawn again. */
+  private stir(c: Chunk, cx: number, cy: number, r: number, clock: number) {
+    const now = this.shows(c, clock); if (now === c.showed) return; c.showed = now;
+    for (const i of c.live) { const x = i % CHUNK, y = Math.floor(i / CHUNK); for (const q of [c.low, c.high]) q?.getContext('2d')!.clearRect(x * r, y * r, r, r); this.square(c, cx, cy, x, y, r, clock); }
   }
   /**
    * `camX`/`camY` is the top left corner in device pixels. `between` draws characters, behind treetops.
    * Returns true if some blocks were left for the next frame.
    */
   draw(ctx: CanvasRenderingContext2D, w: number, h: number, camX: number, camY: number, cell: number, between: () => void, budget = 10): boolean {
-    const r = cell <= 4 ? 4 : cell <= 8 ? 8 : this.detail, size = CHUNK * cell, start = performance.now();
+    const r = cell <= 4 ? 4 : cell <= 8 ? 8 : this.detail, size = CHUNK * cell, start = performance.now(), clock = r > 8 ? this.clock : 0;
     this.tick++;
     let left = false;
     const seen: [Chunk, number, number][] = [];
@@ -110,8 +137,9 @@ export class MapView {
       let c = this.chunks.get(k);
       if (!c || c.stale) {
         if (performance.now() - start > budget) { left = true; if (!c) continue; }
-        else { c ??= { low: canvas(CHUNK * r, CHUNK * r), high: null, used: 0, stale: true }; this.build(c, cx, cy, r); this.chunks.set(k, c); }
+        else { c ??= { low: canvas(CHUNK * r, CHUNK * r), high: null, used: 0, stale: true, live: [], beats: [], showed: '' }; this.build(c, cx, cy, r, clock); this.chunks.set(k, c); }
       }
+      if (c.beats.length && !c.stale) this.stir(c, cx, cy, r, clock);
       c.used = this.tick; seen.push([c, cx * size - camX, cy * size - camY]);
     }
     ctx.imageSmoothingEnabled = cell < r;

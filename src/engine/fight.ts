@@ -1,5 +1,5 @@
 import type { Saved } from './play';
-import type { Item } from './items';
+import { type Item, acts, treats } from './items';
 import type { Self } from './items';
 import { Battle, Action, Beat, HERO, ours } from './battle';
 import { lower, mark } from './effects';
@@ -112,7 +112,7 @@ export function fightScreen(host: FightHost) {
   function first() { plans = bout!.battle.us.map(() => null); const able = bout!.battle.able; /* Nobody can do a thing: the round goes on without them. */ if (!able.length) { act(plans); return; } mine = able[0]; commands(); }
   function commands(at = 0) {
     const b = bout!.battle, me = b.us[mine], before = b.able.filter(i => i < mine).pop(), back = before === undefined ? null : () => { mine = before; plans[mine] = null; commands(); }; undo = back; pickable(false); turnOf(mine); tap = i => choose({ do: 'attack', at: i });
-    const things = [...me.bag].map(([id, n]) => [me.item(id)!, n - uses(id)] as const).filter(([i, n]) => i?.kind === 'use' && n > 0), known = me.known, hush = b.mute(ours(mine));
+    const things = [...me.bag].map(([id, n]) => [me.item(id)!, n - uses(id)] as const).filter(([i, n]) => i?.kind === 'use' && n > 0 && (treats(i) || !acts(i))), known = me.known, hush = b.mute(ours(mine));
     const run = button('Run', () => choose({ do: 'run' }), b.canRun ? `${Math.round(b.odds * 100)}% chance` : 'No way out'); run.disabled = !b.canRun;
     const skills = button('Skills', () => skillList(known), hush ? hush.name : known.length ? '' : 'None yet'), items = button('Items', () => itemList(things), things.length ? '' : 'None'); skills.disabled = !known.length || !!hush; items.disabled = !things.length;
     list('cmds', button('Attack', () => target(i => ({ do: 'attack', at: i }), () => commands(0))), skills, items, button('Guard', () => choose({ do: 'guard' }), 'Half damage'), run, ...(back ? [button('Back', back, b.us[before!].name)] : [])); focus(body.children[at]);

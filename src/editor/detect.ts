@@ -149,6 +149,8 @@ export function detect(p: Pixels, filename = ''): Detection {
   // A one-tile image has no inner boundaries to look at.
   if (w === h && w <= 64 && found.every(g => g.score < 0.1)) found.push({ tw: w, th: h, margin: 0, gap: 0, score: 0.2, why: 'single tile' });
 
+  // RPG Maker's water sheets are always 16 by 12 tiles, though every picture in them is several tiles wide.
+  const water = /(?:^|[^a-z0-9])A1(?:[^0-9]|$)/i.test(filename) && w % 16 === 0 && w / 16 === h / 12 && found.find(q => q.tw === w / 16 && !q.gap && !q.margin); if (water) { water.score += 0.5; water.why = 'an RPG Maker water sheet'; }
   found.sort((a, b) => b.score - a.score);
   const guesses: Guess[] = [];
   for (const g of found) {

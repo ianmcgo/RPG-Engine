@@ -28,6 +28,7 @@ const ICONS: [string, string[], Key][] = [
   ['Gem', ['........|', '........|', '...ooooo|', '..owiiii|', '.owiivvv|', 'oiiiivvv|', 'oooooooo|', '.oViioii|', '..oViioi|', '...oVioi|', '....oVio|', '.....oVi|', '......oo|', '........|', '........|', '........|'].map(r => r.replace('oooooooo|', 'oVVVVVVV|').replace(/(?<=i)o(?=i)/, 'v')), { i: '#46c8b8', v: '#a4f4dc', V: '#1f7a86', w: '#ffffff' }],
   ['Coins', ['................', '................', '......ooooo.....', '.....oLLLLMo....', '....oLMMMMDMo...', '....oMLLLMMDo...', '....ooMMMMDoo...', '....oDoooooDo...', '..oooooMMDDooo..', '.oLLLLMoooLLLMo.', 'oLMMMMDMoLMMMDMo', 'oMLLLMMDoMLLMMDo', 'ooMMMMDooooMMDoo', 'oDoooooDoDoooDo.', '.oDDDDDo.oDDDo..', '..ooooo...ooo...'], GOLD],
   ['Lantern', ['......oo|', '.....odd|', '....odo.|', '....odo.|', '.....ooo|', '....odmm|', '...odddd|', '...oyyyY|', '...oyyYw|', '...oyyYw|', '...oyyYw|', '...oyyyY|', '...odddd|', '....odmm|', '.....ooo|', '........|'], { ...STEEL, y: '#f0a03a', Y: '#ffe07a', w: '#ffffff' }],
+  ['Feather', ['............ooo.', '..........oowwo.', '........oowwllo.', '.......owwwlmo..', '......owwwlmmo..', '.....owwwlmmo...', '....owwwlmmmo...', '....owwlmmmo....', '...owwlmmmmo....', '...owlmmmoo.....', '...olmmmo.......', '...olmoo........', '..oboo..........', '..obo...........', '.obo............', '.oo.............'], { m: '#7fa6d9', l: '#c4dbf4', w: '#ffffff', b: '#d9a566' }],
 ];
 export const ICON_NAMES = ICONS.map(i => i[0]);
 export function drawIcons() {

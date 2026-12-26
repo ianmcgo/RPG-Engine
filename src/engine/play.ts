@@ -2,7 +2,7 @@ import { starts } from './variables';
 import { Project, GameMap, GameEvent, Dir, Tileset, Trigger, flagSets, isSolid, setOf, tileOf } from './project';
 import { Art, MapView } from './render';
 import { DIRS, Draw, Cmd, OpCall, Runner } from './plugins';
-import { Self } from './items';
+import { Item, Self } from './items';
 import { PARTY, Party, PackedParty } from './party';
 import { Battle, Result } from './battle';
 import { listed, lower } from './effects';
@@ -15,7 +15,7 @@ const STEP: Record<Dir, [number, number]> = { down: [0, 1], left: [-1, 0], right
 const KEYS: Record<string, Dir> = { ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up' };
 const BACK: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' };
 
-interface Actor { /** Names this event across the whole game */ key: string; ev: GameEvent | null; look: number; tile: number; x: number; y: number; dir: Dir; /** 0 to 1 progress into the current step */ t: number; moving: boolean; walked: number; wait: number; there: boolean }
+interface Actor { /** Names this event across the whole game */ key: string; ev: GameEvent | null; look: number; tile: number; x: number; y: number; dir: Dir; /** 0 to 1 progress into the current step */ t: number; moving: boolean; walked: number; wait: number; there: boolean; /** Not on the map at all: an item, a plugin or a test. “This one” is then the player. */ stand?: boolean }
 export interface Speech { name: string; text: string }
 export interface Choice { text: string; options: string[]; at: number }
 export interface Hooks { say(s: Speech | null): void; typed(): boolean; choose(c: Choice | null): void;
@@ -135,13 +135,17 @@ export class Game implements Play {
   // ---- Running events
   private begin(who: Actor) { if (this.now) return; this.note(`${who.ev!.name || 'Event'} started`); this.now = { who, run: this.all(who.ev!.steps), wait: null, step: null }; }
   /** Runs an event that is not on any map, for tests. */
-  trial(ev: GameEvent) { this.begin({ key: 'trial', ev, look: -1, tile: 0, x: ev.x, y: ev.y, dir: ev.dir, t: 0, moving: false, walked: 0, wait: 0, there: false }); }
+  trial(ev: GameEvent) { this.begin(this.stand('trial', ev)); }
+  /** Someone to run steps for that belong to nobody on the map */
+  private stand(key: string, more: Partial<GameEvent> & { name: string }): Actor { const { x, y } = this.hero, ev: GameEvent = { id: -1, look: -1, x, y, dir: 'down', wander: false, trigger: 'act', when: [], steps: [], ...more }; return { key, ev, look: -1, tile: 0, x: ev.x, y: ev.y, dir: ev.dir, t: 0, moving: false, walked: 0, wait: 0, there: false, stand: true }; }
+  /** Runs the steps of an item that was used in the menu. */
+  useItem(i: Item) { if (i.steps?.length) this.begin(this.stand(`item${i.id}`, { name: i.name, steps: i.steps })); }
   /** How many steps until monsters turn up: near the usual number, but never the same. */
   private pace() { const n = this.map.wild?.every ?? 0; this.steps = Math.max(1, Math.round(n * (0.5 + Math.random()))); }
   /** The player reached a new square, and nothing there wanted them. */
   private prowl() {
     const groups = this.map.wild?.groups.filter(g => g.some(id => this.p.monsters.some(m => m.id === id))) ?? []; if (!groups.length || this.ghost || --this.steps > 0) return;
-    this.pace(); const h = this.hero, ev: GameEvent = { id: -1, name: 'Monsters', look: -1, x: h.x, y: h.y, dir: 'down', wander: false, trigger: 'act', when: [], steps: [{ do: 'battle', foes: groups[Math.floor(Math.random() * groups.length)], run: true, lose: 'over', win: [], lost: [] }] }; this.trial(ev);
+    this.pace(); this.begin(this.stand('trial', { name: 'Monsters', steps: [{ do: 'battle', foes: groups[Math.floor(Math.random() * groups.length)], run: true, lose: 'over', win: [], lost: [] }] }));
   }
   private touch(x: number, y: number, trigger: Trigger = 'touch') { const a = this.people.find(q => q.there && q.ev!.trigger === trigger && q.x === x && q.y === y); if (a) this.begin(a); return !!a; }
   private all = function* (this: Game, steps: Step[]): Run {
@@ -176,7 +180,7 @@ export class Game implements Play {
     const r = this.runners.find(q => q.id === plugin), k = `${plugin}.${id}`; if (!r || down === !!this.heldButtons[k]) return;
     this.heldButtons[k] = down; if (down && !this.now && !this.paused) r.press(id);
   }
-  private someone(who: unknown) { return who === 'player' ? this.hero : who === 'this' ? this.now?.who : this.people.find(a => a.ev!.id === who || a.ev!.name === who); }
+  private someone(who: unknown) { return who === 'player' ? this.hero : who === 'this' ? this.now && this.who('this') : this.people.find(a => a.ev!.id === who || a.ev!.name === who); }
   private command(r: Runner, [c, a, b]: Cmd) {
     switch (c) {
       case 'switch': this.setSwitch(String(a), !!b); break;
@@ -235,8 +239,7 @@ export class Game implements Play {
       if (!this.now && r.scenes.length) {
         const call = r.scenes.shift()!, name = this.p.plugins.find(g => g.id === r.id)?.meta.name ?? 'Plugin';
         // A scene belongs to nobody on the map, so it gets a stand-in event of its own.
-        const ev: GameEvent = { id: -1, name, look: -1, x: this.hero.x, y: this.hero.y, dir: 'down', wander: false, trigger: 'act', when: [], steps: [] };
-        const who: Actor = { key: `plugin${r.id}`, ev, look: -1, tile: 0, x: ev.x, y: ev.y, dir: 'down', t: 0, moving: false, walked: 0, wait: 0, there: false };
+        const who = this.stand(`plugin${r.id}`, { name });
         r.reply(call, undefined); this.now = { who, run: this.scene(r, call, this.all), wait: null, step: null };
       }
     }
@@ -289,7 +292,7 @@ export class Game implements Play {
   /** Where winnings go: the number that already holds money, or one that an event uses, or else a new one. */
   private purse() {
     const has = [...this.numbers.keys()].find(n => MONEY.test(n)); if (has) return has;
-    const count = new Map<string, number>(); for (const m of this.p.maps) for (const e of m.events) names(e.steps, e.when, (k, n) => { if (k === 'number' && MONEY.test(n)) count.set(n, (count.get(n) ?? 0) + 1); });
+    const count = new Map<string, number>(), tally = (k: string, n: string) => { if (k === 'number' && MONEY.test(n)) count.set(n, (count.get(n) ?? 0) + 1); }; for (const m of this.p.maps) for (const e of m.events) names(e.steps, e.when, tally); for (const i of this.p.items) names(i.steps ?? [], [], tally);
     return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'coins';
   }
   private get setting(): Exclude<Scene, 'auto'> {
@@ -300,7 +303,7 @@ export class Game implements Play {
     const foes = ids.map(id => this.p.monsters.find(m => m.id === id)).filter(m => !!m); if (!foes.length) { this.note('Skipped a battle without monsters'); return 'won'; }
     if (!this.hooks.battle) return 'won';
     this.held = []; this.self.look = this.hero.look; this.hooks.music?.(this.nextFight ?? this.p.music.battle); this.nextFight = null; this.hooks.sound?.('hit'); this.shake(0.3); this.fade(true); yield { until: () => !this.fading };
-    const before = this.self.pack(), had = this.party.pack(), start = () => new Battle(this.party.front, foes, this.p.skills, canRun), v = this.map.ground[this.hero.y * this.map.w + this.hero.x], floor = document.createElement('canvas'); floor.width = floor.height = 16; if (v) this.art.tile(floor.getContext('2d')!, this.sets, v, 0, 0, 16);
+    const before = this.self.pack(), had = this.party.pack(), start = () => new Battle(this.party.front, foes, this.p.skills, canRun, Math.random, this.p.grows !== false), v = this.map.ground[this.hero.y * this.map.w + this.hero.x], floor = document.createElement('canvas'); floor.width = floor.height = 16; if (v) this.art.tile(floor.getContext('2d')!, this.sets, v, 0, 0, 16);
     const bout: Bout = {
       battle: start(), scene: this.setting, floor: v ? floor : null, over, close: () => { this.fighting = null; }, retry: () => { this.party.unpack(before, had); this.party.full(); return start(); },
       reward: () => {
@@ -382,15 +385,15 @@ export class Game implements Play {
   }
   fade(dark: boolean) { this.darkTo = dark ? 1 : 0; }
   get fading() { return this.dark !== this.darkTo; }
-  private who(w: string) { return w === 'player' ? this.hero : this.now!.who; }
+  private who(w: string) { const a = this.now!.who; return w === 'player' || a.stand ? this.hero : a; }
   walk(who: string, d: Dir) { const a = this.who(who); return a.moving || this.start(a, d); }
   walking(who: string) { return this.who(who).moving; }
   turn(who: string, d: Dir | 'player') {
     const a = this.who(who), dx = this.hero.x - a.x, dy = this.hero.y - a.y;
     a.dir = d === 'player' ? Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down' : d;
   }
-  look(n: number) { const a = this.now!.who; a.look = n; a.tile = 0; this.looks.set(a.key, n); }
-  remove() { const a = this.now!.who; this.gone.add(a.key); a.there = false; }
+  look(n: number) { const a = this.who('this'); a.look = n; a.tile = 0; if (a.ev) this.looks.set(a.key, n); }
+  remove() { const a = this.now!.who; if (a.stand) return; this.gone.add(a.key); a.there = false; }
   shake(sec: number) { this.quake = sec; }
 
   // ---- Moving
@@ -466,13 +469,13 @@ export class Game implements Play {
     const camX = Math.round(follow(hx, w, m.w * cell)) + jolt, camY = Math.round(follow(hy, h, m.h * cell));
     const s = cell / 16, top = Math.round(60 * dpr); this.view0 = { x: camX / s, y: camY / s, w: w / s, h: h / s }; this.screen0 = { w: w / s - 16, h: Math.max(16, (h - top) / s - 8) };
     ctx.fillStyle = '#120d1f'; ctx.fillRect(0, 0, w, h);
-    this.view.draw(ctx, w, h, camX, camY, cell, () => {
+    this.view.clock = this.time; this.view.draw(ctx, w, h, camX, camY, cell, () => {
       // People that plugins draw stand among the others, so whoever is lower on the map is in front.
       const extra = this.runners.flatMap(r => r.world.filter(d => d[0] === 'person')).map(([, look, x, y, dir, walking]) => ({ a: { look: Number(look), dir: DIRS.includes(dir as Dir) ? dir : 'down', tile: 0, walked: walking ? 0.01 + this.time * 4 : 0 } as Actor, s: [Number(x) * s, Number(y) * s] as [number, number] }));
       const all = [...this.behind().map(a => ({ a, s: [a.x * cell, a.y * cell] as [number, number] })), ...[this.hero, ...this.people.filter(a => a.there && (a.look >= 0 || a.tile))].map(a => ({ a, s: spot(a) }))].concat(extra).sort((p, n) => p.s[1] - n.s[1]);
       for (const { a, s: [x, y] } of all) {
         const big = a.look >= BEAST ? cell * 3 : 0; if (x < camX - cell - big || y < camY - cell || x > camX + w + big || y > camY + h + cell + big) continue;
-        if (a.tile) { this.art.tile(ctx, this.sets, a.tile, x - camX, y - camY, cell); continue; }
+        if (a.tile) { this.art.tile(ctx, this.sets, a.tile, x - camX, y - camY, cell, this.time); continue; }
         ctx.fillStyle = 'rgba(43,29,56,.28)'; ctx.beginPath(); ctx.ellipse(x - camX + cell / 2, y - camY + cell * 0.84, cell * 0.36, cell * 0.13, 0, 0, 7); ctx.fill();
         const f = a.walked ? [1, 0, 1, 2][Math.floor(a.walked * 2) % 4] : 1;
         this.art.person(ctx, a.look, a.dir, f, x - camX, y - camY, cell);

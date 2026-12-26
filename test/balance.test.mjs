@@ -29,14 +29,22 @@ console.table(rows);
 for (const e of easy) assert.ok(e.wins > .97, `${e.fight} should be safe at level ${e.level}`);
 assert.ok(easy[1].rounds >= 2 && easy[1].rounds <= 4 && easy[1]['HP lost'] < .35);
 assert.ok(duck[0].wins < .6 && duck[2].wins > .7, 'the boss asks for a few levels'); assert.ok(duck[2].wins - plain.wins > .15, 'guarding and skills matter'); assert.ok(dragon[0].wins < .5 && dragon[2].wins > .7);
-// A party of two (the player and the healer from the sample) against bigger groups, everyone choosing for themselves
-function band(names, level, size = 2) {
+// A party (the player and copies of the healer from the sample), everyone playing as sensibly as above. `grows` is the project setting that toughens monsters.
+function band(names, level, size, grows) {
   const w = wren(), us = [new Self(starterItems(), { ...starterKit(), level }, skills)]; while (us.length < size) us.push(new Self(starterItems(), { ...w.kit, level }, skills, w, us[0].pool));
-  us[0].pool.effects = effects; const b = new Battle(us, names.map(of), skills, true, roll); let rounds = 0;
-  while (!b.result && rounds++ < 200) b.round(us.map(me => { if (me.down) return null; const at = b.standing.reduce((a, i) => b.foes[i].hp < b.foes[a].hp ? i : a), heal = me.known.find(s => s.kind === 'heal' && s.power && s.mp <= me.mp), weak = us.findIndex(q => !q.down && q.hp < q.stats().hp * .45); return b.standing.some(i => b.foes[i].ready) ? { do: 'guard' } : heal && weak >= 0 ? { do: 'skill', skill: heal, at: weak } : { do: 'attack', at }; }));
-  return { won: b.result === 'won', rounds, down: us.filter(q => q.down).length };
+  us[0].pool.effects = effects; const b = new Battle(us, names.map(of), skills, true, roll, grows), full = us.reduce((n, q) => n + q.stats().hp, 0); let rounds = 0;
+  while (!b.result && rounds++ < 200) b.round(us.map(me => {
+    if (me.down) return null; const up = b.standing, at = up.reduce((a, i) => b.foes[i].hp < b.foes[a].hp ? i : a), f = b.foes[at], known = me.known.filter(s => s.mp <= me.mp), heal = known.find(s => s.kind === 'heal' && s.power && !s.raises), hot = known.filter(s => s.kind === 'magic' && s.power && (s.element === f.m.weak || f.m.defense > 10)).at(-1), hard = known.find(s => s.name === 'Power slash'), weak = us.findIndex(q => !q.down && q.hp < q.stats().hp * .4), potion = me.item('Potion');
+    if (up.some(i => b.foes[i].ready)) return { do: 'guard' }; if (weak >= 0 && heal) return { do: 'skill', skill: heal, at: weak }; if (weak >= 0 && us[weak].useful(potion)) return { do: 'item', item: potion, at: weak };
+    return hot && f.hp > 10 ? { do: 'skill', skill: hot, at } : hard && f.hp > 12 ? { do: 'skill', skill: hard, at } : { do: 'attack', at };
+  }));
+  return { won: b.result === 'won', rounds, lost: 1 - us.reduce((n, q) => n + q.hp, 0) / full };
 }
-const pair = (names, level, size) => { const r = Array.from({ length: 1000 }, () => band(names, level, size)), avg = k => r.reduce((t, x) => t + x[k], 0) / r.length; return { fight: names.join(' + '), level, size: size ?? 2, wins: avg('won'), rounds: +avg('rounds').toFixed(1), fallen: +avg('down').toFixed(2) }; };
-const two = [pair(['Slime', 'Slime', 'Slime'], 2), pair(['Mushroom', 'Bat', 'Slime'], 3), pair(['The Duck'], 2), pair(['The Duck'], 3), pair(['Golem'], 7), pair(['Dragon'], 10), pair(['Dragon'], 14), pair(['Dragon'], 10, 4)];
-console.table(two); assert.ok(two[0].wins > .97 && two[1].wins > .95 && two[3].wins > .7, 'two fight better than one'); assert.ok(two[5].wins < .8, 'the dragon still bites');
+const group = (names, level) => { const run = (size, grows) => { const r = Array.from({ length: 800 }, () => band(names, level, size, grows)), avg = k => r.reduce((t, x) => t + x[k], 0) / r.length; return { wins: avg('won'), lost: avg('lost') }; }; return { fight: names.join(' + '), level, one: run(1, true), two: run(2, true), four: run(4, true), old: run(2, false) }; };
+const small = [group(['Slime'], 1), group(['Slime', 'Slime'], 1), group(['Mushroom', 'Bat'], 3), group(['Boar'], 3), group(['Skeleton'], 6)], hard = { duck2: group(['The Duck'], 2), duck3: group(['The Duck'], 3), duck4: group(['The Duck'], 4), golem: group(['Golem'], 8), dragon10: group(['Dragon'], 10), dragon14: group(['Dragon'], 14), dragon18: group(['Dragon'], 18) };
+console.table([...small, ...Object.values(hard)].map(g => ({ fight: g.fight, level: g.level, ...Object.fromEntries(['one', 'two', 'four', 'old'].map(k => [k === 'old' ? 'two, not tougher' : k, `${Math.round(g[k].wins * 100)}%, ${g[k].lost.toFixed(2)} HP`])) })));
+for (const g of small) for (const k of ['two', 'four']) assert.ok(g[k].wins > .97, `${g.fight} should be safe for ${k}`);
+assert.ok(hard.duck2.old.wins > .7 && hard.duck2.two.wins < .5, 'two people no longer walk over the boss early'); assert.ok(hard.duck3.two.wins > .7 && hard.duck3.two.wins < .97 && hard.duck3.four.wins > .7); assert.ok(hard.duck4.two.wins > .95);
+assert.ok(hard.golem.two.wins > .9); assert.ok(hard.dragon10.two.wins < .5 && hard.dragon14.two.wins < .85 && hard.dragon18.two.wins > .85 && hard.dragon18.four.wins > .85, 'the dragon still bites');
+const plainFoe = new Battle([new Self(starterItems(), starterKit(), skills)], [of('Slime')], skills, true, roll, true); assert.equal(plainFoe.foes[0].hp, of('Slime').hp, 'nothing changes for one person');
 fs.rmSync(out); console.log('balance ok');

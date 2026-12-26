@@ -22,13 +22,18 @@ export const blow = (attack: number, defense: number, power = 1) => attack <= 0 
 export const WEAK = 1.5, GUARD = 0.5, HEAVY = 2.2, CRIT = 1.6;
 /** How often monsters go for the first in the party, the second, and so on */
 export const FRONT = [4, 3, 2, 2];
+/** What each person beyond the first adds to a monster's health, and to how hard it hits */
+export const GROWS = { hp: 0.4, might: 0.1 };
+/** A monster as it is against so many people. Its magic grows as well, but that is kept with the skill, so `Battle` sees to it. */
+export const tougher = (m: Monster, people: number): Monster => people < 2 ? m : { ...m, hp: Math.round(m.hp * (1 + GROWS.hp * (people - 1))), attack: Math.round(m.attack * (1 + GROWS.might * (people - 1))) };
 const CURED = 'Cured';
 
 /** The rules of a fight, one round at a time. It draws nothing, so fights can be tried by the thousand. */
 export class Battle {
-  foes: Foe[]; readonly us: Self[]; result: Result | null = null; private tries = 0; private guarding = new Set<number>(); private effects: Effect[];
-  constructor(us: Self | Self[], list: Monster[], private skills: Skill[], readonly canRun: boolean, private roll: () => number = Math.random) {
+  foes: Foe[]; readonly us: Self[]; result: Result | null = null; private tries = 0; private guarding = new Set<number>(); private effects: Effect[]; /** How much harder their magic hits */ private might = 1;
+  constructor(us: Self | Self[], list: Monster[], private skills: Skill[], readonly canRun: boolean, private roll: () => number = Math.random, /** Monsters get tougher the more people fight */ grows = false) {
     this.us = Array.isArray(us) ? us : [us]; this.effects = this.us[0].pool.effects; list = list.slice(0, CROWD);
+    if (grows) { list = list.map(m => tougher(m, this.us.length)); this.might += GROWS.might * (this.us.length - 1); }
     this.foes = list.map((m, i) => { const same = list.filter(o => o.name === m.name); return { m, name: same.length > 1 ? `${m.name} ${'ABCD'[list.slice(0, i).filter(o => o.name === m.name).length]}` : m.name, hp: m.hp, ready: false, rested: false, ails: new Map() }; });
   }
   get standing() { return this.foes.map((f, i) => f.hp > 0 ? i : -1).filter(i => i >= 0); }
@@ -145,7 +150,7 @@ export class Battle {
       const hits = at.map(j => { const o = this.foes[j], n = s.power ? Math.min(this.spread(s.power), o.m.hp - o.hp) : 0; o.hp += n; const ill = s.cures?.filter(id => o.ails.delete(id)).length, e = this.lay(j, s); return { to: j, n, good: true, ...(e ? { effect: e.name } : ill ? { effect: CURED } : {}) }; }); beat({ text: `${f.name} uses ${s.name}.${this.tale(hits, new Map())}`, kind: 'heal', by: i, element: s.element, hits }); return;
     }
     const free = s && !s.power ? this.up.filter(j => lacks(ours(j), s)) : [], at = s?.all ? this.up : [this.prey(free.length ? free : this.up)], alone = this.us.length === 1, woke = new Map<Effect, number[]>(), wide = this.wide(i), power = this.stat(i, 'attack');
-    const hits = at.map((j): Hit => { if (s?.kind !== 'magic' && wide()) return { to: ours(j), n: 0, miss: true }; const me = this.us[j], guarded = this.guarding.has(j), n = s && !s.power ? 0 : this.spread((s?.kind === 'magic' ? s.power : blow(power, this.stat(ours(j), 'defense'), s ? s.power / 100 : big ? HEAVY : 1)) * (guarded ? GUARD : 1)); if (n) me.hurt(n); return this.after(ours(j), n, woke, s ?? undefined, { to: ours(j), n, crit: big, guarded }); });
+    const hits = at.map((j): Hit => { if (s?.kind !== 'magic' && wide()) return { to: ours(j), n: 0, miss: true }; const me = this.us[j], guarded = this.guarding.has(j), n = s && !s.power ? 0 : this.spread((s?.kind === 'magic' ? s.power * this.might : blow(power, this.stat(ours(j), 'defense'), s ? s.power / 100 : big ? HEAVY : 1)) * (guarded ? GUARD : 1)); if (n) me.hurt(n); return this.after(ours(j), n, woke, s ?? undefined, { to: ours(j), n, crit: big, guarded }); });
     const on = alone || at.length > 1 ? '' : this.us[at[0]].name;
     beat({ text: (s ? `${f.name} uses ${s.name}${on && ` on ${on}`}.` : big ? `${f.name} strikes ${on ? `${on} ` : ''}with all it has!` : `${f.name} attacks${on && ` ${on}`}.`) + this.tale(hits, woke) + this.none(s, hits), kind: s?.kind === 'magic' ? 'magic' : 'hit', by: i, element: s?.element ?? '', hits });
   }

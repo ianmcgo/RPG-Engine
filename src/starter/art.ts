@@ -62,7 +62,7 @@ function grass(p: Paint, c: number, r: number, kind: number) {
 }
 
 /** Rounded patch of path or water laid over grass: a 3 by 3 block plus the four inside corners. */
-function patch(p: Paint, c: number, r: number, water: boolean, cut = false) {
+function patch(p: Paint, c: number, r: number, water: boolean, cut = false, phase = 0) {
   const wob = (n: number) => [0, 0, 1, 1, 1, 0, 0, -1, -1, 0, 0, 1, 0, 0, -1, 0][((n % 16) + 16) % 16];
   const inside = (x: number, y: number) => {
     const l = x - 4 - wob(y), t = y - 4 - wob(x + 5), a = 43 - wob(y + 7) - x, b = 43 - wob(x) - y;
@@ -74,8 +74,9 @@ function patch(p: Paint, c: number, r: number, water: boolean, cut = false) {
   const body = (px: number, py: number, d: number, top: boolean) => {
     if (d < 0) return;
     if (water) {
-      const wave = (py % 8 === 3 && (px + (py >> 3) * 5) % 16 < 5) || (py % 8 === 4 && (px + (py >> 3) * 5 + 15) % 16 === 5);
-      p.set(px, py, d < 1 ? GRASS[0] : top && d < 4 ? (d < 3 ? PATH[0] : WATER[4]) : d < 2 ? WATER[4] : d < 4 ? WATER[3] : wave ? WATER[3] : WATER[2]);
+      // Rows of ripples slide past each other, and the foam along the shore comes and goes.
+      const row = py >> 3, x = px + row * 5 + (row % 2 ? -phase : phase) * 2 + 16, wave = (py % 8 === 3 && x % 16 < 5 - phase % 2) || (py % 8 === 4 && (x + 15) % 16 === 5);
+      p.set(px, py, d < 1 ? GRASS[0] : top && d < 4 ? (d < 3 ? PATH[0] : WATER[4]) : d < 2 + phase * .6 ? WATER[4] : d < 4 + phase * .5 ? WATER[3] : wave ? WATER[3] : WATER[2]);
     } else p.set(px, py, d < 1 ? PATH[0] : d < 2 ? PATH[1] : hash(px % 16 >> 1, py % 16, 3) > 0.94 ? PATH[1] : hash(px % 16, py % 16, 9) > 0.96 ? PATH[3] : PATH[2]);
   };
   if (!cut) for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) grass(p, c + i, r + j, 0);
@@ -261,3 +262,8 @@ export function drawPeople(): Paint {
   return p;
 }
 export { Paint };
+
+/** Where the water is on the starter sheet, in tiles */
+export const WAVES = { c: 5, r: 1, w: 5, h: 3, frames: 3, ms: 520 };
+/** The starter water at a later moment, with nothing around it */
+export function drawWaves(phase: number, cut = false): Paint { const p = new Paint(COLS * TILE, ROWS * TILE); patch(p, WAVES.c, WAVES.r, true, cut, phase); return p; }

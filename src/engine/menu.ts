@@ -3,7 +3,7 @@ import type { Game, Saved } from './play';
 import { roam } from './keys';
 import { does } from './shop';
 import { PARTY } from './party';
-import { Item, Self, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stats, needed, TOP } from './items';
+import { Item, Self, acts, treats, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stats, needed, TOP } from './items';
 
 export interface MenuHost {
   root: HTMLElement; game(): Game | null; icon(n: number): HTMLElement; face(look: number): HTMLElement; sound(kind: string): void;
@@ -50,11 +50,14 @@ export function gameMenu(host: MenuHost) {
     if (!list.length) return [make('p', 'none', 'Nothing in the bag.')];
     if (!list.some(([i]) => i.id === picked)) picked = null;
     const now = picked === null ? null : me.item(picked)!;
-    const rows = list.map(([i, n]) => { const b = row(i, i.name, `×${n}`, () => { picked = i.id; draw(i.kind === 'key' ? `[data-k="i${i.id}"]` : '.act'); }, i.id === picked); b.dataset.k = 'i' + i.id; return b; });
-    const act = now && now.kind !== 'key' ? button('act', () => { if (now.kind === 'gear') { me.wear(now.slot, now.id); host.sound('blip'); picked = null; draw('.row'); } else if (me.use(now)) { host.sound('good'); draw('.act'); } else { host.sound('bad'); } }, now.kind === 'gear' ? 'Wear it' : me.useful(now) ? 'Use it' : 'No need now') : null;
-    if (act && now!.kind === 'use') act.disabled = !me.useful(now!);
+    const rows = list.map(([i, n]) => { const b = row(i, i.name, `×${n}`, () => { picked = i.id; draw(i.kind === 'key' && !acts(i) ? `[data-k="i${i.id}"]` : '.act'); }, i.id === picked); b.dataset.k = 'i' + i.id; return b; });
+    /** Uses it, and then closes the menu if that starts something. */
+    const use = (q: Self, focus: string) => { const i = now!, runs = acts(i); if (i.kind === 'use' && !q.use(i, runs)) { host.sound('bad'); return; } host.sound('good'); if (runs) { shut(); g.useItem(i); } else draw(focus); };
+    const able = (q: Self) => acts(now!) || q.useful(now!);
+    const act = now && (now.kind !== 'key' || acts(now)) ? button('act', () => { if (now.kind === 'gear') { me.wear(now.slot, now.id); host.sound('blip'); picked = null; draw('.row'); } else use(me, '.act'); }, now.kind === 'gear' ? 'Wear it' : able(me) ? 'Use it' : 'No need now') : null;
+    if (act && now!.kind === 'use') act.disabled = !able(me);
     const folk = g.party.all, health = (q: Self) => { const t = q.stats(); const ill = q.state.filter(e => now!.cures?.includes(e.id)); return ill.length ? listed(ill.map(e => e.name)) : !now!.hp && now!.mp ? `${q.mp}/${t.mp} MP` : `${q.hp}/${t.hp} HP`; };
-    const all = folk.length > 1 && act ? now!.kind === 'gear' ? forWhom(folk, () => true, q => { q.wear(now!.slot, now!.id); host.sound('blip'); told = `${q.name} wears it now.`; picked = null; draw('.row'); }, q => STATS.filter(s => q.stats({ ...q.worn, [now!.slot]: now!.id })[s] !== q.stats()[s]).map(s => `${STAT_NAMES[s]} ${signed(q.stats({ ...q.worn, [now!.slot]: now!.id })[s] - q.stats()[s])}`).join(', ') || 'No change') : forWhom(folk, q => q.useful(now!), q => { const k = `[data-k="w${folk.indexOf(q)}"]`; if (q.use(now!)) { host.sound('good'); draw(k + ',.act'); } }, health) : null;
+    const all = folk.length > 1 && act && (now!.kind === 'gear' || treats(now!)) ? now!.kind === 'gear' ? forWhom(folk, () => true, q => { q.wear(now!.slot, now!.id); host.sound('blip'); told = `${q.name} wears it now.`; picked = null; draw('.row'); }, q => STATS.filter(s => q.stats({ ...q.worn, [now!.slot]: now!.id })[s] !== q.stats()[s]).map(s => `${STAT_NAMES[s]} ${signed(q.stats({ ...q.worn, [now!.slot]: now!.id })[s] - q.stats()[s])}`).join(', ') || 'No change') : forWhom(folk, able, q => use(q, `[data-k="w${folk.indexOf(q)}"],.act`), health) : null;
     return [make('div', 'list', ...rows), now ? about(now, ...(all ? [make('p', 'does', now.kind === 'gear' ? 'Who wears it?' : 'Who gets it?'), all] : act ? [act] : [])) : make('div', 'about', make('p', 'does', 'Pick something to see what it does.'))];
   }
   /** Stats now, and what they would become. */

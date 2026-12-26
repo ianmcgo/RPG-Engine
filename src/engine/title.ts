@@ -50,7 +50,7 @@ export function titleScreen(host: TitleHost) {
       const least = Math.max(w / map.w, h / map.h), cell = Math.max(16, Math.round(Math.min(w / 13, h / 11) / 16) * 16, least <= 160 * dpr ? Math.ceil(least / 16) * 16 : 0), t = calm() ? 0 : (now - from) / 1000, sets = new Map(p.tilesets.map(q => [q.id, q])), here = map.id === p.hero.map ? p.hero : { x: map.w / 2, y: map.h / 2 };
       const drift = (at: number, room: number, seen: number, speed: number) => { const free = room - seen; if (free <= 0) return Math.round(free / 2); const a = Math.asin(Math.max(-1, Math.min(1, (at * cell - seen / 2) / free * 2 - 1))); return Math.round(free * (.5 + .5 * Math.sin(a + t * speed))); };
       const x = drift(here.x, map.w * cell, w, .045), y = drift(here.y, map.h * cell, h, .032);
-      view.draw(ctx, w, h, x, y, cell, () => { for (const e of [...map!.events].sort((a, b) => a.y - b.y)) { if (e.when.length) continue; const ex = e.x * cell - x, ey = e.y * cell - y; if (e.tile) host.art.tile(ctx, sets, e.tile, ex, ey, cell); else if (e.look >= 0) host.art.person(ctx, e.look, e.dir, 1, ex, ey, cell); } });
+      view.clock = t; view.draw(ctx, w, h, x, y, cell, () => { for (const e of [...map!.events].sort((a, b) => a.y - b.y)) { if (e.when.length) continue; const ex = e.x * cell - x, ey = e.y * cell - y; if (e.tile) host.art.tile(ctx, sets, e.tile, ex, ey, cell, t); else if (e.look >= 0) host.art.person(ctx, e.look, e.dir, 1, ex, ey, cell); } });
     }
     if (rolling) { up += dt * (hurry ? 260 : 46); roll.style.transform = `translateY(${-up}px)`; if (up > roll.offsetHeight + host.root.clientHeight * .9) last_words(); }
   }

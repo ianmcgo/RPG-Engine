@@ -25,11 +25,14 @@ const ARROWS: [string, string, string][] = [['l', 'Left', 'M19 12H5M11 6l-6 6 6 
 const UP = 'M12 19V5M6 11l6-6 6 6', DOWN = 'M12 5v14M6 13l6 6 6-6', COPY = 'M9 9h11v11H9zM5 15H4V4h11v1', BIN = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', PASTE = 'M8 5H5v16h14V5h-3M8 3h8v4H8z';
 let clip: Step[] = [], seq = 0;
 
+export interface UsedItem { name: string; keeps: boolean; back(): void }
 export function eventEditor(host: Host) {
   let who: GameEvent | Hero | null = null, open: Step | null = null, pane: HTMLElement;
+  /** Set while the steps belong to an item, which has no place on a map and no looks */
+  let used: UsedItem | null = null;
   const key = (extra: string) => `ev${(who as GameEvent)?.id ?? 'hero'}-${host.map().id}-${extra}`;
   /** Draws the whole panel again after steps are added, moved or removed, keeping the place. */
-  const again = (focus?: Step) => { const top = pane.scrollTop; draw(pane, who); pane.scrollTop = top; if (focus) { const c = pane.querySelector<HTMLElement>(`[data-step="${ids.get(focus)}"]`); c?.scrollIntoView({ block: 'nearest' }); (c?.querySelector<HTMLElement>('textarea,input,select') ?? c)?.focus(); } };
+  const again = (focus?: Step) => { const top = pane.scrollTop; draw(pane, who, used); pane.scrollTop = top; if (focus) { const c = pane.querySelector<HTMLElement>(`[data-step="${ids.get(focus)}"]`); c?.scrollIntoView({ block: 'nearest' }); (c?.querySelector<HTMLElement>('textarea,input,select') ?? c)?.focus(); } };
   const ids = new WeakMap<Step, number>(), idOf = (s: Step) => { let n = ids.get(s); if (!n) ids.set(s, n = ++seq); return n; };
   const change = (fn: () => void) => { host.edit(fn); };
 
@@ -98,7 +101,7 @@ export function eventEditor(host: Host) {
         const i = el('input', { type: 'text', value: s[f.key] ?? '', maxLength: 40 }); i.oninput = () => host.edit(() => put(i.value), merge); return lab(i); }
       case 'switch': case 'number': return [nameBox(f.kind, String(s[f.key] ?? ''), put, merge, f.label)];
       case 'value': return lab(valueBox(s[f.key], put, merge, f.label, f.min, f.max));
-      case 'pick': return [picker(f.from!, s[f.key], v => { change(() => put(v)); if (STEPS[s.do].fields.some(q => q.only || q.kind === 'effect')) again(s); }, f.label)];
+      case 'pick': return [picker(used ? f.from!.filter(o => o[0] !== 'this') : f.from!, s[f.key], v => { change(() => put(v)); if (STEPS[s.do].fields.some(q => q.only || q.kind === 'effect')) again(s); }, f.label)];
       case 'look': return [looks(Number(s[f.key]), n => { change(() => put(n)); again(); })];
       case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
       case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
@@ -116,6 +119,7 @@ export function eventEditor(host: Host) {
       case 'place': {
         const to = s[f.key] as { map: number; x: number; y: number } | null, m = to && host.p().maps.find(q => q.id === to.map), ev = who as GameEvent;
         const out: Node[] = [el('button', { type: 'button', className: 'soft wide', textContent: m ? `${m.name} (${to!.x + 1}, ${to!.y + 1})` : to ? 'That map was deleted. Pick again' : 'Pick the spot', onclick: () => host.pickPlace(m ? to : null, v => { change(() => put(v)); again(s); }) })];
+        if (used) return out;
         if (!m) out.push(el('button', { type: 'button', className: 'soft wide', textContent: 'Make a new room for it', onclick: () => host.makeRoom(ev, s) }));
         else if (!m.events.some(e => e.steps.some(q => q.do === 'go' && (q.to as { map: number } | null)?.map === host.map().id))) out.push(el('button', { type: 'button', className: 'soft wide', textContent: 'Add the way back', onclick: () => host.wayBack(ev, to!) }));
         return out;
@@ -148,21 +152,25 @@ export function eventEditor(host: Host) {
     const box = el('input', { type: 'text', placeholder: 'Type a line, or a step like “if” or “walk”', 'aria-label': 'Add a step', autocomplete: 'off' }), menu = el('div', { className: 'menu', hidden: true });
     let at = 0, hits: [string, () => Step][] = [];
     const find = () => {
-      const q = box.value.trim().toLowerCase(), all = Object.entries(STEPS).filter(([, d]) => !d.off);
+      const q = box.value.trim().toLowerCase(), all = Object.entries(STEPS).filter(([k, d]) => !d.off && !(used && k === 'remove'));
       const good = (label: string, words: string) => label.toLowerCase().startsWith(q) ? 2 : q.length > 1 && words.split(' ').some(w => w.startsWith(q)) ? 1 : 0;
       hits = all.map(([k, d]) => [good(d.label, d.words), k, d] as const).filter(h => h[0] && !(q && h[1] === 'say')).sort((a, b) => b[0] - a[0]).map(([, , d]) => [d.label, d.make] as [string, () => Step]);
       if (q) hits.push([`Say “${box.value.trim()}”`, () => ({ do: 'say', text: box.value.trim() })]);
       at = Math.min(at, hits.length - 1); show();
     };
-    const add = (make: () => Step) => { const s = make(); change(() => { list.push(s); }); open = null; again(s); if (s.do === 'say' && s.text) { const c = pane.querySelector<HTMLElement>(`[data-step="${ids.get(s)}"]`)?.parentElement?.querySelector<HTMLInputElement>(':scope>.add input'); c?.focus({ preventScroll: true }); c?.scrollIntoView({ block: 'nearest' }); } };
+    const add = (make: () => Step) => { const s = make(); if (used && s.who === 'this') s.who = 'player'; change(() => { list.push(s); }); open = null; again(s); if (s.do === 'say' && s.text) { const c = pane.querySelector<HTMLElement>(`[data-step="${ids.get(s)}"]`)?.parentElement?.querySelector<HTMLInputElement>(':scope>.add input'); c?.focus({ preventScroll: true }); c?.scrollIntoView({ block: 'nearest' }); } };
     const show = () => { menu.hidden = !hits.length; menu.replaceChildren(...hits.map(([t, make], i) => el('button', { type: 'button', textContent: t, className: i === at ? 'at' : '', onpointerdown: (e: Event) => e.preventDefault(), onclick: () => add(make) }))); };
     box.oninput = () => { at = 0; find(); }; box.onfocus = () => { at = 0; find(); if (innerWidth < 701) box.scrollIntoView({ block: 'start' }); }; box.onblur = () => { menu.hidden = true; };
     box.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowUp' ? hits.length - 1 : 1)) % Math.max(1, hits.length); show(); } if (e.key === 'Enter' && hits[at] && box.value.trim()) { e.preventDefault(); add(hits[at][1]); } if (e.key === 'Escape') box.blur(); };
     return el('div', { className: 'add' }, el('div', { className: 'answer' }, box, ...(clip.length ? [iconButton('Paste step', PASTE, () => { const c = structuredClone(clip); change(() => { list.push(...c); }); again(c[0]); })] : [])), menu);
   }
 
-  function draw(into: HTMLElement, target: GameEvent | Hero | null) {
-    if (target !== who) open = null; who = target; pane = into;
+  function draw(into: HTMLElement, target: GameEvent | Hero | null, item: UsedItem | null = null) {
+    if (target !== who) open = null; who = target; pane = into; used = item;
+    if (used && who) {
+      pane.replaceChildren(el('div', { className: 'answer' }, el('h3', { textContent: `When ${used.name} is used` }), el('button', { type: 'button', className: 'soft', textContent: 'Back to item', onclick: used.back })),
+        el('p', { className: 'help flat', textContent: `The menu closes and this happens. ${used.keeps ? 'The player keeps it.' : 'It is used up.'} It does not run in a fight.` }), stepList((who as GameEvent).steps)); return;
+    }
     if (!who) { pane.replaceChildren(el('p', { className: 'help', textContent: 'Tap someone or something on the map to edit it. Tap an empty square to add a person, sign, chest or door there.' })); return; }
     pane.replaceChildren();
     const title = el('input', { id: 'pname', type: 'text', value: who.name, maxLength: 40 }); title.oninput = () => host.edit(() => { who!.name = title.value; }, key('name'));

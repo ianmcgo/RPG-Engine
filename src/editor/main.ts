@@ -6,6 +6,8 @@ import type { Game, Start, Saved } from '../engine/play';
 import { upgrade, blankProject, sampleProject, newMap, newEvent, Kind, CHEST } from '../starter/sample';
 import { detect, guessSolid, tileCount, Grid, Pixels } from './detect';
 import { edgeFinder } from './joins';
+import { moveFinder, moveSheet } from './moves';
+import { joinSize, moveOf } from '../engine/moves';
 import { findObjects } from './objects';
 import { eventEditor } from './events';
 import { variableScreens, known } from './variables';
@@ -94,14 +96,14 @@ const pictures: string[] = [], picture = (url: string) => { const n = pictures.i
 /** Small settings (characters, tilesets, name) are undone by keeping a copy from before and after. */
 function edit(fn: () => void, merge = '') {
   // Pictures stay out of the copies and leave a number behind, because they are long.
-  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, friends: p.friends, trail: p.trail, skills: p.skills, effects: p.effects, vars: p.vars, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
+  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, friends: p.friends, trail: p.trail, grows: p.grows, skills: p.skills, effects: p.effects, vars: p.vars, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
   const images = new Map(p.tilesets.map(t => [t.id, t.image]));
   const before = snap(); fn(); p.tilesets.forEach(t => images.set(t.id, t.image)); let after = snap();
   if (before === after) return;
   art.beasts(p);
   const back = (s: string) => {
     const d = JSON.parse(s); d.tilesets.forEach((t: Tileset) => { t.image = images.get(t.id)!; });
-    p.name = d.name; p.hero = d.hero; p.items = d.items; p.friends = d.friends; if (d.trail === false) p.trail = false; else delete p.trail; p.skills = d.skills; p.effects = d.effects; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; if (q.music === undefined) delete mine.music; else mine.music = q.music; } }
+    p.name = d.name; p.hero = d.hero; p.items = d.items; p.friends = d.friends; if (d.trail === false) p.trail = false; else delete p.trail; if (d.grows === false) p.grows = false; else delete p.grows; p.skills = d.skills; p.effects = d.effects; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; if (q.music === undefined) delete mine.music; else mine.music = q.music; } }
     p.music = d.music; p.clips = d.clips.map((c: { data: number }) => ({ ...c, data: pictures[c.data] }));
     chosen = chosen && ('id' in chosen ? m.events.find(c => c.id === (chosen as GameEvent).id) ?? null : p.hero); art.joins(p); if (!tileset()) current = p.tilesets[0].id; view.refresh(); drawAll();
   };
@@ -123,7 +125,7 @@ async function use(next: Project) {
   if (next.tame) { next.monsters = starterMonsters(); next.skills = starterSkills(); delete next.tame; }
   if (next.mute) { scoreMaps(next); delete next.mute; }
   if (next.sober) { if (!next.effects.length) next.effects = starterEffects(); delete next.sober; }
-  next.plugins = tidy(next.plugins);
+  using = null; next.plugins = tidy(next.plugins);
   await art.all(next); p = next; syncSteps(p); past.length = future.length = 0; current = p.tilesets[0].id; stamp = { set: current, c: 0, r: 0, w: 1, h: 1 };
   m = p.maps.find(q => q.id === p.hero.map) ?? p.maps[0]; places.clear(); open(m, true); changed();
 }
@@ -328,7 +330,7 @@ function drawPal() {
   if (!room) return;
   palCell = Math.max(24, Math.min(48, Math.floor(room / t.cols)));
   const s = Math.max(1, Math.round(palCell * dpr)), sel = stamp.set === t.id && !stamp.join && !stamp.clip;
-  drawBrushes();
+  drawBrushes(); const mark = movable(), chip = $('moving'); chip.hidden = !mark || editWalls; if (mark) chip.textContent = moveOf(t, mark[1] * t.cols + mark[0]) ? 'Edit movement' : 'Make it move';
   pal.width = t.cols * s; pal.height = t.rows * s; pal.style.width = t.cols * s / dpr + 'px'; pal.style.height = t.rows * s / dpr + 'px'; palCell = s / dpr;
   const ctx = pal.getContext('2d')!; ctx.imageSmoothingEnabled = s < t.tw;
   for (let r = 0; r < t.rows; r++) for (let c = 0; c < t.cols; c++) ctx.drawImage(img, t.margin + c * (t.tw + t.gap), t.margin + r * (t.th + t.gap), t.tw, t.th, c * s, r * s, s, s);
@@ -339,6 +341,13 @@ function drawPal() {
     for (const n of t.over) { ctx.fillStyle = 'rgba(40,120,230,.42)'; const x = n % t.cols * s, y = Math.floor(n / t.cols) * s; ctx.fillRect(x, y, s, s); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(x + o, y + s / 2); ctx.lineTo(x + s / 2, y + o); ctx.lineTo(x + o + q, y + s / 2); ctx.stroke(); }
   } else if (sel) { ctx.lineWidth = 3 * dpr; ctx.strokeStyle = '#1c1433'; ctx.strokeRect(stamp.c * s + dpr, stamp.r * s + dpr, stamp.w * s - 2 * dpr, stamp.h * s - 2 * dpr); ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = '#ffdf7a'; ctx.strokeRect(stamp.c * s + dpr, stamp.r * s + dpr, stamp.w * s - 2 * dpr, stamp.h * s - 2 * dpr); }
 }
+/** The block of tiles in hand, if it can be made to move. The starter water does so by itself. */
+function movable(): [number, number, number, number] | null {
+  const t = tileset(); if (t.image === 'starter' || stamp.clip) return null;
+  if (stamp.join) { const j = p.tilesets.find(q => q.id === stamp.join)?.join; return j?.from === t.id ? [j.c, j.r, ...joinSize(j)] : null; }
+  return stamp.set === t.id ? [stamp.c, stamp.r, stamp.w, stamp.h] : null;
+}
+$('moving').onclick = () => { const mark = movable(); if (mark) moveSheet({ p: () => p, dlg, edit, sheet: t => art.sheets.get(t.id)!, pixels, done: text => { art.joins(p); view.refresh(); drawPal(); dirty = true; say(text); } }, current, mark, !!stamp.join); };
 /** Brushes that join up by themselves, and whatever was copied from the map. */
 function drawBrushes() {
   // Only the ones cut from the sheet that is open below, plus whichever is in hand.
@@ -391,7 +400,7 @@ pal.addEventListener('pointerup', e => {
   }
   if (from && (at[0] !== from[0] || at[1] !== from[1])) { select(from, at); }
   else {
-    const edge = wholeObjects && p.tilesets.find(({ join: j }) => j?.from === t.id && at[0] >= j.c && at[0] < j.c + (j.kind === '3x3' ? 3 : j.kind === '2x3' ? 2 : 4) && at[1] >= j.r && at[1] < j.r + (j.kind === 'row' ? 1 : 3)); if (edge) { pickJoin(edge.id); return; }
+    const edge = wholeObjects && p.tilesets.find(({ join: j }) => j?.from === t.id && at[0] >= j.c && at[0] < j.c + joinSize(j)[0] && at[1] >= j.r && at[1] < j.r + joinSize(j)[1]); if (edge) { pickJoin(edge.id); return; }
     const o = wholeObjects && t.objects.find(([c, r, w, h]) => at[0] >= c && at[0] < c + w && at[1] >= r && at[1] < r + h); if (o) stamp = { set: t.id, c: o[0], r: o[1], w: o[2], h: o[3] }; else select(at, at); drawPal(); }
   if (!['paint', 'box', 'fill'].includes(tool)) setTool('paint');
 });
@@ -400,7 +409,7 @@ pal.addEventListener('pointerup', e => {
 type Spot = { map: number; x: number; y: number };
 const itemIcon = (n: number) => { const c = el('canvas', { width: 16, height: 16, className: 'pic', 'aria-hidden': 'true' }); c.getContext('2d')!.drawImage(art.icons, n * 16, 0, 16, 16, 0, 0, 16, 16); return c; };
 const effects = effectScreens({ p: () => p, dlg, edit, back: () => projectSheet() });
-const items = itemScreens({ effects, p: () => p, dlg, edit, icon: itemIcon, back: () => projectSheet(), redraw: () => drawPerson() });
+const items = itemScreens({ steps: itemSteps, effects, p: () => p, dlg, edit, icon: itemIcon, back: () => projectSheet(), redraw: () => drawPerson() });
 const friends = friendScreens({ p: () => p, dlg, edit, back: () => projectSheet(), people: art.people, kit: items.kit });
 const beast = (id: number, size = 44) => { const q = p.monsters.find(o => o.id === id); return q ? portrait(art.pic(q), size) : el('span'); };
 const monsters = monsterScreens({ effects, p: () => p, dlg, edit, pic: q => art.pic(q), back: () => projectSheet(), say, ready: q => art.beasts({ ...p, monsters: [...p.monsters, q] }), fight: tryFight });
@@ -419,14 +428,19 @@ const events = eventEditor({
   copy: ev => { copied = structuredClone(ev); say('Copied. Tap an empty square, then Paste.'); choose(null); },
 });
 let copied: GameEvent | null = null;
-function choose(c: GameEvent | Hero | null, at: [number, number] | null = null) { chosen = c; spare = c ? null : at; drawPerson(); dirty = true;
+/** The item whose steps are open in the Events panel, and a stand-in event that holds them there */
+let using: { id: number; ev: GameEvent } | null = null;
+function itemSteps(id: number) { close(); setTool('people'); choose(null); using = { id, ev: newEvent(-id, '', 0, 0) }; drawPerson(); say('Add what should happen. Tap Back to item when you are done.'); }
+function choose(c: GameEvent | Hero | null, at: [number, number] | null = null) { using = null; chosen = c; spare = c ? null : at; drawPerson(); dirty = true;
   // The panel may have just covered it on a phone.
   const to = c ?? (at && { x: at[0], y: at[1] }); if (!to) return; const x = (to.x + .5) * cell - cam.x, y = (to.y + .5) * cell - cam.y, w = map.clientWidth * devicePixelRatio, h = map.clientHeight * devicePixelRatio, pad = cell * 1.5;
   if (x < cell || y < pad || x > w - cell || y > h - cell) { cam.x += x - w / 2; cam.y += y - h / 2; clampCam(); }
 }
 function drawPerson() {
-  const pane = $('personPane'), on = tool === 'people'; $('tilesPane').hidden = on; pane.hidden = !on; $('app').classList.toggle('events', on && !!(chosen || spare));
+  const item = using && p.items.find(i => i.id === using!.id && i.kind !== 'gear'); if (!item || tool !== 'people') using = null;
+  const pane = $('personPane'), on = tool === 'people'; $('tilesPane').hidden = on; pane.hidden = !on; $('app').classList.toggle('events', on && !!(chosen || spare || using));
   if (!on) { drawPal(); return; }
+  if (using && item) { using.ev.steps = item.steps ??= []; events.draw(pane, using.ev, { name: item.name, keeps: item.kind === 'key', back: () => { choose(null); items.detail(item.id, items.list); dlg.showModal(); } }); return; }
   if (chosen || !spare) { events.draw(pane, chosen); return; }
   // An empty square: offer the usual things, already filled in.
   const [x, y] = spare, add = (name: string, more: Partial<GameEvent>) => { const ev = newEvent(nextId(m.events), name, x, y, more); edit(() => { m.events.push(ev); }); choose(ev); };
@@ -516,9 +530,10 @@ async function importImage(file: File) {
   const addBtn = el('button', { className: 'go', textContent: 'Add tileset', onclick: async () => {
     const n = tileCount(g, w, h), id = Math.max(...p.tilesets.map(t => t.id)) + 1;
     const t: Tileset = { id, name: file.name.replace(/\.[^.]+$/, '').slice(0, 40), image: url, tw: g.tw, th: g.th, margin: g.margin, gap: g.gap, cols: n.cols, rows: n.rows, solid: guessSolid(px, g), over: [], objects: findObjects(px, g) };
-    await art.add(t); const found = edgeFinder(px, g).all().map((f, i) => joinSet(id + 1 + i, `${t.name.slice(0, 14)} ${i + 1}`, t, { from: id, ...f }));
+    const film = moveFinder(px, g), a1 = /(?:^|[^a-z0-9])A1(?:[^0-9]|$)/i.test(file.name) ? film.a1() : null, edges = a1 ?? film.group(edgeFinder(px, g).all()); if (edges.moves.length) t.moves = edges.moves; if (a1) t.solid = a1.solid;
+    await art.add(t); const found = edges.found.map((f, i) => joinSet(id + 1 + i, `${t.name.slice(0, 14)} ${i + 1}`, t, { from: id, ...f }));
     edit(() => { p.tilesets.push(t, ...found); }); art.joins(p); view.refresh(); current = id; stamp = firstTile();
-    close(); setTool('paint'); drawAll(); say(`${t.name} is ready to paint with.${t.solid.length ? ' Check Edit walls, because walls are only a first guess.' : ''}${found.length ? ` ${found.length} ${found.length === 1 ? 'set' : 'sets'} of edges should join up.` : ''}`);
+    close(); setTool('paint'); drawAll(); say(`${t.name} is ready to paint with.${t.solid.length ? ' Check Edit walls, because walls are only a first guess.' : ''}${found.length ? ` ${found.length} ${found.length === 1 ? 'set' : 'sets'} of edges should join up.` : ''}${edges.moves.length ? ` ${edges.moves.length === 1 ? 'One of them moves' : `${edges.moves.length} of them move`} when you play.` : ''}`);
   } });
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: found.sure ? 'Tileset ready' : 'Which one looks right?' }),
     el('p', { textContent: found.sure ? 'The lines should sit exactly between the tiles.' : 'This image could be cut more than one way. Pick the preview where each square holds one whole tile.' }),
@@ -570,7 +585,7 @@ const plugins = pluginScreens({
     const c = { merge, next: list, undo: () => set(was), redo: () => set(c.next) }; did(c);
   },
 });
-const variables = variableScreens({ p: () => p, dlg, edit, back: projectSheet, goTo(q, ev) { close(); show(q.id); setTool('people'); choose(ev); cam = { x: Math.round((ev.x + .5) * cell - map.width / 2), y: Math.round((ev.y + .5) * cell - map.height / 2) }; clampCam(); dirty = true; } });
+const variables = variableScreens({ p: () => p, dlg, edit, back: projectSheet, goTo(q, ev) { close(); show(q.id); setTool('people'); choose(ev); cam = { x: Math.round((ev.x + .5) * cell - map.width / 2), y: Math.round((ev.y + .5) * cell - map.height / 2) }; clampCam(); dirty = true; }, goToItem: i => itemSteps(i.id) });
 const music = musicScreens({ p: () => p, dlg, edit, back: projectSheet, player: () => shell.music });
 /** Maps first, because that is what this is opened for most. */
 function projectSheet() {
