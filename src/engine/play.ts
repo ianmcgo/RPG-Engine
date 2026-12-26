@@ -182,6 +182,8 @@ export class Game implements Play {
   // ---- Plugins
   private get frozen() { return this.runners.some(r => r.frozen); }
   private key(k: string, down: boolean) { for (const r of this.runners) for (const [id, b] of Object.entries(r.buttons)) if (b.key && b.key === k) this.button(r.id, id, down); }
+  /** The keys that plugin buttons ask for */
+  get keys() { const all = new Map<string, string>(); for (const r of this.runners) for (const b of Object.values(r.buttons)) if (b.key) all.set(b.key, all.has(b.key) ? `${all.get(b.key)}, ${b.label}` : b.label); return [...all].map(([key, label]) => ({ key, label })); }
   /** A plugin's button was pressed or let go. */
   button(plugin: number, id: string, down: boolean) {
     const r = this.runners.find(q => q.id === plugin), k = `${plugin}.${id}`; if (!r || down === !!this.heldButtons[k]) return;

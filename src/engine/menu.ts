@@ -2,15 +2,17 @@ import { explain, listed, mark } from './effects';
 import type { Game, Saved } from './play';
 import { roam } from './keys';
 import { PAGES } from './rules';
+import { settingsPage } from './settings';
+import type { Controls } from './input';
 import { does } from './shop';
 import { PARTY } from './party';
 import { Item, Self, acts, treats, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stats, needed, TOP } from './items';
 
 export interface MenuHost {
   root: HTMLElement; game(): Game | null; icon(n: number): HTMLElement; face(look: number): HTMLElement; sound(kind: string): void;
-  saves(): Promise<(Saved | null)[]>; save(slot: number, s: Saved): Promise<boolean>; load(s: Saved): void; closed(): void; /** Leaves the game for the title screen */ quit(): void;
+  saves(): Promise<(Saved | null)[]>; save(slot: number, s: Saved): Promise<boolean>; load(s: Saved): void; closed(): void; input: Controls; /** Leaves the game for the title screen */ quit(): void;
 }
-type Tab = 'items' | 'equip' | 'status' | 'party' | 'save' | 'quit';
+type Tab = 'items' | 'equip' | 'status' | 'party' | 'settings' | 'save' | 'quit';
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 const span = (cls: string, text: string) => make('span', cls, text);
 export const clock = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}`;
@@ -24,9 +26,12 @@ export function gameMenu(host: MenuHost) {
   let done: (() => void) | null = null;
   const off = (g: Game, k: string) => g.rules.hide.includes(k);
   /** The pages there are now. Without Save, going back to the title needs a page of its own. */
-  const tabs = (g: Game): [Tab, string][] => done ? [['save', 'Save']] : [...PAGES.filter(([k]) => !off(g, k) && (k !== 'party' || g.party.all.length > 2)) as [Tab, string][], g.rules.save === 'any' || g.rules.save === 'maps' ? ['save', 'Save'] : ['quit', 'Quit']];
+  const tabs = (g: Game): [Tab, string][] => done ? [['save', 'Save']] : [...PAGES.filter(([k]) => !off(g, k) && k !== 'settings' && (k !== 'party' || g.party.all.length > 2)) as [Tab, string][], g.rules.save === 'any' || g.rules.save === 'maps' ? ['save', 'Save'] : ['quit', 'Quit'], ...(off(g, 'settings') ? [] : [['settings', 'Settings'] as [Tab, string]])];
   const cmds = make('div', 'cmds'), side = make('div', 'side'), body = make('div', 'body'), box = make('div', 'box', make('div', 'left', cmds, side), body);
   host.root.append(box); host.root.hidden = true;
+  const settings = settingsPage({ input: host.input, sound: host.sound, redraw: k => { if (open && tab === 'settings') draw(`[data-k="${k}"]`); } });
+  /** Something outside the menu changed what Settings shows. */
+  const fresh = () => { if (open && tab === 'settings') draw(host.root.contains(document.activeElement) ? `[data-k="${(document.activeElement as HTMLElement).dataset.k}"]` : undefined); }; for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, fresh);
   const button = (cls: string, fn: () => void, ...kids: (Node | string)[]) => { const b = make('button', cls, ...kids); b.type = 'button'; b.onclick = fn; return b; };
   const bar = (name: string, now: number, most: number, cls: string) => { const fill = make('i'); fill.style.width = `${most ? Math.max(0, Math.min(100, now / most * 100)) : 0}%`; return make('div', 'bar ' + cls, span('', name), make('div', 'track', fill), span('num', `${now}/${most}`)); };
   const signed = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n);
@@ -45,7 +50,7 @@ export function gameMenu(host: MenuHost) {
     side.replaceChildren(...(folk.length > 1 ? who || level || see('hp') || see('mp') ? [make('div', 'all', ...folk.slice(0, PARTY).map(q => make('div', '', make('div', 'title', make('b', '', q.name), ...marks(q), ...(level ? [span('', `Lv ${q.level}`)] : [])), ...bars(q))))] : [] : [...(who || level ? [make('div', 'who', ...(who ? [host.face(g.hero.look)] : []), make('div', '', ...(who ? [make('b', '', g.name)] : []), ...(level ? [span('', `Level ${me.level}`)] : []), ...marks(me)))] : marks(me)), ...bars(me)]),
       make('dl', '', ...([...(money ? [[money[0], String(money[1])]] : []), ...(see('place') ? [['Place', g.map.name]] : []), ...(see('time') ? [['Time', clock(g.time)]] : [])] as [string, string][]).flatMap(([a, b]) => [make('dt', '', a), make('dd', '', b)])));
     if (!side.lastElementChild!.childElementCount) side.lastElementChild!.remove(); side.hidden = off(g, 'panel') || !side.childElementCount;
-    body.replaceChildren(...({ items: drawItems, equip: drawEquip, status: drawStatus, party: drawParty, save: drawSave, quit: () => [quit()] })[tab](g)); body.scrollTop = top;
+    body.replaceChildren(...({ items: drawItems, equip: drawEquip, status: drawStatus, party: drawParty, settings: settings.draw, save: drawSave, quit: () => [quit()] })[tab](g)); body.scrollTop = top;
     if (focus) (host.root.querySelector<HTMLElement>(`:is(${focus}):not(:disabled)`) ?? body.querySelector<HTMLElement>('.row.on') ?? body.querySelector<HTMLElement>('button') ?? cmds.querySelector<HTMLElement>('.on'))?.focus({ preventScroll: true });
   }
   /** Buttons to choose whose page this is. A party of one needs none. */
@@ -109,8 +114,8 @@ export function gameMenu(host: MenuHost) {
       return make('div', 'slot', make('div', '', make('b', '', s ? off(g, 'level') ? s.place : `${s.place}, level ${s.level}` : `Slot ${n + 1} is empty`), span('', s ? `${clock(s.time)} played, ${when(s)}` : '')), ...(s ? [button('act', () => { host.sound('open'); shut(); host.load(s); }, 'Load')] : []), ...(may ? [put] : []));
     })), make('p', 'does', told || (may ? 'Saves are kept in this browser.' : 'You can’t save here.')), ...(done ? [] : [quit()])];
   }
-  function go(k: Tab) { tab = k; curing = moving = 0; slot = null; picked = null; sure = -1; told = ''; body.scrollTop = 0; host.sound('blip'); draw(k === 'status' && host.game()!.party.all.length < 2 ? `[data-k="tab-${k}"]` : '.body button'); }
-  function shut() { open = false; host.root.hidden = true; const g = host.game(); if (g) g.halted = false; const then = done; done = null; host.closed(); then?.(); }
+  function go(k: Tab) { settings.leave(); tab = k; curing = moving = 0; slot = null; picked = null; sure = -1; told = ''; body.scrollTop = 0; host.sound('blip'); draw(k === 'status' && host.game()!.party.all.length < 2 ? `[data-k="tab-${k}"]` : '.body button'); }
+  function shut() { open = false; settings.leave(); host.root.hidden = true; const g = host.game(); if (g) g.halted = false; const then = done; done = null; host.closed(); then?.(); }
   function close() { host.sound('step'); shut(); }
   /** With `then`, an event shows only the save screen, and that is called once the player leaves it. */
   function show(then?: () => void) {
@@ -132,5 +137,5 @@ export function gameMenu(host: MenuHost) {
     if (!k.startsWith('Arrow')) { if (['KeyZ', 'KeyE'].includes(e.code) && !e.repeat) { e.preventDefault(); (document.activeElement as HTMLElement)?.click?.(); } return true; }
     roam(e, k, host.root, cmds, body, () => host.sound('step')); return true;
   }
-  return { show, close: () => { if (open) shut(); }, key, get open() { return open; } };
+  return { show, close: () => { if (open) shut(); }, key, fresh, get open() { return open; } };
 }

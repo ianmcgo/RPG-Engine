@@ -237,3 +237,7 @@ claude-share{flex:none}
 @media(prefers-reduced-motion:reduce){#start span{animation:none!important}}
 .answer>h3{flex:1;margin:0;align-self:center}
 .film{display:flex;flex-direction:column;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;overflow-x:auto}.film canvas{image-rendering:pixelated;max-width:100%;flex:none}
+#menu .body:has(>.loud){gap:8px}#menu .loud{display:flex;align-items:center;gap:10px;padding-left:12px}#menu .loud .act{width:48px;padding:0;text-align:center}#menu .level{display:flex;gap:4px;width:min(260px,45%)}#menu .level i{flex:1;height:18px;background:#1c1433;border-radius:2px}#menu .level .on{background:#ffcf5a}
+#menu kbd{font:inherit;font-size:19px;line-height:1;padding:4px 8px;border-radius:5px;background:#1c1433;color:#fff;white-space:nowrap}#menu kbd.pad{background:#f0e9ff;color:#33285c}#menu .keys{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}#menu .keys+.keys{min-width:92px}
+@media(max-width:700px){#menu .cmds:has([data-k=tab-settings]){grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(76px,1fr))}}
+.padded>:is(#pad,#talk,#extra){display:none!important}

@@ -8,6 +8,8 @@ import { shopScreen } from './shop';
 import { sound, ownSounds } from './sound';
 import { jukebox } from './music';
 import { Bus, setVolume, volume } from './audio';
+import { controls } from './input';
+import { full as fullScreen } from './settings';
 
 /** What the play screen needs from the page around it: the editor, or an exported game. */
 export interface ShellHost {
@@ -19,6 +21,8 @@ export interface ShellHost {
   ended?(): void;
   /** The play screen has closed */
   left?(): void;
+  /** Keys and controller buttons are wanted before the play screen is up */
+  early?(): boolean;
   /** A plugin broke. Gives back what to tell the player. */
   fault?(id: number, why: string): string;
 }
@@ -34,9 +38,9 @@ export function gameShell(host: ShellHost) {
   /** The end of a fight has whole tunes, if the project wants them. */
   const fightSound = (k: string) => { const tune = k === 'win' || k === 'lose' ? host.p().music[k] : ''; if (tune) music.play(tune, { fade: .1 }); else { if (k === 'win' || k === 'lose') music.play(''); sound(k); } };
   const vol = $('volume'), volBtn = $('volBtn');
-  function volumes(on: boolean) { vol.hidden = !on; volBtn.setAttribute('aria-expanded', String(on)); }
+  function volumes(on: boolean) { if (on) for (const r of vol.querySelectorAll('input')) r.value = String(volume[r.name as Bus]); vol.hidden = !on; volBtn.setAttribute('aria-expanded', String(on)); }
   volBtn.onclick = () => volumes(!!vol.hidden); addEventListener('pointerdown', e => { if (!vol.hidden && !(e.target as HTMLElement).closest?.('#volume,#volBtn')) volumes(false); });
-  for (const [b, t] of [['music', 'Music'], ['sound', 'Sounds']] as [Bus, string][]) { const r = make('input'); r.type = 'range'; r.min = '0'; r.max = '10'; r.value = String(volume[b]); r.oninput = () => { setVolume(b, Number(r.value)); if (b === 'sound') sound('blip'); }; vol.append(make('label', '', t, r)); }
+  for (const [b, t] of [['music', 'Music'], ['sound', 'Sounds']] as [Bus, string][]) { const r = make('input'); r.type = 'range'; r.name = b; r.min = '0'; r.max = '10'; r.value = String(volume[b]); r.oninput = () => { setVolume(b, Number(r.value)); if (b === 'sound') sound('blip'); }; vol.append(make('label', '', t, r)); }
 
   // ---- Talking and choosing
   let typing = 0, full = '';
@@ -66,7 +70,8 @@ export function gameShell(host: ShellHost) {
   const saves = () => Promise.all([0, 1, 2].map(n => host.p().menu.save === 'none' ? null : host.saves.get(host.p().key, n)));
   const fight = fightScreen({ root: $('battle'), icon, face, sound: fightSound, pic: q => art.pic(q), saves, load: s => load(s), restart: () => play() });
   const blur = () => { (document.activeElement as HTMLElement)?.blur(); }, shop = shopScreen({ root: $('shop'), icon, face, sound, closed: blur });
-  const menu = gameMenu({ root: $('menu'), game: () => game, icon, face, sound, closed: blur, saves, save: (n, s) => host.saves.put(host.p().key, n, s), load: s => load(s), quit: () => title() });
+  const input = controls({ on: () => !$('game').hidden || !!host.early?.(), extra: () => game?.keys ?? [], changed: () => menu.fresh(), hands: pad => $('game').classList.toggle('padded', pad) });
+  const menu = gameMenu({ input, root: $('menu'), game: () => game, icon, face, sound, closed: blur, saves, save: (n, s) => host.saves.put(host.p().key, n, s), load: s => load(s), quit: () => title() });
   const titles = titleScreen({ root: $('titles'), p: host.p, art, sound, music: when => { music.play(host.p().music[when]); }, saves, start: () => play(), load: s => load(s) });
   const openMenu = () => { if (game && !menu.show()) hint('The menu opens once this is over.'); };
 
@@ -82,7 +87,7 @@ export function gameShell(host: ShellHost) {
   }
   /** Shows the title screen, with no game running yet. */
   function title() { clear(); $('game').hidden = false; titles.title(); }
-  function stop() { clear(); music.stop(); $('game').hidden = true; host.left?.(); }
+  function stop() { clear(); music.stop(); $('game').hidden = true; fullScreen.leave(); host.left?.(); }
   function load(s: Saved) { const p = host.p(), known = p.maps.some(q => q.id === s.map); play(known ? { map: s.map, x: s.x, y: s.y, dir: s.dir, saved: s } : { map: p.hero.map, x: p.hero.x, y: p.hero.y, saved: s }); if (!known) hint('That map is gone, so you are back at the start.'); }
 
   // ---- Touch and keys
