@@ -16,7 +16,7 @@ const shut = () => g.evaluate(() => document.getElementById('dlg').close());
 
 // Built-in ones: all listed, off, and not in the project until switched on. Each passes the same test as an added one.
 await g.click('#project'); await shot('project0'); await g.click('button:has-text("Edit plugins")'); await shot('builtin'); assert.equal((await plugs()).length, 0);
-const names = await g.locator('.plug b').allTextContents(); console.log(names.join(', ')); assert.equal(names.length, 13); assert.equal(await g.locator('dialog:has-text("Claude")').count(), 0);
+const names = await g.locator('.plug b').allTextContents(); console.log(names.join(', ')); assert.equal(names.length, 12); assert.equal(await g.locator('dialog:has-text("Claude")').count(), 0);
 for (const n of names) {
   const r = await g.evaluate(async n => { const b = window.debug.builtin.find(b => b.meta.name === n); return window.debug.check(b.code, window.debug.p); }, n); console.log(n, JSON.stringify([r.errors, r.notes])); assert.deepEqual([r.errors, r.notes], [[], []]);
 }

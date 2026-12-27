@@ -518,7 +518,7 @@ const events = eventEditor({
   pickPlace, makeRoom, wayBack, noise: (...a) => music.noise(...a),
   // “The map’s own” and “the usual” can be listened to as well.
   song: (v, put, label, from) => music.song(v, put, label, from, k => k === 'none' ? '' : k || (from.some(o => o[0] === 'none') ? m.music ?? '' : p.music.battle)),
-  newFilm: done => { films.pick(id => { close(); done(id); }, close); dlg.showModal(); },
+  newFilm: (...a) => films.pick(...a), filmFace: f => films.face(f), upload: (...a) => music.upload(...a),
   remove: ev => { edit(() => { m.events = m.events.filter(o => o !== ev); }); choose(null); },
   copy: ev => { copied = structuredClone(ev); say('Copied. Tap an empty square, then Paste.'); choose(null); },
 });
@@ -689,8 +689,8 @@ const plugins = pluginScreens({
   },
 });
 const variables = variableScreens({ p: () => p, dlg, edit, back: projectSheet, goTo(q, ev) { close(); show(q.id); setTool('people'); choose(ev); cam = { x: Math.round((ev.x + .5) * cell - map.width / 2), y: Math.round((ev.y + .5) * cell - map.height / 2) }; clampCam(); dirty = true; }, goToItem: i => itemSteps(i.id) });
-const music = musicScreens({ p: () => p, dlg, edit, back: projectSheet, player: () => shell.music });
-const films = filmScreens({ p: () => p, dlg, edit, back: projectSheet, add: list => together(() => { edit(() => { p.films = [...p.films, ...list]; }); plugins.use('GIFs and videos'); }) });
+const music = musicScreens({ p: () => p, dlg, edit, together, back: projectSheet, player: () => shell.music });
+const films = filmScreens({ p: () => p, dlg, edit, back: projectSheet, together, say, add: list => edit(() => { p.films = [...p.films, ...list]; }) });
 /** Maps first, because that is what this is opened for most. */
 function projectSheet() {
   const list = el('div', { className: 'maps' }, ...p.maps.map(q => el('div', { className: 'answer' },
@@ -704,7 +704,7 @@ function projectSheet() {
     el('h2', { textContent: 'In-game menu' }), el('p', { className: 'help flat', textContent: rulesLine(p) }), el('button', { className: 'soft', textContent: 'Edit menu and saving', onclick: () => { rulesSheet({ p: () => p, dlg, edit, back: projectSheet }); dlg.scrollTop = 0; } }),
     el('h2', { textContent: 'Music and sounds' }), el('p', { className: 'help flat', textContent: 'What plays on the title screen, in battles and at the end, and files of your own.' }), el('button', { className: 'soft', textContent: 'Edit music and sounds', onclick: music.sheet }),
     el('h2', { textContent: 'Your pictures' }), el('p', { className: 'help flat', textContent: p.pics.length ? `${p.pics.length === 1 ? 'One picture' : `${p.pics.length} pictures`} for people, items and things on maps.` : 'Uploaded for people, items and things on maps.' }), el('button', { className: 'soft', textContent: 'Edit your pictures', onclick: () => pics.sheet(projectSheet) }),
-    el('h2', { textContent: 'GIFs and videos' }), el('p', { className: 'help flat', textContent: p.films.length ? `${p.films.slice(0, 6).map(f => f.name).join(', ')}${p.films.length > 6 ? ` and ${p.films.length - 6} more` : ''}.` : 'Your own GIFs and MP4s, for events to show.' }), el('button', { className: 'soft', textContent: 'Edit GIFs and videos', onclick: films.sheet }),
+    el('h2', { textContent: 'Images, GIFs and videos' }), el('p', { className: 'help flat', textContent: p.films.length ? `${p.films.slice(0, 6).map(f => f.name).join(', ')}${p.films.length > 6 ? ` and ${p.films.length - 6} more` : ''}.` : 'Your own files, for events to show.' }), el('button', { className: 'soft', textContent: 'Edit images, GIFs and videos', onclick: films.sheet }),
     el('h2', { textContent: 'Items' }), el('p', { className: 'help flat', textContent: p.items.length ? `${p.items.slice(0, 6).map(i => i.name).join(', ')}${p.items.length > 6 ? ` and ${p.items.length - 6} more` : ''}. What the player starts with is in the Events tool, on the player.` : 'Potions, swords, keys and anything else the player can carry.' }), el('button', { className: 'soft', textContent: 'Edit items', onclick: items.list }),
     el('h2', { textContent: 'Party' }), el('p', { className: 'help flat', textContent: p.friends.length ? `${p.friends.map(f => f.name).slice(0, 6).join(', ')} can join the player.` : 'People who can join the player and fight along.' }), el('button', { className: 'soft', textContent: 'Edit party', onclick: friends.list }),
     el('h2', { textContent: 'Monsters and battles' }), el('p', { className: 'help flat', textContent: p.monsters.length ? `${p.monsters.slice(0, 6).map(q => q.name).join(', ')}${p.monsters.length > 6 ? ` and ${p.monsters.length - 6} more` : ''}.` : 'What the player can fight, and what everyone can do in a fight.' }), el('div', { className: 'row' }, el('button', { className: 'soft', textContent: 'Edit monsters', onclick: monsters.list }), el('button', { className: 'soft', textContent: 'Edit skills', onclick: monsters.skills }), el('button', { className: 'soft', textContent: 'Edit effects', onclick: effects.list })),

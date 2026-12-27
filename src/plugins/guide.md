@@ -37,7 +37,7 @@ Every part except `name` is optional.
 - `game.items`: every item the project has, carried or not: `[{ id, name, kind, price, count }]`. `kind` is `'use'`, `'gear'` or `'key'`. `game.count('Potion')`: how many the player has, 0 if none.
 - `game.party`: everyone travelling together, the player first: `[{ id, name, look, level, hp, maxHp, mp, maxMp, effects }]`, with `effects` the names of what is on them, such as `['Poisoned']`. `game.friends`: everyone the project has who could join: `[{ id, name }]`. `game.effects`: every effect the project has: `[{ id, name }]`.
 - `game.monsters`: every monster the project has: `[{ id, name }]`.
-- `game.films`: the GIFs and videos the person added: `[{ id, name }]`.
+- `game.films`: the images, GIFs and videos the person added: `[{ id, name }]`.
 - `game.getSwitch(name)`, `game.getNumber(name)`. Switches and numbers are shared with the person's events, so use the names the project already has when they fit. They need no setup and start as off and 0, unless the person gave them another start.
 - `game.value(v)`: turns a `value` field into a number. `game.text(t)`: fills in `{player}` and `{number name}`.
 - `game.holding('dash')`: is this plugin's button held down. `game.busy`: an event or scene is running. `game.time`: seconds since the start. `game.memory`: the plugin's own notes, any plain values. They start afresh every time the game is opened.
@@ -60,7 +60,7 @@ Every part except `name` is optional.
 - `game.turn(who, dir)`, `game.look(who, number)`, `game.hide(who)`, `game.show(who)`. `who` is `'player'`, `'this'` (the event running the step), or a person's id or name.
 - A button's `key` is one letter or digit. The game itself uses W, A, S, D, E, Z and X, so never those.
 - `game.button('dash', false)` hides a button, `true` shows it, `{ label: 'New' }` renames it.
-- `game.hideFilm('Intro')`: takes a GIF or video off the screen, by id or name. Without one, all of them.
+- `game.hideFilm('Intro')`: takes an image, GIF or video off the screen, by id or name. Without one, all of them.
 - `game.startEvent(who)`: runs the event of someone on this map.
 - `game.run(function* (game) { ... })`: starts a scene from `tick` or anywhere that is not a generator.
 
@@ -75,7 +75,7 @@ A scene is a `function*`. While it runs, the player cannot walk and other events
 - `yield* game.go(map, x, y)` or with a direction as fourth: to another map by id or name, with a fade.
 - `const end = yield* game.battle(['Slime', 'Bat'])`: a turn-based fight with one to four of the project's monsters, by id or name. The game does the whole fight and gives the experience and coins. `end` is `'won'`, `'lost'` or `'ran'`. The second value can be `{ run: false }`, so the player cannot run, and `{ over: false }`, so a beaten player goes on with 1 HP and `end` is `'lost'`. Otherwise losing shows the game over screen and the scene ends there.
 - `const n = yield* game.shop(['Potion', 'Bread'])`: opens a shop with the project's items, by id or name, until the player leaves. `n` is how many things were bought. The second value can be `{ sell: false }`, so the player can only buy, and `{ percent: 150 }` for dearer prices.
-- `yield* game.film('Intro', { where: 'full' })`: shows one of `game.films`, by id or name, and waits until it is over. Gives false if the player skipped it. `where` is `'mid'` (a window, as usual), `'top'`, `'full'`, `'this'` (on the map at the event running the step) or `'player'`. `width` is squares on the map, and percent of the screen for `'mid'` and `'top'`. `time` is `'once'`, `'secs'` (over and over for `seconds: 5`) or `'stay'` (until `game.hideFilm`, and it never waits). `wait: false` goes on at once, `skip: false` stops the player from skipping, and `sound` is `'alone'` (the music goes quiet), `'mix'` or `'no'`. Each place holds one at a time.
+- `yield* game.film('Intro', { where: 'full' })`: shows one of `game.films`, by id or name, and waits until it is over. Gives false if the player skipped it. `where` is `'mid'` (a window, as usual), `'top'`, `'full'`, `'this'` (on the map at the event running the step) or `'player'`. `width` is squares on the map, and percent of the screen for `'mid'` and `'top'`. `time` is `'once'`, `'secs'` (over and over for `seconds: 5`), `'tap'` (until the player taps or presses Talk, best for an image) or `'stay'` (until `game.hideFilm`, and it never waits). `wait: false` goes on at once, `skip: false` stops the player from skipping, and `sound` is `'alone'` (the music goes quiet), `'mix'` or `'no'`. Each place holds one at a time.
 - `yield* game.fade('black')` and `yield* game.fade('clear')`.
 - `yield* game.steps(step.then)`: runs the person's own steps from a `steps` field.
 

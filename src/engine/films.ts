@@ -1,15 +1,16 @@
 import { audio, duck } from './audio';
 import { blob } from './music';
 
-/** A GIF or video that the person added */
-export interface Film { id: number; name: string; kind: 'gif' | 'video'; /** data: URL */ data: string; w: number; h: number; /** How long it runs once, 0 when that is not known */ secs: number; /** Whether it can be heard */ sound: boolean }
-export const tidyFilms = (d: unknown): Film[] => (Array.isArray(d) ? d : []).filter(f => f && Number.isInteger(f.id) && f.id > 0 && typeof f.data === 'string' && /^data:(image\/gif|video\/[\w.+-]+)[;,]/.test(f.data)).map(f => ({
-  id: f.id, name: String(f.name ?? 'Video').slice(0, 40), kind: f.data.startsWith('data:image/') ? 'gif' : 'video', data: f.data, w: Math.max(1, Number(f.w) || 16), h: Math.max(1, Number(f.h) || 9), secs: Math.max(0, Number(f.secs) || 0), sound: f.sound === true,
+export type Media = 'image' | 'gif' | 'video';
+/** An image, GIF or video that the person added */
+export interface Film { id: number; name: string; kind: Media; /** data: URL */ data: string; w: number; h: number; /** How long it runs once, 0 when that is not known */ secs: number; /** Whether it can be heard */ sound: boolean }
+export const tidyFilms = (d: unknown): Film[] => (Array.isArray(d) ? d : []).filter(f => f && Number.isInteger(f.id) && f.id > 0 && typeof f.data === 'string' && /^data:(image\/(gif|png|jpeg|webp|avif)|video\/[\w.+-]+)[;,]/.test(f.data)).map(f => ({
+  id: f.id, name: String(f.name ?? 'Video').slice(0, 40), kind: f.data.startsWith('data:image/gif') ? 'gif' : f.data.startsWith('data:image/') ? 'image' : 'video', data: f.data, w: Math.max(1, Number(f.w) || 16), h: Math.max(1, Number(f.h) || 9), secs: Math.max(0, Number(f.secs) || 0), sound: f.sound === true,
 }));
 
 export const PLACES = ['full', 'mid', 'top', 'this', 'player'] as const;
 export type Place = typeof PLACES[number];
-export interface Showing { film: Film; where: Place; /** Squares on the map, or percent of the screen */ wide: number; /** Stop at the end, instead of going round */ once: boolean; /** `alone` quiets the music meanwhile */ sound: 'alone' | 'mix' | 'no'; /** The game waits for it, and the player may skip it */ skip: boolean; /** The game waits for it */ waits: boolean }
+export interface Showing { film: Film; where: Place; /** Squares on the map, or percent of the screen */ wide: number; /** Stop at the end, instead of going round */ once: boolean; /** `alone` quiets the music meanwhile */ sound: 'alone' | 'mix' | 'no'; /** The game waits for it, and the player may skip it */ skip: boolean; /** The game waits for it */ waits: boolean; /** It stays until the player taps */ tap: boolean }
 /** One film on the screen */
 export interface Reel { /** It came to its end, or could not be shown */ readonly over: boolean; /** Where its foot stands and how wide it is, in page pixels, or null when out of sight. Only for films on the map. */ at(x: number, y: number, wide: number, seen: boolean): void; hold(on: boolean): void; end(): void }
 
@@ -21,11 +22,11 @@ export function filmScreen(root: HTMLElement, tap: () => void) {
   const game = root.parentElement!, loud = new Set<object>(), waiting = new Set<object>();
   const settle = () => { duck(loud.size > 0); game.classList.toggle('filming', waiting.size > 0); };
   return (s: Showing): Reel => {
-    const { film } = s, me = {}, box = document.createElement('div'), pic = document.createElement(film.kind === 'gif' ? 'img' : 'video'), onMap = s.where === 'this' || s.where === 'player';
+    const { film } = s, me = {}, box = document.createElement('div'), pic = document.createElement(film.kind === 'video' ? 'video' : 'img'), onMap = s.where === 'this' || s.where === 'player';
     box.className = `reel ${onMap ? 'onmap' : s.where}`; box.append(pic); pic.draggable = false; if (film.w <= 160) pic.classList.add('tiny'); pic.style.aspectRatio = `${film.w}/${film.h}`;
     if (onMap) box.hidden = true; else if (s.where !== 'full') box.style.setProperty('--wide', `${Math.max(5, Math.min(100, s.wide))}%`);
     if (s.waits) box.onclick = tap;
-    if (s.waits && s.skip && s.where === 'full') { const b = document.createElement('button'); b.type = 'button'; b.className = 'soft skip'; b.textContent = 'Skip'; b.tabIndex = -1; box.append(b); }
+    if (s.waits && s.skip && (s.where === 'full' || s.tap && !onMap)) { const b = document.createElement('button'); b.type = 'button'; b.className = 'soft skip'; b.textContent = s.tap ? 'Continue' : 'Skip'; b.tabIndex = -1; box.append(b); }
     if (s.waits && s.where === 'full') waiting.add(me);
     let over = false, ended = false, held = false, url = '', from = 0; const sounds = film.kind === 'video' && film.sound && s.sound !== 'no';
     root.append(box); settle();

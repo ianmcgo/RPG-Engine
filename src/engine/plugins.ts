@@ -49,10 +49,12 @@ export function syncSteps(p: Project) {
 /** Plugins under test get numbers from here on, so they never mix with the project's own. */
 export const TESTS = 900000;
 export function dropSteps(which: (key: string) => boolean) { for (const k of Object.keys(STEPS)) if (k.includes('.') && which(k)) delete STEPS[k]; }
+/** Events have had these steps of their own since 0.30, so this one only runs what older projects already use. */
+export const OLD = 'Came with the app: GIFs and videos';
 export function addSteps(g: Plugin) {
   for (const [key, d] of Object.entries(g.meta.steps)) {
     const id = `${g.id}.${key}`;
-    STEPS[id] = { label: g.on ? d.label : `${d.label} (plugin is off)`, words: `${d.words} ${g.meta.name.toLowerCase()} plugin`, off: !g.on || g.id >= TESTS, fields: d.fields, make: () => newStep(g.id, key, d.fields),
+    STEPS[id] = { label: g.on ? d.label : `${d.label} (plugin is off)`, words: `${d.words} ${g.meta.name.toLowerCase()} plugin`, off: !g.on || g.id >= TESTS || g.asked === OLD, fields: d.fields, make: () => newStep(g.id, key, d.fields),
       *run(s, game, all) { return yield* game.plugin(g.id, key, s, all); } };
   }
 }

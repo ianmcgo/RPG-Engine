@@ -148,7 +148,7 @@ export class Game implements Play {
     this.begin(who);
   }
   /** Ends the film that the game waits for, if that is allowed. False when there is none. */
-  skip() { const f = this.films.get(this.watching); if (!f) return false; if (f.skip && f.age > .5) { this.unscreen(q => q === f); this.note('Skipped the rest of it'); } return true; }
+  skip() { const f = this.films.get(this.watching); if (!f) return false; if (f.skip && f.age > .5) { this.unscreen(q => q === f); if (f.time !== 'stay') this.note('Skipped the rest of it'); } return true; }
   pick(n: number) { if (!this.choice) return; this.answer = n; this.note(`Answered “${this.choice.options[n]}”`); this.choice = null; this.hooks.choose(null); }
 
   // ---- Running events
@@ -222,7 +222,7 @@ export class Game implements Play {
       case 'hint': this.hooks.hint?.(String(a).slice(0, 140)); break;
       case 'turn': { const q = this.someone(a); if (q && DIRS.includes(b as Dir) && !q.moving) q.dir = b as Dir; break; }
       case 'look': { const q = this.someone(a); if (q) { q.look = Number(b); q.tile = 0; if (q.ev) this.looks.set(q.key, q.look); } break; }
-      case 'film': { const f = a === null ? null : this.filmOf(a); if (f !== undefined) this.unscreen(q => !f || q.film === f.id); break; }
+      case 'film': this.hideFilm(a); break;
       case 'hide': { const q = this.someone(a); if (q?.ev) { if (b) this.gone.add(q.key); else this.gone.delete(q.key); this.appear(); } break; }
       case 'button': { const t = r.buttons[String(a)], v = b as { shown?: boolean; label?: string }; if (t) { if (v.shown !== undefined) t.shown = !!v.shown; if (v.label !== undefined) t.label = String(v.label).slice(0, 14); } break; }
       case 'event': { const q = this.someone(a); if (q?.ev && q.there && !this.now) this.begin(q); break; }
@@ -374,23 +374,25 @@ export class Game implements Play {
     for (const q of this.party.all) for (const e of q.state) if (e.stays && e.hp) { const was = q.hp; q.heal('hp', Math.sign(e.hp) * Math.max(1, Math.round(q.stats().hp * Math.abs(e.hp) / 400))); if (q.hp < was) hurt = true; } if (hurt) this.sting = 1;
   }
 
-  // ---- GIFs and videos
-  private filmOf(who: unknown) { const f = this.p.films.find(q => q.id === who || typeof who === 'string' && q.name.toLowerCase() === who.trim().toLowerCase()); if (!f) this.note(who ? `There is no GIF or video called ${String(who)}` : 'Skipped a GIF or video, because none is picked'); return f; }
+  // ---- Images, GIFs and videos
+  private filmOf(who: unknown) { const f = this.p.films.find(q => q.id === who || typeof who === 'string' && q.name.toLowerCase() === who.trim().toLowerCase()); if (!f) this.note(who ? `There is no image, GIF or video called ${String(who)}` : 'Skipped showing something, because no file is picked'); return f; }
   private unscreen(which: (f: Screening) => boolean) { for (const [k, f] of this.films) if (which(f)) { this.films.delete(k); f.reel.end(); } }
   private screen(s: Screening, waits: boolean, skip: boolean, seconds: number) {
     const film = this.p.films.find(q => q.id === s.film); if (!film || !this.hooks.film) return null;
     // Each place has room for one, so a new one takes over from the old.
     const place = s.where === 'this' ? s.key : s.where; this.unscreen(f => this.films.get(place) === f);
-    this.films.set(place, { ...s, reel: this.hooks.film({ film, where: s.where, wide: s.wide, once: s.time === 'once', sound: s.sound, skip, waits }), age: 0, left: s.time === 'secs' ? seconds : Infinity, skip }); return place;
+    this.films.set(place, { ...s, reel: this.hooks.film({ film, where: s.where, wide: s.wide, once: s.time === 'once', sound: s.sound, skip, waits, tap: waits && s.time === 'stay' }), age: 0, left: s.time === 'secs' ? seconds : Infinity, skip }); return place;
   }
   /** Shows a film, and waits for it if that is asked for. False when the player skipped it or it could not be shown. */
-  private *showFilm(who: unknown, o: Record<string, unknown>): Generator<Wait, boolean, void> {
+  *showFilm(who: unknown, o: Record<string, unknown>): Generator<Wait, boolean, void> {
     const film = this.filmOf(who); if (!film) return false;
-    const a = this.now?.who, time = o.time === 'secs' || o.time === 'stay' ? o.time : 'once', asked = PLACES.includes(o.where as Place) ? o.where as Place : 'mid', where = asked === 'this' && (!a || a.stand) ? 'player' : asked, map = where === 'this' || where === 'player', waits = o.wait !== false && time !== 'stay';
-    const wide = Math.max(map ? .25 : 5, Math.min(map ? 40 : 100, Number(o.width ?? (map ? 2 : 80)) || 1)), place = this.screen({ film: film.id, where, wide, sound: o.sound === 'mix' || o.sound === 'no' ? o.sound : 'alone', time, key: where === 'this' ? a!.key : '' }, waits, o.skip !== false, Math.max(.1, Math.min(600, Number(o.seconds) || 0)));
+    const a = this.now?.who, tap = o.time === 'tap', time = tap ? 'stay' : o.time === 'secs' || o.time === 'stay' ? o.time : 'once', asked = PLACES.includes(o.where as Place) ? o.where as Place : 'mid', where = asked === 'this' && (!a || a.stand) ? 'player' : asked, map = where === 'this' || where === 'player', waits = tap || o.wait !== false && time !== 'stay';
+    const wide = Math.max(map ? .25 : 5, Math.min(map ? 40 : 100, Number(o.width ?? (map ? 2 : 80)) || 1)), place = this.screen({ film: film.id, where, wide, sound: o.sound === 'mix' || o.sound === 'no' ? o.sound : 'alone', time, key: where === 'this' ? a!.key : '' }, waits, tap || o.skip !== false, Math.max(.1, Math.min(600, Number(o.seconds) || 0)));
     if (!place) return false; this.note(`Showing ${film.name}`); if (!waits) return true;
-    const mine = this.films.get(place)!; this.held = []; this.watching = place; yield { until: () => this.films.get(place) !== mine }; this.watching = ''; return mine.reel.over || mine.left <= 0;
+    const mine = this.films.get(place)!; this.held = []; this.watching = place; yield { until: () => this.films.get(place) !== mine }; this.watching = ''; return tap || mine.reel.over || mine.left <= 0;
   }
+  /** Takes one off the screen, or all of them */
+  hideFilm(who: unknown) { const f = who === null ? null : this.filmOf(who); if (f !== undefined) this.unscreen(q => !f || q.film === f.id); }
   /** Takes films off once they are over. */
   private reels(dt: number) { for (const f of this.films.values()) { f.age += dt; f.left -= dt; } this.unscreen(f => { const q = f as Screening & { reel: Reel; left: number }; return q.reel.over || q.left <= 0; }); }
 

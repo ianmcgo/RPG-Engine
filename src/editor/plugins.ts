@@ -1,6 +1,7 @@
 import type { Project } from '../engine/project';
 import type { Art } from '../engine/render';
 import type { Plugin, Setting } from '../engine/plugins';
+import { OLD } from '../engine/plugins';
 import { check, Report } from '../engine/check';
 import { BUILTIN, builtinOf, changed, fullGuide, codeIn } from './builtin';
 import { LOOKS } from '../starter/art';
@@ -35,7 +36,7 @@ export function pluginScreens(host: PluginHost) {
     const own = host.p().plugins.filter(g => builtinOf(g) < 0);
     sheet(el('h2', { textContent: 'Plugins' }), el('p', { className: 'help flat', textContent: 'Switch on what your game should have. Tap a name to see how it works and to change it.' }),
       el('div', { className: 'top' }, el('h3', { textContent: 'Added by you' }), soft('Add a plugin', add)), own.length ? el('div', { className: 'maps' }, ...own.map(g => row(g.id))) : el('p', { className: 'help flat', textContent: 'None yet.' }),
-      el('h3', { textContent: 'Built in' }), el('div', { className: 'maps' }, ...BUILTIN.map((_, i) => row(-i - 1))),
+      el('h3', { textContent: 'Built in' }), el('div', { className: 'maps' }, ...BUILTIN.flatMap((b, i) => b.from === OLD && !mine(-i - 1) ? [] : [row(-i - 1)])),
       el('div', { className: 'end' }, soft('Back', host.back)));
   }
   function onOff(id: number, after: () => void) { const g = get(id)!, c = el('input', { type: 'checkbox', className: 'flip', checked: g.on, 'aria-label': `${g.meta.name} is on` }); c.onchange = () => { put(id, { on: c.checked, fault: undefined }); after(); }; return c; }
@@ -90,5 +91,5 @@ export function pluginScreens(host: PluginHost) {
         soft('Back', list), soft('Try it', () => { if (!get(id)!.on) put(id, { on: true, fault: undefined }); host.close(); host.play(); }, 'go')));
     message = '';
   }
-  return { list, summary, /** Switches a built-in one on */ use(name: string) { const i = BUILTIN.findIndex(b => b.meta.name === name); if (!get(-i - 1)!.on) put(-i - 1, { on: true, fault: undefined }); }, /** A plugin broke while the game was running. */ broke(id: number, m: string) { const g = get(id); if (g) put(id, { on: false, fault: m }); return g?.meta.name ?? 'A plugin'; } };
+  return { list, summary, /** A plugin broke while the game was running. */ broke(id: number, m: string) { const g = get(id); if (g) put(id, { on: false, fault: m }); return g?.meta.name ?? 'A plugin'; } };
 }

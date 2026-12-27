@@ -2,6 +2,7 @@ import type { Project, GameMap, GameEvent, Hero, Trigger } from '../engine/proje
 import { STEPS, OPS, wanted, Step, Cond, Field, Option } from '../engine/steps';
 import { LOOKS } from '../starter/art';
 import { BEAST } from '../engine/foes';
+import type { Film, Media } from '../engine/films';
 import { namesOf } from './variables';
 import { el, iconButton } from './dom';
 import type { picScreens } from './pics';
@@ -20,7 +21,8 @@ export interface Host {
   itemIcon(n: number): HTMLElement; /** Makes an item, opens it, and gives its number */ newItem(): number;
   /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number; /** Makes someone who can join, opens them, and gives their number */ newFriend(): number; newEffect(): number;
   /** Picks a song or a sound, with a button to hear it */ song(value: string, put: (v: string) => void, label: string, from: [string, string][]): HTMLElement; noise(value: string, put: (v: string) => void, label: string): HTMLElement;
-  /** Adds a GIF or video, and gives its number */ newFilm(done: (id: number) => void): void;
+  /** Adds an image, GIF or video from a file, and gives its number */ newFilm(media: Media | undefined, busy: () => void, done: (id: number) => void, fail: (s: string) => void): void; filmFace(f: Film): HTMLElement;
+  /** Puts a button for adding a file under a song or sound */ upload(box: HTMLElement, put: (v: string) => void, done: () => void): HTMLElement;
   remove(ev: GameEvent): void; copy(ev: GameEvent): void;
 }
 const ARROWS: [string, string, string][] = [['l', 'Left', 'M19 12H5M11 6l-6 6 6 6'], ['u', 'Up', 'M12 19V5M6 11l6-6 6 6'], ['d', 'Down', 'M12 5v14M6 13l6 6 6-6'], ['r', 'Right', 'M5 12h14M13 6l6 6-6 6']];
@@ -34,7 +36,7 @@ export function eventEditor(host: Host) {
   let used: UsedItem | null = null;
   const key = (extra: string) => `ev${(who as GameEvent)?.id ?? 'hero'}-${host.map().id}-${extra}`;
   /** Draws the whole panel again after steps are added, moved or removed, keeping the place. */
-  const again = (focus?: Step) => { const top = pane.scrollTop; draw(pane, who, used); pane.scrollTop = top; if (focus) { const c = pane.querySelector<HTMLElement>(`[data-step="${ids.get(focus)}"]`); c?.scrollIntoView({ block: 'nearest' }); (c?.querySelector<HTMLElement>('textarea,input,select') ?? c)?.focus(); } };
+  const again = (focus?: Step) => { const top = pane.scrollTop; draw(pane, who, used); pane.scrollTop = top; if (focus) { const c = pane.querySelector<HTMLElement>(`[data-step="${ids.get(focus)}"]`); c?.scrollIntoView({ block: 'nearest' }); (c?.querySelector<HTMLElement>('textarea,input,select,.filmpick>.go') ?? c)?.focus(); } };
   const ids = new WeakMap<Step, number>(), idOf = (s: Step) => { let n = ids.get(s); if (!n) ids.set(s, n = ++seq); return n; };
   const change = (fn: () => void) => { host.edit(fn); };
 
@@ -76,10 +78,13 @@ export function eventEditor(host: Host) {
     const list = host.p().effects, now = list.find(k => k.id === value), s = el('select', { 'aria-label': 'Effect' }, ...(any ? [el('option', { value: '0', textContent: any, selected: !value })] : []), ...(now || any && !value ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted effect' : 'Pick an effect' })]), ...list.map(k => el('option', { value: String(k.id), textContent: k.name, selected: k === now })), el('option', { value: 'new', textContent: 'Make a new effect…' }));
     s.onchange = () => { if (!s.value) return; const id = s.value === 'new' ? host.newEffect() : Number(s.value); change(() => put(id)); done(); }; return s;
   };
-  /** A GIF or video, or a new one. */
-  const filmBox = (value: number, put: (n: number) => void, done: () => void, all = false) => {
-    const list = host.p().films, now = list.find(f => f.id === value), s = el('select', { 'aria-label': 'GIF or video' }, ...(all ? [el('option', { value: '-1', textContent: 'Everything', selected: value === -1 })] : []), ...(now || all && value === -1 ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted file' : 'Pick a GIF or video' })]), ...list.map(f => el('option', { value: String(f.id), textContent: f.name, selected: f === now })), el('option', { value: 'new', textContent: 'Add a file…' }));
-    s.onchange = () => { if (s.value === 'new') { done(); host.newFilm(id => { change(() => put(id)); done(); }); } else if (s.value) { change(() => put(Number(s.value))); done(); } }; return s;
+  /** An image, GIF or video, and a button to add one right here. */
+  const filmBox = (s: Step, f: Field, put: (n: number) => void, done: () => void) => {
+    const media = f.media, value = Number(s[f.key]), films = host.p().films, now = films.find(q => q.id === value), list = films.filter(q => !media || q.kind === media || q === now), what = media ? { image: 'an image', gif: 'a GIF', video: 'a video' }[media] : 'a file';
+    const told = el('p', { className: 'bad', role: 'status' }), pick = el('select', { 'aria-label': 'Which file' }, ...(f.all ? [el('option', { value: '-1', textContent: 'Everything', selected: value === -1 })] : []), ...(now || f.all && value === -1 ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted file' : `Pick ${what}` })]), ...list.map(q => el('option', { value: String(q.id), textContent: q.name, selected: q === now })));
+    pick.onchange = () => { if (pick.value) { change(() => put(Number(pick.value))); done(); } };
+    const add = el('button', { type: 'button', className: list.length ? 'soft' : 'go', textContent: list.length ? 'Add a file from this device' : `Choose ${what} from this device`, onclick: () => host.newFilm(media, () => { add.disabled = true; told.className = 'help flat'; told.textContent = 'Looking at it…'; }, id => { change(() => put(id)); done(); }, t => { add.disabled = false; told.className = 'bad'; told.textContent = t; }) });
+    return el('div', { className: 'filmpick' }, ...(now ? [host.filmFace(now)] : []), ...(list.length || f.all || value ? [pick] : []), ...(f.all ? [] : [add]), told);
   };
   function looks(value: number, put: (n: number) => void, more: HTMLElement[] = [], beasts = true) {
     const row = el('div', { className: 'looks' }, ...more);
@@ -115,10 +120,10 @@ export function eventEditor(host: Host) {
       case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
       case 'friend': return f.hero ? [el('label', {}, f.label, friendBox(Number(s[f.key] ?? 0), put, () => again(s), true, f.all))] : [friendBox(Number(s[f.key]), put, () => again(s))];
       case 'effect': return [effectBox(Number(s[f.key]), put, () => again(s), s.op === 'cure' ? 'Everything' : '')];
-      case 'film': return [filmBox(Number(s[f.key]), put, () => again(s), f.all)];
+      case 'film': return [filmBox(s, f, put, () => again(s))];
       case 'goods': return [goodsBox((s[f.key] ?? []) as number[], put, () => again(s))];
-      case 'song': return lab(host.song(String(s[f.key] ?? ''), v => change(() => put(v)), f.label, f.from as [string, string][]));
-      case 'sound': return [host.noise(String(s[f.key] ?? ''), v => change(() => put(v)), f.label)];
+      case 'song': { const set = (v: string) => change(() => put(v)); return [host.upload(el('label', {}, f.label, host.song(String(s[f.key] ?? ''), set, f.label, f.from as [string, string][])), set, () => again(s))]; }
+      case 'sound': { const set = (v: string) => change(() => put(v)); return [host.upload(host.noise(String(s[f.key] ?? ''), set, f.label), set, () => again(s))]; }
       case 'cond': return [condition(s[f.key] as Cond, c => put(c), merge, true)];
       case 'path': {
         const show = el('span', { className: 'path' }), paint = () => { show.textContent = String(s[f.key]).replace(/[dlur]/g, k => ({ d: '↓', l: '←', u: '↑', r: '→' })[k]!) || 'Tap the arrows'; }; paint();
@@ -155,13 +160,15 @@ export function eventEditor(host: Host) {
     });
     box.append(adder(list)); return box;
   }
+  /** The steps that show or play a file, in plain sight. Everything else is found by typing. */
+  const quick = (list: Step[]) => el('div', { className: 'chips quick' }, ...['image', 'gif', 'video', 'sound'].map(k => el('button', { type: 'button', className: 'chip', textContent: STEPS[k].label, onclick: () => { const s = STEPS[k].make(); change(() => { list.push(s); }); open = null; again(s); } })));
   /** Type to add: a command name adds that step, anything else becomes something said. */
   function adder(list: Step[]) {
     const box = el('input', { type: 'text', placeholder: 'Type a line, or a step like “if” or “walk”', 'aria-label': 'Add a step', autocomplete: 'off' }), menu = el('div', { className: 'menu', hidden: true });
     let at = 0, hits: [string, () => Step][] = [];
     const find = () => {
       const q = box.value.trim().toLowerCase(), all = Object.entries(STEPS).filter(([k, d]) => !d.off && !(used && k === 'remove'));
-      const good = (label: string, words: string) => label.toLowerCase().startsWith(q) ? 2 : q.length > 1 && words.split(' ').some(w => w.startsWith(q)) ? 1 : 0;
+      const good = (label: string, words: string) => label.toLowerCase().startsWith(q) ? 2 : q.length > 1 && `${label.toLowerCase()} ${words}`.split(' ').some(w => w.startsWith(q)) ? 1 : 0;
       hits = all.map(([k, d]) => [good(d.label, d.words), k, d] as const).filter(h => h[0] && !(q && h[1] === 'say')).sort((a, b) => b[0] - a[0]).map(([, , d]) => [d.label, d.make] as [string, () => Step]);
       if (q) hits.push([`Say “${box.value.trim()}”`, () => ({ do: 'say', text: box.value.trim() })]);
       at = Math.min(at, hits.length - 1); show();
@@ -177,7 +184,7 @@ export function eventEditor(host: Host) {
     if (target !== who) open = null; who = target; pane = into; used = item;
     if (used && who) {
       pane.replaceChildren(el('div', { className: 'answer' }, el('h3', { textContent: `When ${used.name} is used` }), el('button', { type: 'button', className: 'soft', textContent: 'Back to item', onclick: used.back })),
-        el('p', { className: 'help flat', textContent: `The menu closes and this happens. ${used.keeps ? 'The player keeps it.' : 'It is used up.'} It does not run in a fight.` }), stepList((who as GameEvent).steps)); return;
+        el('p', { className: 'help flat', textContent: `The menu closes and this happens. ${used.keeps ? 'The player keeps it.' : 'It is used up.'} It does not run in a fight.` }), stepList((who as GameEvent).steps), quick((who as GameEvent).steps)); return;
     }
     if (!who) { pane.replaceChildren(el('p', { className: 'help', textContent: 'Tap someone or something on the map to edit it. Tap an empty square to add a person, sign, chest or door there.' })); return; }
     pane.replaceChildren();
@@ -198,7 +205,7 @@ export function eventEditor(host: Host) {
     pane.append(el('div', { className: 'answer' }, el('label', {}, 'Name', title), iconButton('Copy this', COPY, () => host.copy(ev)), iconButton('Remove this', BIN, () => host.remove(ev), 'icon bad')),
       looks(ev.tile ? -2 : ev.look, n => { change(() => { ev.look = n; delete ev.tile; }); again(); }, extra), host.pics.row(ev.tile ? -2 : ev.look, n => change(() => { ev.look = n; delete ev.tile; }), () => again(), { tall: 1 }), el('label', {}, 'Starts when', starts),
       ...(ev.look >= 0 && !ev.tile ? [el('label', { className: 'check' }, wander, 'Wander around')] : []), when,
-      el('h3', { textContent: 'What happens' }), stepList(ev.steps));
+      el('h3', { textContent: 'What happens' }), stepList(ev.steps), quick(ev.steps));
   }
   return { draw, copied: () => clip.length };
 }

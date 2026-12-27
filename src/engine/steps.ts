@@ -1,4 +1,5 @@
 import type { Dir } from './project';
+import type { Media } from './films';
 
 /** What an event does, one step after another. Adding an entry to STEPS adds a step to the engine and to the editor. */
 export interface Step { do: string; [key: string]: unknown }
@@ -10,7 +11,7 @@ export interface Option { text: string; steps: Step[] }
 
 /** How the editor shows one value of a step. */
 export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'song' | 'sound' | 'goods' | 'friend' | 'effect' | 'film';
-export interface Field { key: string; kind: FieldKind; label: string; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** And so can everyone at once, as -1 */ all?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean; /** The same for a plugin's field, as plain data: other fields, and what each has to be */ when?: Record<string, string[]> }
+export interface Field { key: string; kind: FieldKind; label: string; /** What sort of file this is about */ media?: Media; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** And so can everyone at once, as -1 */ all?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean; /** The same for a plugin's field, as plain data: other fields, and what each has to be */ when?: Record<string, string[]> }
 /** Whether a field matters with what is chosen in the others */
 export const wanted = (f: Field, s: Step) => (!f.only || f.only(s)) && Object.entries(f.when ?? {}).every(([k, list]) => list.includes(String(s[k])));
 
@@ -32,6 +33,8 @@ export interface Play {
   saveScreen(): Generator<Wait, void, void>;
   /** Changes the music until the player goes to a map with its own. Without a song, goes back to the map's. */
   tune(song: string | null): void; sound(kind: string): void; /** Music for the next fight only */ fightSong(song: string | null): void;
+  /** Shows an image, GIF or video. False when the player skipped it or it could not be shown. */
+  showFilm(who: unknown, o: Record<string, unknown>): Generator<Wait, boolean, void>; /** null hides everything */ hideFilm(who: unknown): void;
   /** Ends the game: the credits roll, and then the title comes back. */
   finish(title: string, text: string): Generator<Wait, void, void>;
   /** Gives back the name of the skill, and whoever learned it unless that is the player on their own. */
@@ -54,6 +57,28 @@ const DIRS: Field['from'] = [['down', 'Down'], ['left', 'Left'], ['right', 'Righ
 export const PATH: Record<string, Dir> = { d: 'down', l: 'left', r: 'right', u: 'up' };
 const list = (v: unknown) => (Array.isArray(v) ? v : []) as Step[];
 const pause = (sec: number): Wait => { let t = sec; return { until: dt => (t -= dt) <= 0 }; };
+
+/** A step that shows one of the person's own files */
+function shows(media: Media, label: string, words: string, note?: string): StepDef {
+  const image = media === 'image', video = media === 'video';
+  const time: Field['from'] = image ? [['tap', 'Until the player taps or presses Talk'], ['secs', 'For some seconds'], ['stay', 'Until it is hidden']] : [['once', 'Once, to its end'], ['secs', 'Over and over, for some seconds'], ['stay', 'Over and over, until it is hidden']];
+  return {
+    label, words, ...(note ? { note } : {}),
+    fields: [
+      { key: 'film', kind: 'film', label: 'Which one', media },
+      { key: 'where', kind: 'pick', label: 'Where', from: [['mid', 'In the middle of the screen'], ['top', 'At the top of the screen'], ['full', 'Over the whole screen'], ['this', 'On the map, at this event'], ['player', 'On the map, at the player']] },
+      { key: 'part', kind: 'value', label: 'Width, % of the screen', min: 5, max: 100, when: { where: ['mid', 'top'] } },
+      { key: 'squares', kind: 'value', label: 'Width in squares', min: .25, max: 40, when: { where: ['this', 'player'] } },
+      { key: 'time', kind: 'pick', label: 'How long', from: time },
+      { key: 'secs', kind: 'value', label: 'Seconds', min: .1, max: 600, when: { time: ['secs'] } },
+      { key: 'then', kind: 'pick', label: 'Meanwhile', from: [['wait', 'The event waits until it is over'], ['go', 'The event goes on at once']], when: { time: ['once', 'secs'] } },
+      { key: 'skip', kind: 'pick', label: 'Skipping', from: [['yes', 'The player can skip it'], ['no', 'No skipping']], when: { time: ['once', 'secs'], then: ['wait'] } },
+      ...(video ? [{ key: 'sound', kind: 'pick', label: 'Its sound', from: [['alone', 'With its sound, and the music quiet'], ['mix', 'With its sound over the music'], ['no', 'Without its sound']] } as Field] : []),
+    ],
+    make: () => ({ do: media, film: 0, where: video ? 'full' : 'mid', part: 80, squares: 2, time: image ? 'tap' : 'once', secs: 3, then: 'wait', skip: 'yes', ...(video ? { sound: 'alone' } : {}) }),
+    *run(s, g) { yield* g.showFilm(s.film, { where: s.where, width: g.value(s.where === 'this' || s.where === 'player' ? s.squares : s.part), time: s.time, seconds: g.value(s.secs), wait: s.then !== 'go', skip: s.skip !== 'no', sound: s.sound }); },
+  };
+}
 
 export const STEPS: Record<string, StepDef> = {
   say: {
@@ -193,7 +218,14 @@ export const STEPS: Record<string, StepDef> = {
     label: 'Play music', words: 'song tune bgm silence stop quiet', fields: [{ key: 'song', kind: 'song', label: 'Music', from: [['', 'The map’s own music'], ['none', 'Silence']] }], make: () => ({ do: 'music', song: 'sad' }),
     *run(s, g) { const k = String(s.song ?? ''); g.tune(k === 'none' ? '' : k || null); },
   },
-  sound: { label: 'Play sound', words: 'noise effect sfx se', fields: [{ key: 'sound', kind: 'sound', label: 'Sound' }], make: () => ({ do: 'sound', sound: 'good' }), *run(s, g) { g.sound(String(s.sound)); } },
+  image: shows('image', 'Show image', 'picture photo png jpg jpeg webp cutscene art'),
+  gif: shows('gif', 'Show GIF', 'animation animated moving image picture'),
+  video: shows('video', 'Play video', 'show mov mp4 webm movie film clip cutscene', 'MP4, MOV or WebM.'),
+  hide: {
+    label: 'Hide image, GIF or video', words: 'gif picture movie film clip stop remove close', fields: [{ key: 'film', kind: 'film', label: 'Which one', all: true }],
+    make: () => ({ do: 'hide', film: -1 }), *run(s, g) { g.hideFilm(s.film === -1 ? null : s.film); },
+  },
+  sound: { label: 'Play sound', words: 'noise effect sfx se audio mp3 wav ogg', fields: [{ key: 'sound', kind: 'sound', label: 'Sound' }], make: () => ({ do: 'sound', sound: 'good' }), *run(s, g) { g.sound(String(s.sound)); } },
   end: {
     label: 'End the game', words: 'ending credits finish roll the end complete win title',
     fields: [{ key: 'title', kind: 'text', label: 'Last words' }, { key: 'text', kind: 'long', label: 'Credits, with an empty line between parts' }],
