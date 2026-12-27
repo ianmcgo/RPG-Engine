@@ -55,7 +55,7 @@ export function edgeFinder(p: Pixels, g: Grid) {
   }
   return {
     /** The block the person marked by hand. */
-    mark(c: number, r: number, w: number, h: number): Found | null { return w === 3 && h === 3 ? { kind: '3x3', c, r, inner: inner(c, r) } : w === 2 && h === 3 ? { kind: '2x3', c, r } : (w === 4 && h === 1) ? { kind: 'row', c, r } : null; },
+    mark(c: number, r: number, w: number, h: number): Found | null { return w === 3 && h === 3 ? { kind: '3x3', c, r, inner: inner(c, r) } : w === 2 && h === 3 ? { kind: '2x3', c, r } : w === 2 && h === 2 ? { kind: '2x2', c, r } : (w === 4 && h === 1) ? { kind: 'row', c, r } : null; },
     all(): Found[] {
       const hits: { f: Found; s: number; w: number }[] = [];
       for (let r = 0; r + 3 <= rows; r++) for (let c = 0; c + 2 <= cols; c++) {

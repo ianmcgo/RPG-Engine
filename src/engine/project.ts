@@ -15,9 +15,9 @@ import { Monster, Skill, Wild, tidyMonsters, tidySkills, tidyWild } from './foes
 /** The project format. The editor and Claude write it; the engine only reads it. Bump VERSION and extend `load` when it changes. */
 export const VERSION = 3;
 
-/** Where a set of joining edges is cut from: `3x3` block, RPG Maker style `2x3` block, a `row` of left, middle, right, single, or a `fall`: two tiles side by side for a waterfall of any width. */
+/** Where a set of joining edges is cut from: `3x3` block, RPG Maker style `2x3` block, a `row` of left, middle, right, single, a `fall`: two tiles side by side for a waterfall of any width, or a `2x2` block: an RPG Maker roof or wall of any width and height. */
 export interface Join {
-  from: number; kind: '3x3' | '2x3' | 'row' | 'fall'; c: number; r: number;
+  from: number; kind: '3x3' | '2x3' | 'row' | 'fall' | '2x2'; c: number; r: number;
   /** Tile numbers whose north-west, north-east, south-west and south-east corner is missing */
   inner?: number[];
   /** Other tiles of the same stuff, which it runs into without an edge */
@@ -103,7 +103,7 @@ const every = { has: () => true }, none = { has: () => false };
 export const flagSets = (p: Project) => new Map<number, Flags>(p.tilesets.map(t => {
   const src = t.join && p.tilesets.find(s => s.id === t.join!.from);
   if (!t.join || !src) return [t.id, { solid: new Set(t.solid), over: new Set(t.over), sides: new Map(t.sides) }];
-  const mid = (t.join.r + (t.join.kind === 'row' || t.join.kind === 'fall' ? 0 : 1)) * src.cols + t.join.c + (t.join.kind === '2x3' || t.join.kind === 'fall' ? 0 : 1);
+  const { kind, c, r } = t.join, mid = (r + (kind === '3x3' || kind === '2x3' ? 1 : 0)) * src.cols + c + (kind === '3x3' || kind === 'row' ? 1 : 0);
   const side = src.sides?.find(q => q[0] === mid)?.[1];
   return [t.id, { solid: src.solid.includes(mid) ? every : none, over: src.over.includes(mid) ? every : none, sides: { get: () => side } }];
 }));

@@ -8,6 +8,7 @@ import { upgrade, blankProject, sampleProject, newMap, newEvent, Kind, CHEST, SA
 import { detect, guessSolid, tileCount, Grid, Pixels } from './detect';
 import { edgeFinder } from './joins';
 import { moveFinder, moveSheet } from './moves';
+import { SHEET_NAMES, Setup, Sheet, layout, sheetFor } from './sheets';
 import { joinSize, moveOf } from '../engine/moves';
 import { findObjects } from './objects';
 import { eventEditor } from './events';
@@ -394,7 +395,7 @@ $('moving').onclick = () => { const mark = movable(); if (mark) moveSheet({ p: (
 /** Brushes that join up by themselves, and whatever was copied from the map. */
 function drawBrushes() {
   // Only the ones cut from the sheet that is open below, plus whichever is in hand.
-  const row = $('brushes'), t = tileset(), marked = !stamp.join && !stamp.clip && !t.join && edgeSize(stamp.w, stamp.h) && !p.tilesets.some(q => q.join?.from === t.id && q.join.c === stamp.c && q.join.r === stamp.r);
+  const row = $('brushes'), t = tileset(), marked = !stamp.join && !stamp.clip && !t.join && (edgeSize(stamp.w, stamp.h) || stamp.w === 2 && stamp.h === 2 && t.cols === 16 && (t.rows === 8 || t.rows === 15)) && !p.tilesets.some(q => q.join?.from === t.id && q.join.c === stamp.c && q.join.r === stamp.r);
   row.replaceChildren(...p.tilesets.filter(q => q.join && (q.join.from === t.id || q.id === stamp.join)).map(q => el('button', { type: 'button', className: 'brush', title: q.name, 'aria-label': `${q.name}, joins up by itself`, 'aria-pressed': stamp.join === q.id, onclick: () => pickJoin(q.id) }, joinCanvas(q), q.name)));
   if (stamp.clip) row.prepend(el('button', { type: 'button', className: 'brush', 'aria-pressed': true, textContent: `Copied ${stamp.w} × ${stamp.h}` }));
   if (marked) row.prepend(el('button', { type: 'button', className: 'brush new', textContent: 'Make this join up', onclick: markJoin }));
@@ -446,6 +447,11 @@ function drawAll() { $('title').textContent = m.name; drawSets(); drawPal(); dra
 const WAYS: [Dir, string][] = [['up', 'M12 20V5M6 11l6-6 6 6'], ['right', 'M4 12h15M13 6l6 6-6 6'], ['down', 'M12 4v15M6 13l6 6 6-6'], ['left', 'M20 12H5M11 6l-6 6 6 6']];
 function setSides(t: Tileset, n: number, sides: number) { const rest = (t.sides ?? []).filter(q => q[0] !== n); if (sides) rest.push([n, sides]); if (rest.length) t.sides = rest; else delete t.sides; }
 /** Closes a side of a tile, or opens it if it was closed in just this way. A wall becomes a tile that can be entered. */
+/** The tiles that are walls or not together with this one: an RPG Maker block is one kind of ground, water or wall. */
+function blockOf(t: Tileset, n: number): number[] {
+  const c = n % t.cols, r = Math.floor(n / t.cols), j = p.tilesets.find(({ join: j }) => j?.from === t.id && (j.kind === '2x3' || j.kind === '2x2') && c >= j.c && c < j.c + 2 && r >= j.r && r < j.r + joinSize(j)[1])?.join;
+  return j ? Array.from({ length: 2 * joinSize(j)[1] }, (_, i) => (j.r + (i >> 1)) * t.cols + j.c + i % 2) : [n];
+}
 function closeSide(t: Tileset, n: number, d: Dir) {
   const was = t.sides?.find(q => q[0] === n)?.[1] ?? 0, side = leaving(d) | entering(d), want = bothWays ? side : leaving(d);
   setSides(t, n, (was & side) === want ? was & ~side : was & ~side | want); t.solid = t.solid.filter(q => q !== n);
@@ -481,8 +487,9 @@ pal.addEventListener('pointerup', e => {
   const t = tileset();
   if (editWalls) {
     const n = at[1] * t.cols + at[0];
-    if (way) { const d = way; edit(() => closeSide(t, n, d)); view.refresh(); drawPal(); dirty = true; return; }
-    edit(() => { const s = new Set(t.solid), o = new Set(t.over); if (s.has(n)) { s.delete(n); o.add(n); } else if (o.has(n)) o.delete(n); else { s.add(n); setSides(t, n, 0); } t.solid = [...s]; t.over = [...o]; }); view.refresh(); drawPal(); dirty = true; return;
+    const all = blockOf(t, n);
+    if (way) { const d = way; edit(() => { closeSide(t, n, d); const now = t.sides?.find(q => q[0] === n)?.[1] ?? 0; for (const k of all) setSides(t, k, now); t.solid = t.solid.filter(k => !all.includes(k)); }); view.refresh(); drawPal(); dirty = true; return; }
+    edit(() => { const s = new Set(t.solid), o = new Set(t.over); const wall = s.has(n), front = o.has(n); for (const k of all) { s.delete(k); o.delete(k); if (wall) o.add(k); else if (!front) { s.add(k); setSides(t, k, 0); } } t.solid = [...s]; t.over = [...o]; }); view.refresh(); drawPal(); dirty = true; return;
   }
   if (from && (at[0] !== from[0] || at[1] !== from[1])) { select(from, at); }
   else {
@@ -594,8 +601,11 @@ async function importImage(file: File) {
   const w = img.naturalWidth, h = img.naturalHeight;
   if (w > 8192 || h > 8192) { say('That image is over 8192 pixels on one side. Split it into smaller sheets first.'); return; }
   const cv = el('canvas', { width: w, height: h }), cx = cv.getContext('2d', { willReadFrequently: true })!; cx.drawImage(img, 0, 0);
-  const px = cx.getImageData(0, 0, w, h) as Pixels, found = detect(px, file.name);
+  const px = cx.getImageData(0, 0, w, h) as Pixels, found = detect(px, file.name), rm = sheetFor(file.name, w, h), whole: Grid = { tw: rm.size, th: rm.size, margin: 0, gap: 0 }, fits = () => g.tw === rm.size && !g.gap && !g.margin;
+  // A sheet that is named and shaped like one of RPG Maker's needs no guessing.
+  if (rm.named) { found.guesses = [{ ...whole, score: 1, why: 'an RPG Maker sheet' }]; found.sure = true; }
   let g: Grid = { ...found.guesses[0] };
+  const made = el('select', { id: 'made', onchange: () => { if (made.value) g = { ...whole }; show(true); } }, el('option', { value: '', textContent: 'No, or I don’t know' }), ...rm.could.map(k => el('option', { value: k, textContent: SHEET_NAMES[k], selected: k === rm.named })));
   const shot = el('canvas'), info = el('p'), warn = el('p', { className: 'help', style: 'margin:0' });
   const nums = (['tw', 'gap', 'margin'] as const).map(k => el('input', { id: 'g' + k, type: 'number', min: k === 'tw' ? '4' : '0', max: k === 'tw' ? '512' : '64', inputMode: 'numeric', oninput(this: HTMLInputElement) { const v = Math.floor(+this.value); if (v >= +this.min && v <= +this.max) { g = { ...g, [k]: v }; if (k === 'tw') g.th = v; show(false); } } }));
   const buttons = found.guesses.map(q => {
@@ -607,6 +617,7 @@ async function importImage(file: File) {
     return el('button', { type: 'button', onclick: () => { g = { ...q }; show(true); } }, c, `${q.tw} px${q.gap ? `, ${q.gap} px gaps` : found.guesses.some(o => o !== q && o.tw === q.tw) ? ', no gaps' : ''}`);
   });
   function show(setInputs: boolean) {
+    if (!fits()) made.value = '';
     const n = tileCount(g, w, h), z = Math.max(1, Math.min(4, Math.floor(660 / w)));
     shot.width = w * z; shot.height = h * z; const s = shot.getContext('2d')!; s.imageSmoothingEnabled = false; s.drawImage(cv, 0, 0, w * z, h * z);
     s.fillStyle = 'rgba(255,0,110,.75)';
@@ -622,14 +633,14 @@ async function importImage(file: File) {
   const addBtn = el('button', { className: 'go', textContent: 'Add tileset', onclick: async () => {
     const n = tileCount(g, w, h), id = newSet();
     const t: Tileset = { id, name: file.name.replace(/\.[^.]+$/, '').slice(0, 40), image: url, tw: g.tw, th: g.th, margin: g.margin, gap: g.gap, cols: n.cols, rows: n.rows, solid: guessSolid(px, g), over: [], objects: findObjects(px, g) };
-    const film = moveFinder(px, g), a1 = /(?:^|[^a-z0-9])A1(?:[^0-9]|$)/i.test(file.name) ? film.a1() : null, edges = a1 ?? film.group(edgeFinder(px, g).all()); if (edges.moves.length) t.moves = edges.moves; if (a1) t.solid = a1.solid;
-    await art.add(t); const found = edges.found.map((f, i) => joinSet(id + 1 + i, `${t.name.slice(0, 14)} ${i + 1}`, t, { from: id, ...f }));
+    const kind = made.value as Sheet | '', ready = kind ? layout(kind, px, g) : null, edges = ready ?? moveFinder(px, g).group(edgeFinder(px, g).all()); if (edges.moves.length) t.moves = edges.moves; if (ready) { t.solid = ready.solid; t.objects = []; }
+    await art.add(t); const found = edges.found.map(({ name, ...f }: Setup['found'][number], i) => joinSet(id + 1 + i, name ?? `${t.name.slice(0, 14)} ${i + 1}`, t, { from: id, ...f }));
     newSet(found.length); edit(() => { p.tilesets.push(t, ...found); }); art.joins(p); view.refresh(); current = id; stamp = firstTile();
-    close(); setTool('paint'); drawAll(); say(`${t.name} is ready to paint with.${t.solid.length ? ' Check Edit walls, because walls are only a first guess.' : ''}${found.length ? ` ${found.length} ${found.length === 1 ? 'set' : 'sets'} of edges should join up.` : ''}${edges.moves.length ? ` ${edges.moves.length === 1 ? 'One of them moves' : `${edges.moves.length} of them move`} when you play.` : ''}`);
+    close(); setTool('paint'); drawAll(); say(`${t.name} is ready to paint with.${ready ? ready.solid.length ? ' All of it blocks the player, which Edit walls can change.' : '' : t.solid.length ? ' Check Edit walls, because walls are only a first guess.' : ''}${found.length ? ` ${found.length} ${found.length === 1 ? 'set' : 'sets'} of edges ${ready ? found.length === 1 ? 'joins up' : 'join up' : 'should join up'}.` : ''}${edges.moves.length ? ` ${edges.moves.length === 1 ? 'One of them moves' : `${edges.moves.length} of them move`} when you play.` : ''}`);
   } });
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: found.sure ? 'Tileset ready' : 'Which one looks right?' }),
     el('p', { textContent: found.sure ? 'The lines should sit exactly between the tiles.' : 'This image could be cut more than one way. Pick the preview where each square holds one whole tile.' }),
-    ...(buttons.length > 1 ? [el('div', { className: 'guesses' }, ...buttons)] : []), el('div', { className: 'preview' }, shot), info, warn,
+    ...(buttons.length > 1 ? [el('div', { className: 'guesses' }, ...buttons)] : []), el('div', { className: 'preview' }, shot), info, ...(rm.could.length ? [el('label', {}, 'Is this an RPG Maker sheet?', made)] : []), warn,
     el('details', {}, el('summary', { textContent: 'Set it by hand' }), el('div', { className: 'row' }, el('label', {}, 'Tile size', nums[0]), el('label', {}, 'Gap', nums[1]), el('label', {}, 'Outer edge', nums[2]))),
     el('div', { className: 'end' }, el('button', { className: 'soft', textContent: 'Cancel', onclick: close }), addBtn)));
   show(true); dlg.showModal();

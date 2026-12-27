@@ -14,7 +14,7 @@ export function moveOf(t: Tileset, n: number): { mv: Move; at: number } | null {
 }
 /** The tile that shows in place of `n`. One painted from a later picture starts there. */
 export function frameOf(t: Tileset, n: number, clock: number) { const m = moveOf(t, n); return m ? n + (turn(beatAt(clock, m.mv.ms) + m.at, m.mv.frames, m.mv.back) - m.at) * (m.mv.step[1] * t.cols + m.mv.step[0]) : n; }
-export const joinSize = (j: Pick<Join, 'kind'>): [number, number] => j.kind === '3x3' ? [3, 3] : j.kind === '2x3' ? [2, 3] : j.kind === 'fall' ? [2, 1] : [4, 1];
+export const joinSize = (j: Pick<Join, 'kind'>): [number, number] => j.kind === '3x3' ? [3, 3] : j.kind === '2x3' ? [2, 3] : j.kind === 'fall' ? [2, 1] : j.kind === '2x2' ? [2, 2] : [4, 1];
 /** The movement that a whole block of joining edges is the first picture of */
 export const joinMove = (t: Tileset, j: Pick<Join, 'kind' | 'c' | 'r'>) => { const [w, h] = joinSize(j); return t.moves?.find(m => j.c >= m.c && j.r >= m.r && j.c + w <= m.c + m.w && j.r + h <= m.r + m.h); };
 /** The same edges, cut from picture `k`. Inside corners move along if they lie between one picture and the next. */

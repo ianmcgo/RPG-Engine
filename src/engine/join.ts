@@ -35,10 +35,10 @@ export function compose(src: CanvasImageSource, t: Tileset, j: Join): HTMLCanvas
       }
       // A waterfall runs on up and down, and only has a left and a right side.
       if (j.kind === 'fall') { const x = h ? 2 - qx : qx * 3; part(qx, qy, j.c + (x >> 1), j.r, x & 1, qy); continue; }
-      // 2x3: icon and inside corners on top, then a 2 by 2 body read as 4 by 4 quarters.
-      if (missing) { part(qx, qy, j.c + 1, j.r); continue; }
+      // 2x3: icon and inside corners on top, then a 2 by 2 body read as 4 by 4 quarters. 2x2 is only the body.
+      if (missing && j.kind === '2x3') { part(qx, qy, j.c + 1, j.r); continue; }
       const bx = h ? 2 - qx : qx * 3, by = v ? 2 - qy : qy * 3;
-      part(qx, qy, j.c + (bx >> 1), j.r + 1 + (by >> 1), bx & 1, by & 1);
+      part(qx, qy, j.c + (bx >> 1), j.r + (j.kind === '2x3' ? 1 : 0) + (by >> 1), bx & 1, by & 1);
     }
   });
   return out;

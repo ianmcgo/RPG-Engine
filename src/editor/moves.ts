@@ -30,7 +30,7 @@ export function moveFinder(p: Pixels, g: Grid) {
     return best;
   }
   return {
-    guess,
+    guess, blank,
     /** Joining blocks that are the same thing at three or more moments become one block that moves. Two of a kind could just as well be two kinds of ground, so those are left alone. */
     group(list: Found[]): { found: Found[]; moves: Move[] } {
       const rest = [...list], found: Found[] = [], moves: Move[] = [];
