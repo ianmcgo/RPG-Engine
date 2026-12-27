@@ -33,7 +33,7 @@ import { scoreMaps } from '../engine/music';
 import { shareSheet } from './share';
 import { debugPanel } from './debug';
 import { filmScreens } from './films';
-import { picScreens } from './pics';
+import { picScreens, lookAgain } from './pics';
 import { store } from './store';
 import { updater, settingsSheet } from './updates';
 import { $, el, icon, iconButton } from './dom';
@@ -135,7 +135,7 @@ async function use(next: Project) {
   if (next.mute) { scoreMaps(next); delete next.mute; }
   if (next.sober) { if (!next.effects.length) next.effects = starterEffects(); delete next.sober; }
   using = null; next.plugins = renew(tidy(next.plugins));
-  await art.all(next); p = next; clearCache.clear(); blankCache.clear(); topSet = 0; syncSteps(p); past.length = future.length = 0; current = p.tilesets[0].id; stamp = { set: current, c: 0, r: 0, w: 1, h: 1 };
+  await lookAgain(next, q => art.raw(q)); await art.all(next); p = next; clearCache.clear(); blankCache.clear(); topSet = 0; syncSteps(p); past.length = future.length = 0; current = p.tilesets[0].id; stamp = { set: current, c: 0, r: 0, w: 1, h: 1 };
   m = p.maps.find(q => q.id === p.hero.map) ?? p.maps[0]; places.clear(); open(m, true); changed();
 }
 const places = new Map<number, { x: number; y: number; cell: number }>();
@@ -501,7 +501,7 @@ pal.addEventListener('pointerup', e => {
 // ---- Events -------------------------------------------------------------------------------------
 type Spot = { map: number; x: number; y: number };
 const itemIcon = (n: number) => art.icon(n), face = (look: number) => art.face(look);
-const pics = picScreens({ p: () => p, edit, together, ready: list => art.decode(list), face, say });
+const pics = picScreens({ p: () => p, dlg, raw: q => art.raw(q), edit, together, ready: list => art.decode(list), face, say });
 const effects = effectScreens({ p: () => p, dlg, edit, back: () => projectSheet() });
 const items = itemScreens({ pics, steps: itemSteps, effects, p: () => p, dlg, edit, icon: itemIcon, back: () => projectSheet(), redraw: () => drawPerson() });
 const friends = friendScreens({ p: () => p, dlg, edit, back: () => projectSheet(), face, pics, kit: items.kit });
@@ -703,6 +703,7 @@ function projectSheet() {
     el('h2', { textContent: 'Title screen' }), el('p', { className: 'help flat', textContent: 'The first thing a player sees, with your game’s name, New game and Continue.' }), el('button', { className: 'soft', textContent: 'Edit title screen', onclick: titles }),
     el('h2', { textContent: 'In-game menu' }), el('p', { className: 'help flat', textContent: rulesLine(p) }), el('button', { className: 'soft', textContent: 'Edit menu and saving', onclick: () => { rulesSheet({ p: () => p, dlg, edit, back: projectSheet }); dlg.scrollTop = 0; } }),
     el('h2', { textContent: 'Music and sounds' }), el('p', { className: 'help flat', textContent: 'What plays on the title screen, in battles and at the end, and files of your own.' }), el('button', { className: 'soft', textContent: 'Edit music and sounds', onclick: music.sheet }),
+    el('h2', { textContent: 'Your pictures' }), el('p', { className: 'help flat', textContent: p.pics.length ? `${p.pics.length === 1 ? 'One picture' : `${p.pics.length} pictures`} for people, items and things on maps.` : 'Uploaded for people, items and things on maps.' }), el('button', { className: 'soft', textContent: 'Edit your pictures', onclick: () => pics.sheet(projectSheet) }),
     el('h2', { textContent: 'GIFs and videos' }), el('p', { className: 'help flat', textContent: p.films.length ? `${p.films.slice(0, 6).map(f => f.name).join(', ')}${p.films.length > 6 ? ` and ${p.films.length - 6} more` : ''}.` : 'Your own GIFs and MP4s, for events to show.' }), el('button', { className: 'soft', textContent: 'Edit GIFs and videos', onclick: films.sheet }),
     el('h2', { textContent: 'Items' }), el('p', { className: 'help flat', textContent: p.items.length ? `${p.items.slice(0, 6).map(i => i.name).join(', ')}${p.items.length > 6 ? ` and ${p.items.length - 6} more` : ''}. What the player starts with is in the Events tool, on the player.` : 'Potions, swords, keys and anything else the player can carry.' }), el('button', { className: 'soft', textContent: 'Edit items', onclick: items.list }),
     el('h2', { textContent: 'Party' }), el('p', { className: 'help flat', textContent: p.friends.length ? `${p.friends.map(f => f.name).slice(0, 6).join(', ')} can join the player.` : 'People who can join the player and fight along.' }), el('button', { className: 'soft', textContent: 'Edit party', onclick: friends.list }),

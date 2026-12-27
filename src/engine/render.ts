@@ -2,7 +2,8 @@ import { drawIcons, ICON_NAMES } from '../starter/icons';
 import { Project, GameMap, Tileset, Layer, LAYERS, Flags, flagSets, setOf, tileOf } from './project';
 import { compose } from './join';
 import { Monster, BEAST } from './foes';
-import { OWN, Pic, filled } from './pics';
+import { OWN, Pic, clearGround, filled } from './pics';
+const fileKey = (q: Pic) => (q.clear ? 'clear ' : '') + q.data;
 import { drawMonster } from '../starter/monsters';
 import { beatAt, frameOf, joinMove, moveOf, shifted, turn } from './moves';
 import { drawTiles, drawWaves, WAVES, drawPeople, FRAME_W, FRAME_H, LOOKS } from '../starter/art';
@@ -42,12 +43,14 @@ export class Art {
   // ---- The person's own pictures
   private pics = new Map<number, Pic>(); /** By the file itself, so that undo finds them again */ private files = new Map<string, { img: Surface; box: Map<number, number[]> }>(); private small = new Map<string, Surface>();
   /** Decodes them. Until that is done, or when it can't be, a built-in picture shows. */
-  async decode(list: Pic[]) { await Promise.all(list.map(async q => { if (this.files.has(q.data)) return; try { const i = await loadImage(q.data), c = canvas(i.naturalWidth, i.naturalHeight); c.getContext('2d', { willReadFrequently: true })!.drawImage(i, 0, 0); this.files.set(q.data, { img: c, box: new Map() }); } catch { /* the built-in one shows */ } })); }
+  async decode(list: Pic[]) { await Promise.all(list.map(async q => { const key = fileKey(q); if (this.files.has(key)) return; try { const i = await loadImage(q.data), c = canvas(i.naturalWidth, i.naturalHeight); const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(i, 0, 0); if (q.clear) { const d = x.getImageData(0, 0, c.width, c.height); if (clearGround(d, true)) x.putImageData(d, 0, 0); } this.files.set(key, { img: c, box: new Map() }); } catch { /* the built-in one shows */ } })); }
+  /** A copy of a picture's pixels, with the background it came with */
+  async raw(q: Pic) { const o = { ...q, clear: false }; await this.decode([o]); const f = this.files.get(fileKey(o)); return f ? f.img.getContext('2d')!.getImageData(0, 0, f.img.width, f.img.height) : null; }
   /** Remembers which picture is which. */
   async gallery(p: Project) { this.pics = new Map(p.pics.map(q => [q.id, q])); await this.decode(p.pics); }
   /** Where in its file to cut a picture from. Empty edges are left out, so feet touch the ground. */
   private part(look: number, dir = 'down', frame = 1) {
-    const q = this.pics.get(look - OWN), f = q && this.files.get(q.data); if (!q || !f) return null; const { img } = f, cols = q.walk ?? 1, rows = q.walk ? 4 : 1, w = Math.max(1, Math.floor(img.width / cols)), h = Math.max(1, Math.floor(img.height / rows));
+    const q = this.pics.get(look - OWN), f = q && this.files.get(fileKey(q)); if (!q || !f) return null; const { img } = f, cols = q.walk ?? 1, rows = q.walk ? 4 : 1, w = Math.max(1, Math.floor(img.width / cols)), h = Math.max(1, Math.floor(img.height / rows));
     let b = f.box.get(cols); if (!b) f.box.set(cols, b = filled(img.getContext('2d')!.getImageData(0, 0, img.width, img.height), w, h));
     // Sheets three across stand still in the middle one, and sheets four across in the first.
     const c = cols === 3 ? frame : cols === 4 ? [1, 0, 3][frame] : 0, r = q.walk ? Math.max(0, ['down', 'left', 'right', 'up'].indexOf(dir)) : 0;
@@ -60,7 +63,7 @@ export class Art {
     const s = this.part(look, dir, frame); if (!s) return false; const h = Math.max(1, Math.round(s.q.tall * cell)), w = Math.max(1, Math.round(h * s.w / s.h)), left = Math.round(x + (cell - w) / 2), top = Math.round(y + cell - cell / 16 - h) - (!s.q.walk && frame !== 1 ? Math.round(cell / 16) : 0);
     if (h >= s.h) { const was = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(s.img, s.x, s.y, s.w, s.h, left, top, w, h); ctx.imageSmoothingEnabled = was; return true; }
     // Making a picture smaller well takes a while, so each size is made once.
-    const key = [s.q.id, s.q.data.length, s.q.data.slice(-24), s.x, s.y, w, h].join(); let c = this.small.get(key);
+    const key = [s.q.id, s.q.data.length, s.q.data.slice(-24), s.q.clear, s.x, s.y, w, h].join(); let c = this.small.get(key);
     if (!c) { if (this.small.size > 400) this.small.clear(); c = canvas(w, h); const k = c.getContext('2d')!; k.imageSmoothingQuality = 'high'; k.drawImage(s.img, s.x, s.y, s.w, s.h, 0, 0, w, h); this.small.set(key, c); }
     ctx.drawImage(c, left, top); return true;
   }

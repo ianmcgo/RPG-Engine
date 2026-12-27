@@ -4,6 +4,7 @@ import { blow } from '../engine/battle';
 import { Self, TOP } from '../engine/items';
 import { MONSTER_NAMES } from '../starter/monsters';
 import { loadImage } from '../engine/render';
+import { clearGround } from '../engine/pics';
 import { el, iconButton } from './dom';
 import type { EffectScreens } from './effects';
 
@@ -45,7 +46,7 @@ export function monsterScreens(host: MonsterHost) {
       const file = f.files?.[0]; if (!file) return; const url = URL.createObjectURL(file);
       try {
         const i = await loadImage(url), c = el('canvas', { width: i.naturalWidth, height: i.naturalHeight }), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(i, 0, 0);
-        const d = x.getImageData(0, 0, c.width, c.height).data; let l = c.width, t = c.height, r = -1, b = -1; for (let q = 3, n = 0; q < d.length; q += 4, n++) if (d[q] > 8) { const a = n % c.width, e = Math.floor(n / c.width); l = Math.min(l, a); r = Math.max(r, a); t = Math.min(t, e); b = Math.max(b, e); }
+        const im = x.getImageData(0, 0, c.width, c.height), d = im.data; if (clearGround(im)) x.putImageData(im, 0, 0); let l = c.width, t = c.height, r = -1, b = -1; for (let q = 3, n = 0; q < d.length; q += 4, n++) if (d[q] > 8) { const a = n % c.width, e = Math.floor(n / c.width); l = Math.min(l, a); r = Math.max(r, a); t = Math.min(t, e); b = Math.max(b, e); }
         if (r < 0) throw new Error('That picture is empty.'); const w = r - l + 1, h = b - t + 1, k = Math.min(1, 512 / Math.max(w, h)), o = el('canvas', { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) }), y = o.getContext('2d')!; y.imageSmoothingQuality = 'high'; y.drawImage(c, l, t, w, h, 0, 0, o.width, o.height);
         const image = o.toDataURL('image/png'); await host.ready({ ...newMonster(0, ''), image }); host.edit(() => { const m = P().monsters.find(q => q.id === id); if (m) m.image = image; });
       } catch (e) { host.say((e as Error).message); const p = dlg.querySelector('#badpic'); if (p) { p.textContent = (e as Error).message; return; } } finally { URL.revokeObjectURL(url); }
