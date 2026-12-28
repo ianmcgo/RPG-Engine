@@ -1,5 +1,5 @@
 import { Effect, listed, lower } from './effects';
-import { Item, MOST, SLOT_NAMES, STATS, STAT_NAMES, Self, resale } from './items';
+import { Item, MOST, STATS, STAT_NAMES, Self, Spot, resale, spotName } from './items';
 import { roam } from './keys';
 
 /** One visit to a shop, as the game hands it over. */
@@ -18,7 +18,7 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: 
 const signed = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n);
 /** What an item does, in a few words. */
 const some = (ids: number[] | undefined, all: Effect[]) => { const hit = all.filter(e => ids?.includes(e.id)); return hit.length && hit.length === all.length ? 'everything' : listed(hit.map(lower)); };
-export const does = (i: Item, all: Effect[] = []) => i.kind === 'use' ? [i.hp && `Restores ${i.hp} HP`, i.mp && `Restores ${i.mp} MP`, i.raises && 'Gets someone back up', some(i.cures, all) && `Cures: ${some(i.cures, all)}`].filter(Boolean).join(', ') : i.kind === 'gear' ? [SLOT_NAMES[i.slot], ...STATS.filter(s => i.adds[s]).map(s => `${STAT_NAMES[s]} ${signed(i.adds[s]!)}`), ...(some(i.cures, all) ? [`Keeps you from being ${some(i.cures, all)}`] : []), ...(all.some(e => e.id === i.effect) ? [`${i.odds}%: ${lower(all.find(e => e.id === i.effect)!)}`] : [])].join(', ') : '';
+export const does = (i: Item, all: Effect[], spots: Spot[]) => i.kind === 'use' ? [i.hp && `Restores ${i.hp} HP`, i.mp && `Restores ${i.mp} MP`, i.raises && 'Gets someone back up', some(i.cures, all) && `Cures: ${some(i.cures, all)}`].filter(Boolean).join(', ') : i.kind === 'gear' ? [spotName(spots, i.slot), ...STATS.filter(s => i.adds[s]).map(s => `${STAT_NAMES[s]} ${signed(i.adds[s]!)}`), ...(some(i.cures, all) ? [`Keeps you from being ${some(i.cures, all)}`] : []), ...(all.some(e => e.id === i.effect) ? [`${i.odds}%: ${lower(all.find(e => e.id === i.effect)!)}`] : [])].join(', ') : '';
 
 /** The shop inside the game. Knows nothing about the editor, so exported games can use it too. */
 export function shopScreen(host: ShopHost) {
@@ -44,7 +44,7 @@ export function shopScreen(host: ShopHost) {
         const now = m.stats(), next = m.stats({ ...m.worn, [slot]: i.id }), change = STATS.filter(s => now[s] !== next[s]), who = folk.length > 1 ? `${m.name}: ` : change.length && m.worn[slot] !== i.id ? 'If worn: ' : '';
         return make('p', 'gains', who, ...(m.worn[slot] === i.id ? [folk.length > 1 ? 'wears one' : 'You are wearing one.'] : change.length ? change.map(s => span(next[s] > now[s] ? 'up' : 'down', `${STAT_NAMES[s]} ${now[s]} ${next[s] > now[s] ? '▲' : '▼'} ${next[s]} `)) : [folk.length > 1 ? 'no change' : 'No better or worse than what you wear.']));
       }) : [];
-      kids.push(make('div', 'about', make('p', '', i.about || i.name), ...(does(i, me.pool.effects) ? [make('p', 'does', does(i, me.pool.effects))] : []),
+      kids.push(make('div', 'about', make('p', '', i.about || i.name), ...(does(i, me.pool.effects, me.pool.spots) ? [make('p', 'does', does(i, me.pool.effects, me.pool.spots))] : []),
         ...gains,
         make('p', 'does', told || `You have ${have}.`), make('div', 'deal', ...(max > 1 ? [step('less', -1, '−', 'One less'), span('many', String(count)), step('more', 1, '+', 'One more')] : []), deal)));
     } else kids.push(make('div', 'about', make('p', 'does', told || (list.length ? 'Pick something to see what it does.' : ''))));

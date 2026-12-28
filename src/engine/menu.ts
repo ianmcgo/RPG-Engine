@@ -6,7 +6,7 @@ import { settingsPage } from './settings';
 import type { Controls } from './input';
 import { does } from './shop';
 import { PARTY } from './party';
-import { Item, Self, acts, treats, SLOTS, SLOT_NAMES, STATS, STAT_NAMES, Slot, Stats, needed, TOP } from './items';
+import { Item, Self, acts, treats, STATS, STAT_NAMES, Slot, Stats, needed, spotName, TOP } from './items';
 
 export interface MenuHost {
   root: HTMLElement; game(): Game | null; icon(n: number): HTMLElement; face(look: number): HTMLElement; sound(kind: string): void;
@@ -35,7 +35,7 @@ export function gameMenu(host: MenuHost) {
   const button = (cls: string, fn: () => void, ...kids: (Node | string)[]) => { const b = make('button', cls, ...kids); b.type = 'button'; b.onclick = fn; return b; };
   const bar = (name: string, now: number, most: number, cls: string) => { const fill = make('i'); fill.style.width = `${most ? Math.max(0, Math.min(100, now / most * 100)) : 0}%`; return make('div', 'bar ' + cls, span('', name), make('div', 'track', fill), span('num', `${now}/${most}`)); };
   const signed = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n);
-  const words = (i: Item) => does(i, host.game()?.self.pool.effects);
+  const words = (i: Item) => does(i, host.game()!.self.pool.effects, host.game()!.self.pool.spots);
   /** Little pictures of what is on someone */
   const marks = (q: Self) => q.state.length ? [make('span', 'marks', ...q.state.map(e => mark(e)))] : [];
   const about = (i: Item, ...more: Node[]) => make('div', 'about', make('p', '', i.about || i.name), ...(words(i) ? [make('p', 'does', words(i))] : []), ...more);
@@ -81,10 +81,10 @@ export function gameMenu(host: MenuHost) {
     else if (slot) {
       const s = slot, fits = [...me.bag].map(([id]) => me.item(id)!).filter(i => i.kind === 'gear' && i.slot === s), worn = me.item(me.worn[s]);
       const choose = (id: number) => { me.wear(s, id); host.sound(id ? 'blip' : 'step'); slot = null; draw(`[data-k="${s}"]`); };
-      const show = (b: HTMLElement, i: Item | null) => { const look = () => sheet.replaceChildren(compare(now, me.stats({ ...me.worn, [s]: i?.id }))); b.onfocus = look; b.onpointerenter = look; return b; };
-      return [make('h3', '', g.party.all.length > 1 ? `${SLOT_NAMES[s]}, ${me.name}` : SLOT_NAMES[s]), make('div', 'list one', ...fits.map(i => { const b = row(i, i.name, '', () => choose(i.id)); b.append(span('gain', STATS.filter(k => i.adds[k]).map(k => `${STAT_NAMES[k]} ${signed(i.adds[k]!)}`).join(', '))); return show(b, i); }), ...(worn ? [show(row(undefined, `Take off ${worn.name}`, '', () => choose(0)), null)] : []), row(undefined, 'Back', '', () => { slot = null; draw(`[data-k="${s}"]`); })), ...(fits.length ? [] : [make('p', 'none', 'Nothing else fits here.')]), sheet];
+      const show = (b: HTMLElement, i: Item | null) => { const look = () => sheet.replaceChildren(compare(now, me.stats({ ...me.worn, [s]: i?.id ?? 0 }))); b.onfocus = look; b.onpointerenter = look; return b; };
+      return [make('h3', '', g.party.all.length > 1 ? `${spotName(me.pool.spots, s)}, ${me.name}` : spotName(me.pool.spots, s)), make('div', 'list one', ...fits.map(i => { const b = row(i, i.name, '', () => choose(i.id)); b.append(span('gain', STATS.filter(k => i.adds[k]).map(k => `${STAT_NAMES[k]} ${signed(i.adds[k]!)}`).join(', '))); return show(b, i); }), ...(worn ? [show(row(undefined, `Take off ${worn.name}`, '', () => choose(0)), null)] : []), row(undefined, 'Back', '', () => { slot = null; draw(`[data-k="${s}"]`); })), ...(fits.length ? [] : [make('p', 'none', 'Nothing else fits here.')]), sheet];
     }
-    return [...people(g), make('div', 'list one', ...SLOTS.map(s => { const i = me.item(me.worn[s]), b = row(i, i?.name ?? 'Nothing', SLOT_NAMES[s], () => { slot = s; draw('.body button'); }); if (!i) b.classList.add('empty'); b.dataset.k = s; return b; })), sheet];
+    return [...people(g), make('div', 'list one', ...me.pool.spots.map(({ id: s, name }) => { const i = me.item(me.worn[s]), b = row(i, i?.name ?? 'Nothing', name, () => { slot = s; draw('.body button'); }); if (!i) b.classList.add('empty'); b.dataset.k = s; return b; })), sheet];
   }
   function drawStatus(g: Game) {
     const folk = g.party.all, me = folk[at], t = me.stats(), need = needed(me.level);
@@ -97,7 +97,7 @@ export function gameMenu(host: MenuHost) {
         const b = button('row' + (curing === k.id ? ' on' : ''), () => { if (folk.length < 2 || k.all) { done(k.all ? folk : [me]); return; } curing = curing === k.id ? 0 : k.id; draw(curing ? '[data-k^="w"]' : `[data-k="k${k.id}"]`); }, ...kids()); b.dataset.k = 'k' + k.id; b.disabled = !folk.some(can);
         return curing === k.id ? make('div', '', b, forWhom(folk, can, q => done([q]), q => `${q.hp}/${q.stats().hp} HP`)) : b;
       }))] : []),
-      make('div', 'wearing', ...SLOTS.map(s => { const i = me.item(me.worn[s]); return make('div', i ? '' : 'empty', i ? host.icon(i.icon) : make('span', 'noicon'), span('name', i?.name ?? 'Nothing'), span('num', SLOT_NAMES[s])); }))];
+      make('div', 'wearing', ...me.pool.spots.map(({ id: s, name }) => { const i = me.item(me.worn[s]); return make('div', i ? '' : 'empty', i ? host.icon(i.icon) : make('span', 'noicon'), span('name', i?.name ?? 'Nothing'), span('num', name)); }))];
   }
   function quit() { const b = button('row', () => { if (sure !== 9) { sure = 9; draw('[data-k="quit"]'); return; } host.sound('open'); shut(); host.quit(); }, sure === 9 ? 'Anything not saved is lost. Leave?' : 'Back to the title screen'); b.dataset.k = 'quit'; return b; }
   /** Who comes first, second and so on. The player always leads. */

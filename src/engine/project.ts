@@ -2,7 +2,7 @@ import { Move, tidyMoves } from './moves';
 import type { Step, Cond } from './steps';
 import type { Plugin } from './plugins';
 import { Friend, tidyFriends } from './party';
-import { Item, Kit, tidyItems, tidyKit } from './items';
+import { Item, Kit, Spot, tidyItems, tidyKit, tidySpots } from './items';
 import { Title, tidyTitle } from './title';
 import { MenuRules, tidyRules } from './rules';
 import { Clip, Score, tidyClips, tidyScore } from './music';
@@ -61,7 +61,7 @@ export type Layer = typeof LAYERS[number];
 export interface GameMap { id: number; name: string; w: number; h: number; ground: Uint32Array; detail: Uint32Array; object: Uint32Array; above: Uint32Array; events: GameEvent[]; /** A song, '' for silence, or nothing to leave on what was playing */ music?: string; /** Monsters that turn up while walking here */ wild?: Wild; /** 1 on the squares where they turn up. With none marked they turn up everywhere. */ zone: Uint32Array; /** The menu can save here, when only some maps allow it */ saves?: true }
 export interface Hero { name: string; look: number; /** Another picture for menus and fights */ face?: number; map: number; x: number; y: number; dir: Dir; kit: Kit }
 export interface Project {
-  name: string; hero: Hero; maps: GameMap[]; tilesets: Tileset[]; plugins: Plugin[]; items: Item[]; monsters: Monster[]; skills: Skill[]; vars: Variable[];
+  name: string; hero: Hero; maps: GameMap[]; tilesets: Tileset[]; plugins: Plugin[]; items: Item[]; /** Where equipment is worn, in the order of the menu */ spots: Spot[]; monsters: Monster[]; skills: Skill[]; vars: Variable[];
   title: Title; menu: MenuRules;
   /** What can come over someone in a fight */
   effects: Effect[]; /** From before there were effects */ sober?: true;
@@ -173,8 +173,9 @@ export function load(text: string, files?: Map<string, string>): Project {
   if (d.version === 1) { if (!Array.isArray(d.ground) || !Array.isArray(d.people)) throw bad(); d = fromV1(d); }
   const whole = (list: unknown) => files && Array.isArray(list) ? list.map((f: { data?: unknown }) => ({ ...f, data: files.get(String(f?.data).replace(/^kept:/, '')) ?? f?.data })) : list;
   if (!Array.isArray(d.maps) || !d.maps.length || d.maps.some((m: GameMap) => !(m.w > 0 && m.h > 0 && m.w <= 1000 && m.h <= 1000))) throw bad();
+  const spots = tidySpots(d.spots);
   return {
-    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, items: tidyItems(d.items), friends: tidyFriends(d.friends), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, sides, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows), shut = tidySides(sides, t.cols * t.rows); return { ...rest, ...(good?.length ? { moves: good } : {}), ...(shut.length ? { sides: shut } : {}) }; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
+    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, spots, items: tidyItems(d.items, spots), friends: tidyFriends(d.friends), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, sides, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows), shut = tidySides(sides, t.cols * t.rows); return { ...rest, ...(good?.length ? { moves: good } : {}), ...(shut.length ? { sides: shut } : {}) }; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
     title: tidyTitle(d.title), menu: tidyRules(d.menu),
     music: tidyScore(d.music), clips: tidyClips(d.clips), films: tidyFilms(whole(d.films)), pics: tidyPics(whole(d.pics)), ...(d.music ? {} : { mute: true }),
     maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), zone: cells(m.zone, m.w, m.h).map(v => v ? 1 : 0), events: m.events ?? [], ...(typeof m.music === 'string' ? { music: m.music } : {}), ...(m.wild ? { wild: tidyWild(m.wild) } : {}), ...(m.saves === true ? { saves: true as const } : {}) })),

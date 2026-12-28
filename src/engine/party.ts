@@ -1,4 +1,4 @@
-import { Item, Kit, Self, TOP, newKit, tidyKit } from './items';
+import { Item, Kit, Self, Spot, TOP, newKit, newSpots, tidyKit } from './items';
 import type { Skill } from './foes';
 import type { Effect } from './effects';
 
@@ -30,8 +30,8 @@ export type PackedParty = { bag: [number, number][]; /** Who travels along, in o
 /** Everyone who travels together, and the one bag they share. */
 export class Party {
   readonly lead: Self; private met = new Map<number, Self>();
-  constructor(private p: { items: Item[]; skills: Skill[]; effects?: Effect[]; friends: Friend[]; hero: { name: string; look: number; face?: number; kit: Kit } }) {
-    this.lead = new Self(p.items, p.hero.kit, p.skills, { id: 0, name: p.hero.name, look: p.hero.look, face: p.hero.face }); this.lead.pool.effects = p.effects ?? []; for (const f of p.friends) if (f.start) this.join(f.id);
+  constructor(private p: { items: Item[]; skills: Skill[]; effects?: Effect[]; spots?: Spot[]; friends: Friend[]; hero: { name: string; look: number; face?: number; kit: Kit } }) {
+    this.lead = new Self(p.items, p.hero.kit, p.skills, { id: 0, name: p.hero.name, look: p.hero.look, face: p.hero.face }); this.lead.pool.effects = p.effects ?? []; this.lead.pool.spots = p.spots ?? newSpots(); for (const f of p.friends) if (f.start) this.join(f.id);
   }
   get all() { return this.lead.pool.all; }
   /** The ones who fight */
