@@ -28,6 +28,7 @@ Build first, then run a test from this folder, such as `node test/story.test.mjs
 - `src/editor/sheets.ts`: the fixed layouts of RPG Maker's A1 to A4 sheets
 - `src/engine/moves.ts`: tiles that move, such as water (`moves` on a tileset). `src/editor/moves.ts` finds the frames in an imported sheet
 - `src/engine/rules.ts`: which parts of the in-game menu are shown and where the player can save (`menu` on the project, `saves` on a map). Set in `src/editor/rules.ts`
+- `spots` in the project: where equipment is worn (`Spot` in `src/engine/items.ts`). Items and saved games hold a spot's id, never its name. Set in `src/editor/spots.ts`
 - `src/editor/`: the map, event, item, monster and plugin editors
 - `src/engine/`: the game itself
 - `src/engine/input.ts`: changed keys and controllers, which reach the game as its usual keys. `src/engine/settings.ts` is the menu page for them

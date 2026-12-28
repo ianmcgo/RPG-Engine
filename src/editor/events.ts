@@ -118,6 +118,7 @@ export function eventEditor(host: Host) {
       case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
       case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
+      case 'spot': { const list = host.p().spots, now = list.find(q => q.id === s[f.key]); return [picker([['all', 'All their armor'], ...list.filter(q => q.kind === 'armor' || q === now).map((q): [string, string] => [q.id, q.name]), ...(now || s[f.key] === 'all' ? [] : [[String(s[f.key]), 'Deleted spot'] as [string, string]])], s[f.key], v => change(() => put(v)), f.label)]; }
       case 'friend': return f.hero ? [el('label', {}, f.label, friendBox(Number(s[f.key] ?? 0), put, () => again(s), true, f.all))] : [friendBox(Number(s[f.key]), put, () => again(s))];
       case 'effect': return [effectBox(Number(s[f.key]), put, () => again(s), s.op === 'cure' ? 'Everything' : '')];
       case 'film': return [filmBox(s, f, put, () => again(s))];

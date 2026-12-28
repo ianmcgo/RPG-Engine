@@ -11,13 +11,15 @@ export const STAT_NAMES: Stats2 = { hp: 'HP', mp: 'MP', attack: 'Attack', defens
 type Stats2 = Record<Stat, string>;
 /** The id of a place where equipment is worn. Items and saved games hold it, so it stays when the name changes. */
 export type Slot = string;
-export interface Spot { id: Slot; name: string; /** What is worn here can give whoever it hits an effect */ arms?: true }
+/** `weapon`: what is worn here can give whoever it hits an effect. `armor`: the step Destroy armor counts it. */
+export type SpotKind = 'weapon' | 'armor' | 'other';
+export interface Spot { id: Slot; name: string; kind: SpotKind }
 /** Every project starts with these, and so do files from before they could be changed. */
-export const newSpots = (): Spot[] => [{ id: 'weapon', name: 'Weapon', arms: true }, { id: 'shield', name: 'Shield' }, { id: 'head', name: 'Head' }, { id: 'body', name: 'Body' }, { id: 'extra', name: 'Extra' }];
+export const newSpots = (): Spot[] => [{ id: 'weapon', name: 'Weapon', kind: 'weapon' }, { id: 'shield', name: 'Shield', kind: 'armor' }, { id: 'head', name: 'Head', kind: 'armor' }, { id: 'body', name: 'Body', kind: 'armor' }, { id: 'extra', name: 'Extra', kind: 'other' }];
 export const MOST_SPOTS = 20;
 export function tidySpots(list: unknown): Spot[] {
   const out: Spot[] = [];
-  for (const s of Array.isArray(list) ? list : []) if (typeof s?.id === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(s.id) && !(s.id in {}) && !out.some(o => o.id === s.id) && out.length < MOST_SPOTS) out.push({ id: s.id, name: String(s.name ?? '').trim().slice(0, 20) || 'Spot', ...(s.arms === true ? { arms: true as const } : {}) });
+  for (const s of Array.isArray(list) ? list : []) if (typeof s?.id === 'string' && /^[a-z][a-z0-9-]{0,30}$/.test(s.id) && !(s.id in {}) && !out.some(o => o.id === s.id) && out.length < MOST_SPOTS) out.push({ id: s.id, name: String(s.name ?? '').trim().slice(0, 20) || 'Spot', kind: ['weapon', 'armor'].includes(s.kind) ? s.kind : 'other' });
   return out.length ? out : newSpots();
 }
 export const spotName = (spots: Spot[], id: Slot) => spots.find(s => s.id === id)?.name ?? '';
@@ -145,6 +147,8 @@ export class Self {
     const was = this.worn[slot]; if (id) this.put(id, this.bag.get(id)! - 1); if (was) this.put(was, (this.bag.get(was) ?? 0) + 1);
     if (id) { this.worn[slot] = id; this.lose(i!.cures); } else delete this.worn[slot]; this.settle();
   }
+  /** What is worn there is gone for good, and does not go back in the bag. Gives back what that was. */
+  wreck(slots: Slot[]) { const gone = slots.filter(s => this.worn[s]).map(s => { const i = this.item(this.worn[s]); delete this.worn[s]; return i; }).filter(i => !!i); this.settle(); return gone; }
   /** Everything worn goes back in the bag. */
   strip() { for (const s of Object.keys(this.worn)) this.wear(s, 0); }
   /** Gives experience and says how many levels it brought. Each new level heals. */

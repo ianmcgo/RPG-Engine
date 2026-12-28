@@ -10,7 +10,7 @@ export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : 
 export interface Option { text: string; steps: Step[] }
 
 /** How the editor shows one value of a step. */
-export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'song' | 'sound' | 'goods' | 'friend' | 'effect' | 'film';
+export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'song' | 'sound' | 'goods' | 'friend' | 'effect' | 'film' | 'spot';
 export interface Field { key: string; kind: FieldKind; label: string; /** What sort of file this is about */ media?: Media; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** And so can everyone at once, as -1 */ all?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean; /** The same for a plugin's field, as plain data: other fields, and what each has to be */ when?: Record<string, string[]> }
 /** Whether a field matters with what is chosen in the others */
 export const wanted = (f: Field, s: Step) => (!f.only || f.only(s)) && Object.entries(f.when ?? {}).every(([k, list]) => list.includes(String(s[k])));
@@ -43,6 +43,8 @@ export interface Play {
   company(who: number, join: boolean): string;
   /** Lays an effect on someone in the party, or ends it. 0 ends every effect, and -1 means everyone. Gives back what to tell the player. */
   afflict(effect: number, who: number, on: boolean): string;
+  /** Destroys what someone in the party wears in one spot, by its id, or with `all` in every spot for armor. -1 means everyone. Gives back what to tell the player. */
+  wreck(what: string, who: number): string[];
   readonly me: string;
   /** Runs a step that a plugin added */
   plugin(id: number, key: string, s: Step, all: (steps: Step[]) => Run): Run;
@@ -121,6 +123,12 @@ export const STEPS: Record<string, StepDef> = {
     fields: [{ key: 'op', kind: 'pick', label: 'Give or take', from: [['give', 'Give'], ['take', 'Take away']] }, { key: 'item', kind: 'item', label: 'Item' }, { key: 'count', kind: 'value', label: 'How many', min: 1, max: 99 }, { key: 'tell', kind: 'pick', label: 'Message', from: [[true, 'Say so'], [false, 'Say nothing']] }],
     make: () => ({ do: 'item', op: 'give', item: 0, count: 1, tell: true }),
     *run(s, g) { const n = Math.max(1, g.value(s.count)), name = g.give(Number(s.item), s.op === 'take' ? -n : n); if (name && String(s.tell) !== 'false') { g.speak('', s.op === 'take' ? `Gave up ${name}${n > 1 ? ` ×${n}` : ''}.` : `Got ${name}${n > 1 ? ` ×${n}` : ''}!`); yield { until: () => !g.speaking }; } },
+  },
+  wreck: {
+    label: 'Destroy armor', words: 'break equipped equipment gear shield helmet head body lose remove smash acid', note: 'Only what they are wearing is destroyed. Spares in the bag are safe.',
+    fields: [{ key: 'what', kind: 'spot', label: 'What' }, { key: 'who', kind: 'friend', label: 'Whose', hero: true, all: true }, { key: 'tell', kind: 'pick', label: 'Message', from: [[true, 'Say so'], [false, 'Say nothing']] }],
+    make: () => ({ do: 'wreck', what: 'all', who: 0, tell: true }),
+    *run(s, g) { const told = g.wreck(String(s.what), Number(s.who ?? 0)); if (String(s.tell) !== 'false') for (let i = 0; i < told.length; i += 2) { g.speak('', told.slice(i, i + 2).join('\n')); yield { until: () => !g.speaking }; } },
   },
   heal: {
     label: 'Heal or hurt', words: 'hp mp health damage inn rest recover magic',

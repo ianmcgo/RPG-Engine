@@ -368,6 +368,12 @@ export class Game implements Play {
     const names = this.party.all.length > 1 ? `${listed(did.map(q => q.name))} ${did.length > 1 ? 'are' : 'is'}` : 'You are', told = on ? `${names} ${lower(e!)}!` : e ? `${names} no longer ${lower(e)}.` : `${names} well again.`;
     this.hooks.sound?.(on && (e!.hp < 0 || e!.still || e!.quiet || e!.miss) ? 'bad' : 'good'); this.note(told); this.appear(); return told;
   }
+  wreck(what: string, who: number) {
+    const slots = this.self.pool.spots.filter(s => what === 'all' ? s.kind === 'armor' : s.id === what).map(s => s.id); if (!slots.length) { this.note('There is no such equipment spot'); return []; }
+    const all = this.party.all.filter(q => who === -1 || q.id === who); if (!all.length) { this.note('Whoever wears that armor is not in the party'); return []; }
+    const told = all.flatMap(q => { const gone = q.wreck(slots).map(i => i.name); return gone.length ? [`${this.party.all.length > 1 ? `${q.name}’s` : 'Your'} ${listed(gone)} ${gone.length > 1 ? 'were' : 'was'} destroyed!`] : []; });
+    if (told.length) this.hooks.sound?.('bad'); this.note(told.join(' ') || 'There was no armor to destroy'); return told;
+  }
   /** Every fourth step, what is still on someone from a fight does a quarter of its work. Nobody falls from it here. */
   private fester() {
     if (++this.paces % 4) return; let hurt = false;

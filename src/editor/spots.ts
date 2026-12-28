@@ -1,9 +1,10 @@
 import type { Project } from '../engine/project';
-import { MOST_SPOTS, Spot } from '../engine/items';
+import { MOST_SPOTS, Spot, SpotKind } from '../engine/items';
 import { el, iconButton } from './dom';
 
 export interface SpotHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; back(): void }
 
+const KINDS: [SpotKind, string][] = [['weapon', 'Weapons'], ['armor', 'Armor'], ['other', 'Anything else']];
 /** Nobody starts with two things in one spot: the first stays on and the rest goes in the bag. */
 export function oneEach(p: Project) {
   for (const { kit } of [p.hero, ...p.friends]) {
@@ -16,7 +17,7 @@ export function oneEach(p: Project) {
 }
 /** What sat in a spot moves to another one, and the spot goes. */
 export function dropSpot(p: Project, id: string, to: string) {
-  const arms = p.spots.find(s => s.id === to)?.arms;
+  const arms = p.spots.find(s => s.id === to)?.kind === 'weapon';
   for (const i of p.items) if (i.slot === id) { i.slot = to; if (!arms) { delete i.effect; delete i.odds; } }
   p.spots = p.spots.filter(s => s.id !== id); oneEach(p);
 }
@@ -32,16 +33,17 @@ export function spotSheet(host: SpotHost, leaving = '', focus = '') {
     const name = el('input', { type: 'text', id: 'at-' + s.id, value: s.name, maxLength: 20, 'aria-label': 'Name of the spot' }); name.oninput = () => { host.edit(() => { const q = get(s.id); if (q) q.name = name.value.trim() || 'Spot'; }, 'spot' + s.id); for (const b of [up, away]) b.title = b.ariaLabel = `${b === up ? 'Move' : 'Remove'} ${get(s.id)!.name}${b === up ? ' up' : ''}`; };
     const up = iconButton(`Move ${s.name} up`, 'M12 19V5M6 11l6-6 6 6', () => { host.edit(() => { const l = [...host.p().spots]; [l[n - 1], l[n]] = [l[n], l[n - 1]]; host.p().spots = l; }); again(); });
     const away = iconButton(`Remove ${s.name}`, 'M6 6l12 12M18 6L6 18', () => { if (there.length) again(s.id, 'spotto'); else go(others[0].id); });
-    const arms = el('input', { type: 'checkbox', checked: !!s.arms }); arms.onchange = () => { host.edit(() => { const q = get(s.id)!; if (arms.checked) q.arms = true; else { delete q.arms; for (const i of host.p().items) if (i.slot === s.id) { delete i.effect; delete i.odds; } } }); again(); };
+    const kind = el('select', { 'aria-label': `What ${s.name} is for` }, ...KINDS.map(([k, t]) => el('option', { value: k, textContent: t, selected: k === s.kind })));
+    kind.onchange = () => { host.edit(() => { const q = get(s.id)!; q.kind = kind.value as SpotKind; if (q.kind !== 'weapon') for (const i of host.p().items) if (i.slot === s.id) { delete i.effect; delete i.odds; } }); again(); };
     const go = (to: string) => { host.edit(() => dropSpot(host.p(), s.id, to)); again(); };
     const to = el('select', { id: 'spotto' }, ...others.map(o => el('option', { value: o.id, textContent: o.name })));
     return el('div', { className: 'spot' }, el('div', { className: 'answer' }, name,
       ...(n ? [up] : []), ...(others.length ? [away] : [])),
       ...(leaving === s.id && others.length ? [el('label', {}, `${count}. Move ${there.length === 1 ? 'it' : 'them'} to`, to), el('div', { className: 'row' }, el('button', { type: 'button', className: 'soft bad', textContent: `Remove ${s.name}`, onclick: () => go(to.value) }), el('button', { type: 'button', className: 'soft', textContent: 'Keep it', onclick: () => again() }))]
-        : [el('label', { className: 'check' }, arms, 'For weapons'), help(there.length ? `${count}.` : 'Nothing goes here yet.')]));
+        : [el('label', {}, 'For', kind), help(there.length ? `${count}.` : 'Nothing goes here yet.')]));
   };
   dlg.replaceChildren(el('div', { className: 'sheet', id: 'spots' }, el('h2', { textContent: 'Equipment spots' }), help('Where the player and the party can wear things. The Equip page of the in-game menu shows them in this order, and every item you can wear goes in one of them.'),
-    ...p.spots.map(row), help('What is worn in a spot for weapons can give monsters an effect when it hits, like poison. Taking the tick away also takes those effects off its items.'),
-    el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft', textContent: 'New spot', disabled: p.spots.length >= MOST_SPOTS, onclick: () => { const id = newId(); host.edit(() => { host.p().spots = [...host.p().spots, { id, name: 'New spot' }]; }); again('', 'at-' + id); } }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: host.back }))));
+    ...p.spots.map(row), help('Weapons can give monsters an effect when they hit, like poison. Making a spot something else takes those effects off its items. Armor is what the step “Destroy armor” destroys.'),
+    el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft', textContent: 'New spot', disabled: p.spots.length >= MOST_SPOTS, onclick: () => { const id = newId(); host.edit(() => { host.p().spots = [...host.p().spots, { id, name: 'New spot', kind: 'armor' }]; }); again('', 'at-' + id); } }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: host.back }))));
   dlg.scrollTop = top; const f = focus && document.getElementById(focus); if (f) { f.focus(); if (f instanceof HTMLInputElement) f.select(); f.scrollIntoView({ block: 'center' }); }
 }
