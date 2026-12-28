@@ -3,7 +3,7 @@ import { starts } from './variables';
 import { Project, GameMap, GameEvent, Dir, Tileset, Trigger, flagSets, isSolid, isShut, setOf, tileOf } from './project';
 import { Art, MapView } from './render';
 import { DIRS, Draw, Cmd, OpCall, Runner } from './plugins';
-import { Item, Self } from './items';
+import { Item, Self, Slot } from './items';
 import { PARTY, Party, PackedParty } from './party';
 import { Battle, Result } from './battle';
 import { listed, lower } from './effects';
@@ -367,6 +367,11 @@ export class Game implements Play {
     const did = all.filter(q => { if (on) return q.catch(e!); if (!(e ? q.ails.has(e.id) : q.ails.size)) return false; q.lose(e ? [e.id] : [...q.ails.keys()]); return true; }); if (!did.length) { this.note(on ? 'Something kept the effect off' : 'There was nothing to cure'); return ''; }
     const names = this.party.all.length > 1 ? `${listed(did.map(q => q.name))} ${did.length > 1 ? 'are' : 'is'}` : 'You are', told = on ? `${names} ${lower(e!)}!` : e ? `${names} no longer ${lower(e)}.` : `${names} well again.`;
     this.hooks.sound?.(on && (e!.hp < 0 || e!.still || e!.quiet || e!.miss) ? 'bad' : 'good'); this.note(told); this.appear(); return told;
+  }
+  wreck(slots: Slot[], who: number) {
+    const all = this.party.all.filter(q => who === -1 || q.id === who); if (!all.length) { this.note('Whoever wears that armor is not in the party'); return []; }
+    const told = all.flatMap(q => { const gone = q.wreck(slots).map(i => i.name); return gone.length ? [`${this.party.all.length > 1 ? `${q.name}’s` : 'Your'} ${listed(gone)} ${gone.length > 1 ? 'were' : 'was'} destroyed!`] : []; });
+    if (told.length) this.hooks.sound?.('bad'); this.note(told.join(' ') || 'There was no armor to destroy'); return told;
   }
   /** Every fourth step, what is still on someone from a fight does a quarter of its work. Nobody falls from it here. */
   private fester() {

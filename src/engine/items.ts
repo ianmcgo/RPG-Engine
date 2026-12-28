@@ -12,6 +12,8 @@ type Stats2 = Record<Stat, string>;
 export const SLOTS = ['weapon', 'shield', 'head', 'body', 'extra'] as const;
 export type Slot = typeof SLOTS[number];
 export const SLOT_NAMES: Record<Slot, string> = { weapon: 'Weapon', shield: 'Shield', head: 'Head', body: 'Body', extra: 'Extra' };
+/** What counts as armor */
+export const ARMOR: Slot[] = ['shield', 'head', 'body'];
 /** Something used can end effects. Something worn can keep them off, and a worn weapon can lay one on whoever it hits. */
 export interface Item extends Lays {
   id: number; name: string; about: string; /** From OWN up it is a picture of the person's own. */ icon: number;
@@ -135,6 +137,8 @@ export class Self {
     const was = this.worn[slot]; if (id) this.put(id, this.bag.get(id)! - 1); if (was) this.put(was, (this.bag.get(was) ?? 0) + 1);
     if (id) { this.worn[slot] = id; this.lose(i!.cures); } else delete this.worn[slot]; this.settle();
   }
+  /** What is worn there is gone for good, and does not go back in the bag. Gives back what that was. */
+  wreck(slots: Slot[]) { const gone = slots.filter(s => this.worn[s]).map(s => { const i = this.item(this.worn[s]); delete this.worn[s]; return i; }).filter(i => !!i); this.settle(); return gone; }
   /** Everything worn goes back in the bag. */
   strip() { for (const s of SLOTS) this.wear(s, 0); }
   /** Gives experience and says how many levels it brought. Each new level heals. */

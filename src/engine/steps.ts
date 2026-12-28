@@ -1,5 +1,6 @@
 import type { Dir } from './project';
 import type { Media } from './films';
+import { ARMOR, Slot } from './items';
 
 /** What an event does, one step after another. Adding an entry to STEPS adds a step to the engine and to the editor. */
 export interface Step { do: string; [key: string]: unknown }
@@ -43,6 +44,8 @@ export interface Play {
   company(who: number, join: boolean): string;
   /** Lays an effect on someone in the party, or ends it. 0 ends every effect, and -1 means everyone. Gives back what to tell the player. */
   afflict(effect: number, who: number, on: boolean): string;
+  /** Destroys what someone in the party wears in these places. -1 means everyone. Gives back what to tell the player. */
+  wreck(slots: Slot[], who: number): string[];
   readonly me: string;
   /** Runs a step that a plugin added */
   plugin(id: number, key: string, s: Step, all: (steps: Step[]) => Run): Run;
@@ -121,6 +124,12 @@ export const STEPS: Record<string, StepDef> = {
     fields: [{ key: 'op', kind: 'pick', label: 'Give or take', from: [['give', 'Give'], ['take', 'Take away']] }, { key: 'item', kind: 'item', label: 'Item' }, { key: 'count', kind: 'value', label: 'How many', min: 1, max: 99 }, { key: 'tell', kind: 'pick', label: 'Message', from: [[true, 'Say so'], [false, 'Say nothing']] }],
     make: () => ({ do: 'item', op: 'give', item: 0, count: 1, tell: true }),
     *run(s, g) { const n = Math.max(1, g.value(s.count)), name = g.give(Number(s.item), s.op === 'take' ? -n : n); if (name && String(s.tell) !== 'false') { g.speak('', s.op === 'take' ? `Gave up ${name}${n > 1 ? ` ×${n}` : ''}.` : `Got ${name}${n > 1 ? ` ×${n}` : ''}!`); yield { until: () => !g.speaking }; } },
+  },
+  wreck: {
+    label: 'Destroy armor', words: 'break equipped equipment gear shield helmet head body lose remove smash acid', note: 'Only what they are wearing is destroyed. Spares in the bag are safe.',
+    fields: [{ key: 'what', kind: 'pick', label: 'What', from: [['all', 'All their armor'], ['shield', 'Their shield'], ['head', 'What is on their head'], ['body', 'What is on their body']] }, { key: 'who', kind: 'friend', label: 'Whose', hero: true, all: true }, { key: 'tell', kind: 'pick', label: 'Message', from: [[true, 'Say so'], [false, 'Say nothing']] }],
+    make: () => ({ do: 'wreck', what: 'all', who: 0, tell: true }),
+    *run(s, g) { const told = g.wreck(ARMOR.filter(k => s.what === 'all' || s.what === k), Number(s.who ?? 0)); if (String(s.tell) !== 'false') for (let i = 0; i < told.length; i += 2) { g.speak('', told.slice(i, i + 2).join('\n')); yield { until: () => !g.speaking }; } },
   },
   heal: {
     label: 'Heal or hurt', words: 'hp mp health damage inn rest recover magic',
