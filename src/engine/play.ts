@@ -11,6 +11,7 @@ import { BEAST, Scene, draw, shares } from './foes';
 import type { Bout } from './fight';
 import type { Visit } from './shop';
 import { PLACES, Place, Reel, Showing } from './films';
+import { Limit, MOST_WEIGHT, heavy, tenth } from './bag';
 import { STEPS, compare, names, Step, Cond, Play, Run, Wait } from './steps';
 
 const STEP: Record<Dir, [number, number]> = { down: [0, 1], left: [-1, 0], right: [1, 0], up: [0, -1] };
@@ -35,6 +36,8 @@ export interface Hooks { say(s: Speech | null): void; typed(): boolean; choose(c
   shop?(v: Visit): void;
   /** Shows the save screen until it calls `done`. Without this it is skipped. */
   save?(done: () => void): void;
+  /** Lets the player leave things behind, because more is in the bag than fits. Halts the game. */
+  room?(): void;
   /** Puts a GIF or video on the screen. Without this they are skipped. */
   film?(s: Showing): Reel;
   /** The buttons that plugins put on the screen have changed */
@@ -47,7 +50,7 @@ export interface Options { manual?: boolean }
 interface Running { who: Actor; run: Run; wait: Wait | null; step: Step | null }
 export interface Start { map: number; x: number; y: number; dir?: Dir; saved?: Saved }
 /** A saved game: everything that changes while playing. */
-export interface Saved { v: 1; at: number; place: string; level: number; time: number; map: number; x: number; y: number; dir: Dir; switches: [string, boolean][]; numbers: [string, number][]; done: string[]; gone: string[]; looks: [string, number][]; armed: number[]; hero: number; self: ReturnType<Self['pack']>; party?: PackedParty; song?: string; /** Films that stay until they are hidden */ films?: Screening[]; /** What plugins keep, by their number */ plugins?: Record<number, string> }
+export interface Saved { v: 1; at: number; place: string; level: number; time: number; map: number; x: number; y: number; dir: Dir; switches: [string, boolean][]; numbers: [string, number][]; done: string[]; gone: string[]; looks: [string, number][]; armed: number[]; hero: number; self: ReturnType<Self['pack']>; party?: PackedParty; /** What the game added to the spaces and the weight */ bag?: [number, number]; song?: string; /** Films that stay until they are hidden */ films?: Screening[]; /** What plugins keep, by their number */ plugins?: Record<number, string> }
 
 /** A film as it is asked for, which is also how one that stays is kept in a saved game */
 interface Screening { film: number; where: Place; wide: number; sound: Showing['sound']; time: 'once' | 'secs' | 'stay'; /** Whose place on the map it has */ key: string }
@@ -100,12 +103,12 @@ export class Game implements Play {
     this.flags = flagSets(p); this.sets = new Map(p.tilesets.map(t => [t.id, t]));
     this.party = new Party(p); this.self = this.party.lead;
     const s = start?.saved, first = starts(p); this.switches = new Map(first.switches); this.numbers = new Map(first.numbers);
-    if (s) { /* Variables added since the game was saved keep their start. */ for (const [n, on] of s.switches) this.switches.set(n, on); for (const [n, v] of s.numbers) this.numbers.set(n, v); this.done = new Set(s.done); this.gone = new Set(s.gone); this.looks = new Map(s.looks); this.time = s.time; this.hero.look = s.hero; this.party.unpack(s.self, s.party); }
+    if (s) { /* Variables added since the game was saved keep their start. */ for (const [n, on] of s.switches) this.switches.set(n, on); for (const [n, v] of s.numbers) this.numbers.set(n, v); this.done = new Set(s.done); this.gone = new Set(s.gone); this.looks = new Map(s.looks); this.time = s.time; this.hero.look = s.hero; this.party.unpack(s.self, s.party); if (Array.isArray(s.bag)) this.self.pool.extra = { spaces: Number(s.bag[0]) || 0, weight: Number(s.bag[1]) || 0 }; }
     this.enter(at.map); if (s?.song !== undefined && s.song !== this.song) { this.song = s.song; hooks.music?.(s.song); } if (s) this.armed = new Set(s.armed); for (const f of Array.isArray(s?.films) ? s.films : []) if (PLACES.includes(f?.where)) this.screen({ ...f, time: 'stay' }, false, false, 0);
     this.hero.x = Math.min(this.hero.x, this.map.w - 1); this.hero.y = Math.min(this.hero.y, this.map.h - 1);
     this.runners = p.plugins.filter(g => g.on).map(g => new Runner(g.id, g.code, g.values, { cmd: (r, c) => this.command(r, c), fault: (r, m) => { this.note(`Plugin ${g.meta.name} stopped: ${m}`); hooks.fault?.(r.id, m); } }));
     this.kept = { ...s?.plugins }; for (const r of this.runners) r.saved = this.kept[r.id] ?? '';
-    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m.count(i.id) })), party: this.party.all.map(q => { const t = q.stats(); return { id: q.id, name: q.name, look: q.look, level: q.level, hp: q.hp, mp: q.mp, maxHp: t.hp, maxMp: t.mp, class: q.job?.name ?? '', effects: q.state.map(e => e.name) }; }), friends: p.friends.map(f => ({ id: f.id, name: f.name })), effects: p.effects.map(e => ({ id: e.id, name: e.name })), classes: p.classes.map(j => ({ id: j.id, name: j.name })), self: { level: m.level, class: m.job?.name ?? '', hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, effects: m.state.map(e => e.name), attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
+    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m.count(i.id), weight: heavy(i), room: m.room(i) })), party: this.party.all.map(q => { const t = q.stats(); return { id: q.id, name: q.name, look: q.look, level: q.level, hp: q.hp, mp: q.mp, maxHp: t.hp, maxMp: t.mp, class: q.job?.name ?? '', effects: q.state.map(e => e.name) }; }), friends: p.friends.map(f => ({ id: f.id, name: f.name })), effects: p.effects.map(e => ({ id: e.id, name: e.name })), classes: p.classes.map(j => ({ id: j.id, name: j.name })), self: { level: m.level, class: m.job?.name ?? '', hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, effects: m.state.map(e => e.name), attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
     const o = { signal: this.off.signal };
     if (options.manual) return;
     addEventListener('keydown', e => {
@@ -329,7 +332,7 @@ export class Game implements Play {
   /** The game's money, if it keeps any under a usual name */
   money(): [string, number] | null { const hit = [...this.numbers].find(([n]) => MONEY.test(n)); return hit ? [hit[0][0].toUpperCase() + hit[0].slice(1), hit[1]] : null; }
   snapshot(): Saved {
-    const h = this.hero; return { v: 1, at: Date.now(), place: this.map.name, level: this.self.level, time: this.time, map: this.map.id, x: h.x, y: h.y, dir: h.dir, switches: [...this.switches], numbers: [...this.numbers], done: [...this.done], gone: [...this.gone], looks: [...this.looks], armed: [...this.armed], hero: h.look, self: this.self.pack(), party: this.party.pack(), song: this.song, films: [...this.films.values()].filter(f => f.time === 'stay').map(({ film, where, wide, sound, time, key }) => ({ film, where, wide, sound, time, key })), plugins: { ...this.kept, ...Object.fromEntries(this.runners.filter(r => r.saved).map(r => [r.id, r.saved])) } };
+    const h = this.hero; return { v: 1, at: Date.now(), place: this.map.name, level: this.self.level, time: this.time, map: this.map.id, x: h.x, y: h.y, dir: h.dir, switches: [...this.switches], numbers: [...this.numbers], done: [...this.done], gone: [...this.gone], looks: [...this.looks], armed: [...this.armed], hero: h.look, self: this.self.pack(), party: this.party.pack(), bag: [this.self.pool.extra.spaces, this.self.pool.extra.weight], song: this.song, films: [...this.films.values()].filter(f => f.time === 'stay').map(({ film, where, wide, sound, time, key }) => ({ film, where, wide, sound, time, key })), plugins: { ...this.kept, ...Object.fromEntries(this.runners.filter(r => r.saved).map(r => [r.id, r.saved])) } };
   }
 
   // ---- Battles
@@ -435,6 +438,13 @@ export class Game implements Play {
 
   // ---- What steps can do
   give(id: number, n: number) { const i = this.self.item(id); if (!i) { this.note('That item no longer exists'); return ''; } this.self.give(i.id, n); this.note(`${i.name}: ${this.self.count(i.id)}`); if (n > 0) this.hooks.sound?.('coin'); this.appear(); return i.name; }
+  /** Left behind for good */
+  drop(i: Item, n: number) { this.self.give(i.id, -Math.min(n, this.self.bag.get(i.id) ?? 0)); this.note(`Left behind: ${i.name}`); this.appear(); }
+  stretch(what: Limit, op: string, n: number) {
+    const me = this.self, was = me.limit(what), base = me.pool.limits?.[what]; if (was === undefined || base === undefined) { this.note(what === 'spaces' ? 'The bag has no limit on its size' : 'There is no limit on weight'); return ''; }
+    const to = Math.max(what === 'spaces' ? 1 : 0, Math.min(MOST_WEIGHT, op === 'set' ? n : op === 'take' ? was - n : was + n)), now = what === 'spaces' ? Math.round(to) : tenth(to); if (now === was) return '';
+    me.pool.extra[what] = tenth(now - base); me.marks++; this.hooks.sound?.(now > was ? 'good' : 'bad'); this.appear(); const told = what === 'spaces' ? `The bag has ${now} ${now === 1 ? 'space' : 'spaces'} now.` : `${this.party.all.length > 1 ? 'The party' : 'You'} can carry a weight of ${now} now.`; this.note(told); return told;
+  }
   heal(what: 'hp' | 'mp' | 'full', n: number) { if (what === 'full') this.party.full(); else for (const q of this.party.all) q.heal(what, n); if (n < 0 && what === 'hp') { this.shake(0.25); this.hooks.sound?.('hit'); } else this.hooks.sound?.('good'); this.note(`HP ${this.self.hp}, MP ${this.self.mp}`); }
   gain(n: number) { const told = this.party.gain(n); this.note(`${n} experience`); if (told.length) this.hooks.sound?.('good'); return told; }
   text(s: string) { return s.replace(/\{([^{}\n]+)\}/g, (_, n) => n === 'player' ? this.p.hero.name : String(this.numbers.get(n) ?? 0)); }
@@ -445,6 +455,7 @@ export class Game implements Play {
     if (c.test === 'effect') return this.party.all.some(q => c.effect ? q.ails.has(c.effect) : q.ails.size > 0) === c.is;
     if (c.test === 'class') { const q = this.party.all.find(o => o.id === c.who); return (!!q && (q.job?.id ?? 0) === c.job) === c.is; }
     if (c.test === 'item') return this.self.count(c.item) >= c.count;
+    if (c.test === 'room') { const i = this.self.item(c.item); return !!i && this.self.room(i) >= c.count; }
     if (c.test === 'switch') return this.getSwitch(c.name) === c.is;
     return compare(this.value(c.name), c.op, this.value(c.value));
   }
@@ -537,6 +548,8 @@ export class Game implements Play {
     // Events that start by themselves run once each time they become possible.
     if (!this.now) for (const a of this.people) if (a.ev!.trigger === 'start') { const id = a.ev!.id; if (!a.there) this.armed.delete(id); else if (!this.armed.has(id)) { this.armed.add(id); this.begin(a); break; } }
     this.advance(dt);
+    // Whatever put too much in the bag, this is the one place that notices, once nothing else is going on.
+    if (this.calm && this.self.crowded) this.hooks.room?.();
   }
   /** One picture's worth of game. */
   frame(dt: number) { if (!this.paused) { this.time += dt; this.runPlugins(dt); } this.update(dt); if (!this.options.manual || !(this.count++ % 10)) this.draw(); }

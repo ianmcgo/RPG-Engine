@@ -8,6 +8,7 @@ import type { picScreens } from './pics';
 import { oneEach, spotSheet } from './spots';
 import { rated } from '../engine/classes';
 import type { ClassScreens } from './classes';
+import { weightBox } from './bag';
 
 export interface ItemHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; icon(n: number): HTMLElement; back(): void; redraw(): void; effects: EffectScreens; classes: ClassScreens; pics: ReturnType<typeof picScreens>; /** Shows what happens when an item is used, in the Events panel */ steps(id: number): void }
 const X = 'M6 6l12 12M18 6L6 18';
@@ -40,7 +41,7 @@ export function itemScreens(host: ItemHost) {
       ...(i.kind === 'use' ? [el('div', { className: 'row' }, number('Gives HP', i.hp, 0, 9999, n => set(q => { q.hp = n; }, 'h'), key + 'h'), number('Gives MP', i.mp, 0, 9999, n => set(q => { q.mp = n; }, 'm'), key + 'm')), raises, ...host.effects.cures('Cures', () => get(id), again)] : []),
       ...(i.kind !== 'gear' ? [el('button', { type: 'button', className: 'soft wide', textContent: `What happens when it is used${i.steps?.length ? ` (${i.steps.length === 1 ? '1 step' : `${i.steps.length} steps`})` : '…'}`, onclick: () => host.steps(id) }), el('p', { className: 'help flat', textContent: i.kind === 'key' ? 'With steps, it can be used from the menu as often as they like.' : 'The same steps as in events, like Go to, Say or Switch. They run when it is used from the menu, not in a fight.' })] : []),
       ...(i.kind === 'gear' ? [el('div', { className: 'chips' }, ...host.p().spots.map(s => el('button', { type: 'button', className: 'chip', 'aria-pressed': i.slot === s.id, textContent: s.name, onclick: () => { set(q => { q.slot = s.id; if (s.kind !== 'weapon') { delete q.effect; delete q.odds; } oneEach(host.p()); }); again(); } })), el('button', { type: 'button', className: 'chip', textContent: 'Edit spots…', onclick: () => spotSheet({ ...host, back: () => detail(id, done) }) })), el('div', { className: 'row nums' }, ...STATS.map((s: Stat) => number(`${STAT_NAMES[s]} +`, i.adds[s] ?? 0, -999, 999, n => set(q => { if (n) q.adds[s] = n; else delete q.adds[s]; }, s), key + s))), ...(host.p().spots.find(s => s.id === i.slot)?.kind === 'weapon' ? [host.effects.lays('A blow with it can make them', () => get(id), key, again)] : []), ...host.classes.wearers(id, again), ...host.effects.cures('Keeps off', () => get(id), again)] : []),
-      el('div', { className: 'row nums' }, number('Price', i.price, 0, 999999, n => { set(q => { q.price = n; }, 'c'); pays(); }, key + 'c')), half,
+      el('div', { className: 'row nums' }, number('Price', i.price, 0, 999999, n => { set(q => { q.price = n; }, 'c'); pays(); }, key + 'c'), ...(host.p().bag?.weight !== undefined && i.kind !== 'key' ? [el('label', {}, 'Weight', weightBox(host, id))] : [])), half,
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = host.p(); p.items = p.items.filter(q => q.id !== id); for (const j of p.classes) j.bars = j.bars.filter(b => b !== id); }); done(); } }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: done })));
     if (fresh) { name.focus(); name.select(); }
   }

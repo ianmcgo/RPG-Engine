@@ -3,6 +3,7 @@ import type { Step } from './steps';
 import { OWN } from './pics';
 import { Effect, Lays, tidyLays } from './effects';
 import { Job, rated } from './classes';
+import { Bag, FULL_STACK, Limit, heavy, tenth, tidyWeight } from './bag';
 
 /** Items, equipment and what the player is made of. */
 export const STATS = ['hp', 'mp', 'attack', 'defense', 'speed'] as const;
@@ -36,6 +37,8 @@ export interface Item extends Lays {
   adds: Partial<Stats>;
   /** What a shop asks for it. 0 is free, and nobody buys it back. */
   price: number;
+  /** What one weighs, down to a tenth. Only matters in projects with a limit on weight. */
+  weight?: number;
   /** Also gets someone back up who fell in a battle */
   raises?: boolean;
   /** What happens when it is used from the menu. `use` items are gone afterwards and `key` items stay. */
@@ -64,7 +67,7 @@ export function tidyItems(list: unknown, spots = newSpots()): Item[] {
   const out: Item[] = [];
   for (const i of Array.isArray(list) ? list : []) if (i && Number.isInteger(i.id) && i.id > 0 && !out.some(o => o.id === i.id)) out.push({
     id: i.id, name: String(i.name ?? 'Item').slice(0, 40), about: String(i.about ?? '').slice(0, 200), icon: i.icon > OWN ? n(i.icon, OWN, OWN * 2) : n(i.icon, 0, 999), kind: ['use', 'gear', 'key'].includes(i.kind) ? i.kind : 'key', slot: spots.some(s => s.id === i.slot) ? i.slot : spots[spots.length - 1].id, hp: n(i.hp, 0, 9999), mp: n(i.mp, 0, 9999),
-    adds: Object.fromEntries(STATS.filter(s => i.adds?.[s]).map(s => [s, n(i.adds[s], -999, 999)])), price: 0, ...(i.raises === true ? { raises: true } : {}), ...tidyLays(i), ...(i.kind !== 'gear' && Array.isArray(i.steps) && i.steps.length ? { steps: i.steps.filter((s: any) => typeof s?.do === 'string') } : {}),
+    adds: Object.fromEntries(STATS.filter(s => i.adds?.[s]).map(s => [s, n(i.adds[s], -999, 999)])), price: 0, ...(i.raises === true ? { raises: true } : {}), ...(tidyWeight(i.weight) ? { weight: tidyWeight(i.weight) } : {}), ...tidyLays(i), ...(i.kind !== 'gear' && Array.isArray(i.steps) && i.steps.length ? { steps: i.steps.filter((s: any) => typeof s?.do === 'string') } : {}),
   }) && (out[out.length - 1].price = i.price === undefined ? worth(out[out.length - 1]) : n(i.price, 0, 999999));
   return out;
 }
@@ -74,7 +77,7 @@ export function tidyKit(k: any): Kit {
 }
 
 /** What everyone in a party shares */
-export interface Pool { bag: Map<number, number>; /** Everyone who travels along, the player first */ all: Self[]; /** Goes up with every change */ marks: number; /** The effects there are in this project */ effects: Effect[]; /** Where equipment is worn, in the order of the menu */ spots: Spot[]; classes: Job[] }
+export interface Pool { bag: Map<number, number>; /** Everyone who travels along, the player first */ all: Self[]; /** Goes up with every change */ marks: number; /** The effects there are in this project */ effects: Effect[]; /** Where equipment is worn, in the order of the menu */ spots: Spot[]; classes: Job[]; /** What the project allows, and what the game added to that */ limits?: Bag; extra: Record<Limit, number> }
 export interface Who { id: number; name: string; look: number; /** Another picture for menus and fights */ face?: number; /** Skills by level. Left out, each skill's own level counts. */ learns?: [number, number][] }
 /** What someone in the party has, wears and is, while a game runs. */
 export class Self {
@@ -94,7 +97,7 @@ export class Self {
   get marks() { return this.pool.marks; } set marks(n) { this.pool.marks = n; }
   /** Without a pool this is the player, who brings the bag. */
   constructor(readonly items: Item[], readonly kit: Kit, readonly skills: Skill[] = [], who: Who = { id: 0, name: 'You', look: 0 }, pool?: Pool, classes: Job[] = []) {
-    this.id = who.id; this.name = who.name; this.look = who.look; this.own = who.face; this.learns = who.learns; this.pool = pool ?? { bag: new Map(), all: [this], marks: 0, effects: [], spots: newSpots(), classes }; this.job = this.classed(kit.job);
+    this.id = who.id; this.name = who.name; this.look = who.look; this.own = who.face; this.learns = who.learns; this.pool = pool ?? { bag: new Map(), all: [this], marks: 0, effects: [], spots: newSpots(), classes, extra: { spaces: 0, weight: 0 } }; this.job = this.classed(kit.job);
     if (!pool) for (const [id, c] of kit.has) if (this.item(id)) this.bag.set(id, Math.min(MOST, (this.bag.get(id) ?? 0) + c));
     for (const id of kit.wears) { const i = this.item(id); if (i?.kind !== 'gear') continue; if (this.can(i)) this.worn[i.slot] = id; else if (pool) this.spare.push(id); else this.put(id, (this.bag.get(id) ?? 0) + 1); }
     this.level = kit.level; const t = this.stats(); this.hp = t.hp; this.mp = t.mp;
@@ -112,6 +115,22 @@ export class Self {
   item(who: unknown) { return this.items.find(i => i.id === who) ?? (typeof who === 'string' ? this.items.find(i => i.name.toLowerCase() === who.trim().toLowerCase()) : undefined); }
   /** Worn things count too, whoever wears them. */
   count(id: number) { return (this.bag.get(id) ?? 0) + this.pool.all.reduce((n, s) => n + Object.values(s.worn).filter(w => w === id).length, 0); }
+  /** How much fits now, or nothing without a limit */
+  limit(what: Limit) { const base = this.pool.limits?.[what]; return base === undefined ? undefined : Math.max(what === 'spaces' ? 1 : 0, tenth(base + this.pool.extra[what])); }
+  /** Spaces that so many of one thing take */
+  private takes(i: Item, c: number) { return i.kind === 'key' ? 0 : Math.ceil(c / (this.pool.limits?.stack ?? FULL_STACK)); }
+  get filled() { let t = 0; for (const [id, c] of this.bag) { const i = this.item(id); if (i) t += this.takes(i, c); } return t; }
+  /** What everyone carries and wears weighs */
+  get load() { let t = 0; for (const [id, c] of this.bag) { const i = this.item(id); if (i) t += heavy(i) * c; } for (const q of this.pool.all) for (const id of Object.values(q.worn)) { const i = this.item(id); if (i) t += heavy(i); } return tenth(t); }
+  /** How many more fit in the bag. `worn`: it is carried already, so its weight changes nothing. */
+  room(i: Item, worn = false) {
+    const have = this.bag.get(i.id) ?? 0, spaces = this.limit('spaces'), most = this.limit('weight'), w = heavy(i); let n = MOST - have; if (i.kind === 'key') return Math.max(0, n);
+    if (spaces !== undefined) { const stack = this.pool.limits?.stack ?? FULL_STACK; n = Math.min(n, (this.takes(i, have) + Math.max(0, spaces - this.filled)) * stack - have); if (this.filled > spaces) n = 0; }
+    if (most !== undefined && w && !worn) n = Math.min(n, Math.floor(tenth(most - this.load) / w + 1e-6));
+    return Math.max(0, n);
+  }
+  /** More is in the bag than fits, and leaving things behind would help. */
+  get crowded() { const spaces = this.limit('spaces'), most = this.limit('weight'); return spaces !== undefined && this.filled > spaces || most !== undefined && this.load > most && [...this.bag].some(([id]) => { const i = this.item(id); return i && heavy(i) > 0; }); }
   stats(worn = this.worn): Stats {
     const gear = Object.values(worn).map(id => this.item(id));
     return Object.fromEntries(STATS.map(s => [s, Math.max(s === 'hp' ? 1 : 0, rated(grown(this.kit.stats[s], this.level), this.job, s) + gear.reduce((t, i) => t + (i?.adds[s] ?? 0), 0))])) as Stats;

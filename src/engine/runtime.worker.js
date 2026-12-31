@@ -28,7 +28,7 @@
     setSwitch(n, on) { switches[str(n)] = !!on; cmd('switch', str(n), !!on); },
     setNumber(n, v) { v = num(v); numbers[str(n)] = v; cmd('number', str(n), v); },
     addNumber(n, v) { v = num(v); numbers[str(n)] = game.getNumber(n) + v; cmd('add', str(n), v); },
-    count: who => itemOf(who)?.count ?? 0,
+    count: who => itemOf(who)?.count ?? 0, room: who => itemOf(who)?.room ?? 0,
     give(who, n = 1) { const i = itemOf(who); if (i) i.count = Math.max(0, i.count + num(n)); cmd('give', who, num(n)); return !!i; },
     heal(n, what = 'hp') { cmd('heal', num(n), what === 'mp' ? 'mp' : 'hp'); }, xp(n) { cmd('xp', num(n)); }, join: who => cmd('party', who, true), leave: who => cmd('party', who, false), afflict(effect, who) { cmd('effect', effect, [who, true]); }, cure(effect = null, who) { cmd('effect', effect, [who, false]); }, setClass(job, who = 'player') { cmd('class', job || null, who); },
     value: v => typeof v === 'number' ? v : numbers[v] ?? 0,

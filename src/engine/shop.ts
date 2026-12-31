@@ -1,5 +1,6 @@
 import { Effect, listed, lower } from './effects';
 import { Item, MOST, STATS, STAT_NAMES, Self, Spot, resale, spotName } from './items';
+import { heavy } from './bag';
 import { roam } from './keys';
 
 /** One visit to a shop, as the game hands it over. */
@@ -29,17 +30,17 @@ export function shopScreen(host: ShopHost) {
   const span = (cls: string, text: string) => make('span', cls, text);
   const rows = () => tab === 'buy' ? v!.goods : [...v!.self.bag].map(([id]) => v!.self.item(id)!).filter(i => i && resale(i) > 0).sort((a, b) => a.id - b.id).map(item => ({ item, price: resale(item) }));
   /** The most that can change hands at once */
-  const most = (g: { item: Item; price: number }) => { const have = v!.self.bag.get(g.item.id) ?? 0; return tab === 'sell' ? have : Math.min(MOST - have, g.price ? Math.floor(v!.money() / g.price) : MOST); };
+  const most = (g: { item: Item; price: number }) => { const have = v!.self.bag.get(g.item.id) ?? 0; return tab === 'sell' ? have : Math.min(v!.self.room(g.item), g.price ? Math.floor(v!.money() / g.price) : MOST); };
 
   function draw(focus?: string) {
-    if (!v) return; const q = v, me = q.self, top = body.querySelector('.list')?.scrollTop ?? 0, list = rows(), g = list.find(r => r.item.id === picked); if (!g) picked = 0;
+    if (!v) return; const q = v, me = q.self, top = body.querySelector('.list')?.scrollTop ?? 0, list = rows(), g = list.find(r => r.item.id === picked), size = me.limit('spaces'), weight = me.limit('weight'); if (!g) picked = 0;
     cmds.replaceChildren(button('buy', tab === 'buy' ? 'on' : '', () => go('buy'), 'Buy'), ...(q.sells ? [button('sell', tab === 'sell' ? 'on' : '', () => go('sell'), 'Sell')] : []), button('leave', '', leave, 'Leave'));
-    side.replaceChildren(make('div', 'who', ...(q.look >= 0 ? [host.face(q.look)] : []), make('div', '', make('b', '', q.name || 'Shop'), span('money', `You have ${q.money()} ${q.coin}`))));
+    side.replaceChildren(make('div', 'who', ...(q.look >= 0 ? [host.face(q.look)] : []), make('div', '', make('b', '', q.name || 'Shop'), span('money', `You have ${q.money()} ${q.coin}`), ...(size === undefined ? [] : [span('num', `Spaces ${me.filled}/${size}`)]), ...(weight === undefined ? [] : [span('num', `Weight ${me.load}/${weight}`)]))));
     const kids: Node[] = list.length ? [make('div', 'list one', ...list.map(r => { const b = button('i' + r.item.id, 'row' + (r === g ? ' on' : ''), () => { picked = r.item.id; count = 1; told = ''; draw('[data-k=deal]'); }, host.icon(r.item.icon), span('name', r.item.name), ...(tab === 'sell' ? [span('num', `×${me.bag.get(r.item.id)}`)] : []), span('num price', r.price ? `${r.price} ${q.coin}` : 'Free')); if (tab === 'buy' && !most(r)) b.classList.add('dear'); return b; }))] : [make('p', 'none', tab === 'buy' ? 'Nothing for sale.' : 'Nothing in the bag that anyone would buy.')];
     if (g) {
       const i = g.item, max = most(g), have = me.count(i.id), slot = i.kind === 'gear' ? i.slot : null; count = Math.max(1, Math.min(count, max));
       const step = (key: string, by: number, sign: string, name: string) => { const b = button(key, 'act step', () => { count = Math.max(1, Math.min(max, count + by)); host.sound('step'); draw(`[data-k=${key}],[data-k=deal]`); }, sign); b.setAttribute('aria-label', name); b.disabled = by < 0 ? count <= 1 : count >= max; return b; };
-      const deal = button('deal', 'act', () => trade(g), tab === 'buy' ? max ? g.price ? `Buy for ${g.price * count}` : 'Take' : me.bag.get(i.id) === MOST ? 'Bag is full' : 'Too expensive' : `Sell for ${g.price * count}`); deal.disabled = !max;
+      const deal = button('deal', 'act', () => trade(g), tab === 'buy' ? max ? g.price ? `Buy for ${g.price * count}` : 'Take' : me.room(i) ? 'Too expensive' : me.room(i, true) ? 'Too heavy' : 'Bag is full' : `Sell for ${g.price * count}`); deal.disabled = !max;
       const folk = me.pool.all, gains = tab === 'buy' && slot ? folk.map(m => {
         if (!m.can(i)) return make('p', 'gains', folk.length > 1 ? `${m.name}: ` : '', span('down', `${m.job!.name} can’t wear it`));
         const now = m.stats(), next = m.stats({ ...m.worn, [slot]: i.id }), change = STATS.filter(s => now[s] !== next[s]), who = folk.length > 1 ? `${m.name}: ` : change.length && m.worn[slot] !== i.id ? 'If worn: ' : '';
@@ -47,7 +48,7 @@ export function shopScreen(host: ShopHost) {
       }) : [];
       kids.push(make('div', 'about', make('p', '', i.about || i.name), ...(does(i, me.pool.effects, me.pool.spots) ? [make('p', 'does', does(i, me.pool.effects, me.pool.spots))] : []),
         ...gains,
-        make('p', 'does', told || `You have ${have}.`), make('div', 'deal', ...(max > 1 ? [step('less', -1, '−', 'One less'), span('many', String(count)), step('more', 1, '+', 'One more')] : []), deal)));
+        make('p', 'does', told || `You have ${have}.${weight !== undefined && heavy(i) ? ` One weighs ${heavy(i)}.` : ''}`), make('div', 'deal', ...(max > 1 ? [step('less', -1, '−', 'One less'), span('many', String(count)), step('more', 1, '+', 'One more')] : []), deal)));
     } else kids.push(make('div', 'about', make('p', 'does', told || (list.length ? 'Pick something to see what it does.' : ''))));
     body.replaceChildren(...kids); const box = body.querySelector('.list'); if (box) box.scrollTop = fresh ? 0 : top; fresh = false;
     if (focus) [...focus.split(','), '[data-k=deal]', '.row.on', '.row'].reduce<HTMLElement | null>((hit, s) => hit ?? host.root.querySelector<HTMLElement>(`${s}:not(:disabled)`), null)?.focus({ preventScroll: true });

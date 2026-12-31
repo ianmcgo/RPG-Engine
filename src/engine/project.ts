@@ -6,6 +6,7 @@ import { Item, Kit, Spot, tidyItems, tidyKit, tidySpots } from './items';
 import { Title, tidyTitle } from './title';
 import { MenuRules, tidyRules } from './rules';
 import { Colors, tidyColors } from './colors';
+import { Bag, tidyBag } from './bag';
 import { Clip, Score, tidyClips, tidyScore } from './music';
 import { Film, tidyFilms } from './films';
 import { Pic, tidyPics } from './pics';
@@ -78,6 +79,8 @@ export interface Project {
   eight?: true;
   /** Text boxes and menus in colors other than the usual */
   colors?: Colors;
+  /** How much the party can carry. Left out, there is no limit. */
+  bag?: Bag;
   /** False when monsters stay as they are however many people fight them */
   grows?: boolean;
   /** Keeps the saved games of one project apart from those of another */
@@ -183,7 +186,7 @@ export function load(text: string, files?: Map<string, string>): Project {
   if (!Array.isArray(d.maps) || !d.maps.length || d.maps.some((m: GameMap) => !(m.w > 0 && m.h > 0 && m.w <= 1000 && m.h <= 1000))) throw bad();
   const spots = tidySpots(d.spots);
   return {
-    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, spots, items: tidyItems(d.items, spots), friends: tidyFriends(d.friends), classes: tidyClasses(d.classes), ...(d.classes ? {} : { plain: true as const }), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), ...(d.eight === true ? { eight: true as const } : {}), ...(tidyColors(d.colors) ? { colors: tidyColors(d.colors) } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, sides, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows), shut = tidySides(sides, t.cols * t.rows); return { ...rest, ...(good?.length ? { moves: good } : {}), ...(shut.length ? { sides: shut } : {}) }; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
+    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, spots, items: tidyItems(d.items, spots), friends: tidyFriends(d.friends), classes: tidyClasses(d.classes), ...(d.classes ? {} : { plain: true as const }), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), ...(d.eight === true ? { eight: true as const } : {}), ...(tidyBag(d.bag) ? { bag: tidyBag(d.bag) } : {}), ...(tidyColors(d.colors) ? { colors: tidyColors(d.colors) } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, sides, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows), shut = tidySides(sides, t.cols * t.rows); return { ...rest, ...(good?.length ? { moves: good } : {}), ...(shut.length ? { sides: shut } : {}) }; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
     title: tidyTitle(d.title), menu: tidyRules(d.menu),
     music: tidyScore(d.music), clips: tidyClips(d.clips), films: tidyFilms(whole(d.films)), pics: tidyPics(whole(d.pics)), ...(d.music ? {} : { mute: true }),
     maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), zone: cells(m.zone, m.w, m.h).map(v => v ? 1 : 0), events: m.events ?? [], ...(typeof m.music === 'string' ? { music: m.music } : {}), ...(m.wild ? { wild: tidyWild(m.wild) } : {}), ...(m.saves === true ? { saves: true as const } : {}) })),

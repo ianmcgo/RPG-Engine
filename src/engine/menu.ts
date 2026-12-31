@@ -6,6 +6,7 @@ import { settingsPage } from './settings';
 import type { Controls } from './input';
 import { does } from './shop';
 import { PARTY } from './party';
+import { heavy, tenth } from './bag';
 import { Item, Self, acts, treats, STATS, STAT_NAMES, Slot, Stats, needed, spotName, TOP } from './items';
 
 export interface MenuHost {
@@ -26,9 +27,11 @@ export function gameMenu(host: MenuHost) {
   let at = 0, curing = 0, moving = 0;
   /** Set while an event shows the save screen, with nothing else on it. Called once it closes. */
   let done: (() => void) | null = null;
+  /** Set while more is in the bag than fits. The menu then only shows the bag, and stays until enough is left behind. */
+  let tight = false;
   const off = (g: Game, k: string) => g.rules.hide.includes(k);
   /** The pages there are now. Without Save, going back to the title needs a page of its own. */
-  const tabs = (g: Game): [Tab, string][] => done ? [['save', 'Save']] : [...PAGES.filter(([k]) => !off(g, k) && k !== 'settings' && (k !== 'party' || g.party.all.length > 2)) as [Tab, string][], g.rules.save === 'any' || g.rules.save === 'maps' ? ['save', 'Save'] : ['quit', 'Quit'], ...(off(g, 'settings') ? [] : [['settings', 'Settings'] as [Tab, string]])];
+  const tabs = (g: Game): [Tab, string][] => done ? [['save', 'Save']] : tight ? [['items', 'Items']] : [...PAGES.filter(([k]) => !off(g, k) && k !== 'settings' && (k !== 'party' || g.party.all.length > 2)) as [Tab, string][], g.rules.save === 'any' || g.rules.save === 'maps' ? ['save', 'Save'] : ['quit', 'Quit'], ...(off(g, 'settings') ? [] : [['settings', 'Settings'] as [Tab, string]])];
   const cmds = make('div', 'cmds'), side = make('div', 'side'), body = make('div', 'body'), box = make('div', 'box', make('div', 'left', cmds, side), body);
   host.root.append(box); host.root.hidden = true;
   const settings = settingsPage({ input: host.input, sound: host.sound, redraw: k => { if (open && tab === 'settings') draw(`[data-k="${k}"]`); } });
@@ -45,7 +48,7 @@ export function gameMenu(host: MenuHost) {
 
   function draw(focus?: string) {
     const g = host.game(); if (!g || !open) return; const folk = g.party.all, me = folk[0], top = body.scrollTop; me.look = g.hero.look; if (!folk[at]) at = 0;
-    cmds.replaceChildren(...tabs(g).map(([k, n]) => { const b = button(tab === k ? 'on' : '', () => go(k), n); b.dataset.k = 'tab-' + k; return b; }), button('', close, 'Close'));
+    cmds.replaceChildren(...tabs(g).map(([k, n]) => { const b = button(tab === k ? 'on' : '', () => go(k), n); b.dataset.k = 'tab-' + k; return b; }), (b => { b.disabled = tight && g.self.crowded; return b; })(button('', close, tight ? 'Done' : 'Close')));
     const see = (k: string) => !off(g, k), money = see('money') && g.money(), who = see('who'), level = see('level');
     const bars = (q: Self) => { const n = q.stats(); return [...(see('hp') ? [bar('HP', q.hp, n.hp, 'hp')] : []), ...(see('mp') ? [bar('MP', q.mp, n.mp, 'mp')] : [])]; };
     side.classList.toggle('many', folk.length > 1);
@@ -61,10 +64,12 @@ export function gameMenu(host: MenuHost) {
   const forWhom = (folk: Self[], can: (q: Self) => boolean, does: (q: Self) => void, says: (q: Self) => string) => make('div', 'folk', ...folk.map((q, i) => { const b = button('act', () => does(q), make('span', 'name', q.name), span('num', says(q))); b.dataset.k = 'w' + i; b.disabled = !can(q); return b; }));
   function drawItems(g: Game) {
     const me = g.self, list = [...me.bag].map(([id, n]) => [me.item(id)!, n] as const).sort((a, b) => 'usegearkey'.indexOf(a[0].kind) - 'usegearkey'.indexOf(b[0].kind) || a[0].id - b[0].id);
-    if (!list.length) return [make('p', 'none', 'Nothing in the bag.')];
+    const size = me.limit('spaces'), most = me.limit('weight'), limited = size !== undefined || most !== undefined, over = (on: boolean, text: string) => span(on ? 'over' : '', text);
+    const full = [...(tight ? [make('p', 'tight', me.crowded ? 'This is more than you can carry. Leave something behind.' : 'Everything fits now.')] : []), ...(limited ? [make('p', 'does holds', ...(size === undefined ? [] : [over(me.filled > size, `Spaces ${me.filled}/${size}`)]), ...(most === undefined ? [] : [over(me.load > most, `Weight ${me.load}/${most}`)]))] : [])];
+    if (!list.length) return [...full, make('p', 'none', 'Nothing in the bag.')];
     if (!list.some(([i]) => i.id === picked)) picked = null;
     const now = picked === null ? null : me.item(picked)!;
-    const rows = list.map(([i, n]) => { const b = row(i, i.name, `×${n}`, () => { picked = i.id; draw(i.kind === 'key' && !acts(i) ? `[data-k="i${i.id}"]` : '.act'); }, i.id === picked); b.dataset.k = 'i' + i.id; return b; });
+    const rows = list.map(([i, n]) => { const b = row(i, i.name, `×${n}`, () => { picked = i.id; sure = -1; draw(i.kind === 'key' && !acts(i) ? `[data-k="i${i.id}"]` : '.act'); }, i.id === picked); b.dataset.k = 'i' + i.id; return b; });
     /** Uses it, and then closes the menu if that starts something. */
     const use = (q: Self, focus: string) => { const i = now!, runs = acts(i); if (i.kind === 'use' && !q.use(i, runs)) { host.sound('bad'); return; } host.sound('good'); if (runs) { shut(); g.useItem(i); } else draw(focus); };
     const able = (q: Self) => acts(now!) || q.useful(now!);
@@ -73,7 +78,10 @@ export function gameMenu(host: MenuHost) {
     if (act && now!.kind === 'use') act.disabled = !able(me);
     const folk = g.party.all, health = (q: Self) => { const t = q.stats(); const ill = q.state.filter(e => now!.cures?.includes(e.id)); return ill.length ? listed(ill.map(e => e.name)) : !now!.hp && now!.mp ? `${q.mp}/${t.mp} MP` : `${q.hp}/${t.hp} HP`; };
     const all = folk.length > 1 && act && (now!.kind === 'gear' || treats(now!)) ? now!.kind === 'gear' ? forWhom(folk, q => q.can(now!), q => { q.wear(now!.slot, now!.id); host.sound('blip'); told = `${q.name} wears it now.`; picked = null; draw('.row'); }, q => !q.can(now!) ? `${q.job!.name} can’t wear it` : STATS.filter(s => q.stats({ ...q.worn, [now!.slot]: now!.id })[s] !== q.stats()[s]).map(s => `${STAT_NAMES[s]} ${signed(q.stats({ ...q.worn, [now!.slot]: now!.id })[s] - q.stats()[s])}`).join(', ') || 'No change') : forWhom(folk, able, q => use(q, `[data-k="w${folk.indexOf(q)}"],.act`), health) : null;
-    return [make('div', 'list', ...rows), now ? about(now, ...(all ? [make('p', 'does', now.kind === 'gear' ? 'Who wears it?' : 'Who gets it?'), all] : act ? [act] : [])) : make('div', 'about', make('p', 'does', 'Pick something to see what it does.'))];
+    /** Leaving things behind takes a second tap. After that one tap is enough, until something else is picked. */
+    const many = now ? me.bag.get(now.id) ?? 0 : 0, leave = (key: number, n: number, text: string) => { const b = button('act', () => { if (sure !== key) { sure = key; draw(`[data-k="d${key}"]`); return; } g.drop(now!, n); host.sound('step'); draw(`[data-k="d${key}"]`); }, sure === key ? `${text} for good?` : text); b.dataset.k = 'd' + key; return b; };
+    const drops = limited && now && now.kind !== 'key' ? [...(most !== undefined && heavy(now) ? [make('p', 'does', `Weighs ${heavy(now)}${many > 1 ? ` each, ${tenth(heavy(now) * many)} together` : ''}`)] : []), make('div', 'folk', leave(21, 1, many > 1 ? 'Leave 1 behind' : 'Leave it behind'), ...(many > 1 ? [leave(22, many, `Leave all ${many} behind`)] : []))] : [];
+    return [...full, make('div', 'list', ...rows), now ? about(now, ...(all ? [make('p', 'does', now.kind === 'gear' ? 'Who wears it?' : 'Who gets it?'), all] : act ? [act] : []), ...drops) : make('div', 'about', make('p', 'does', 'Pick something to see what it does.'))];
   }
   /** Stats now, and what they would become. */
   const compare = (now: Stats, next: Stats) => make('div', 'stats', ...STATS.map(s => make('div', '', span('', STAT_NAMES[s]), make('b', '', String(now[s])), span(next[s] > now[s] ? 'up' : next[s] < now[s] ? 'down' : 'same', next[s] === now[s] ? '' : `${next[s] > now[s] ? '▲' : '▼'} ${next[s]}`))));
@@ -83,9 +91,9 @@ export function gameMenu(host: MenuHost) {
     else if (moving) { moving = 0; draw('.row'); }
     else if (slot) {
       const s = slot, fits = [...me.bag].map(([id]) => me.item(id)!).filter(i => i.kind === 'gear' && i.slot === s && me.can(i)), worn = me.item(me.worn[s]);
-      const choose = (id: number) => { me.wear(s, id); host.sound(id ? 'blip' : 'step'); slot = null; draw(`[data-k="${s}"]`); };
+      const choose = (id: number) => { me.wear(s, id); host.sound(id ? 'blip' : 'step'); slot = null; draw(`[data-k="${s}"]`); }, stays = !!worn && !me.room(worn, true);
       const show = (b: HTMLElement, i: Item | null) => { const look = () => sheet.replaceChildren(compare(now, me.stats({ ...me.worn, [s]: i?.id ?? 0 }))); b.onfocus = look; b.onpointerenter = look; return b; };
-      return [make('h3', '', g.party.all.length > 1 ? `${spotName(me.pool.spots, s)}, ${me.name}` : spotName(me.pool.spots, s)), make('div', 'list one', ...fits.map(i => { const b = row(i, i.name, '', () => choose(i.id)); b.append(span('gain', STATS.filter(k => i.adds[k]).map(k => `${STAT_NAMES[k]} ${signed(i.adds[k]!)}`).join(', '))); return show(b, i); }), ...(worn ? [show(row(undefined, `Take off ${worn.name}`, '', () => choose(0)), null)] : []), row(undefined, 'Back', '', () => { slot = null; draw(`[data-k="${s}"]`); })), ...(fits.length ? [] : [make('p', 'none', 'Nothing else fits here.')]), sheet];
+      return [make('h3', '', g.party.all.length > 1 ? `${spotName(me.pool.spots, s)}, ${me.name}` : spotName(me.pool.spots, s)), make('div', 'list one', ...fits.map(i => { const b = row(i, i.name, '', () => choose(i.id)); b.append(span('gain', STATS.filter(k => i.adds[k]).map(k => `${STAT_NAMES[k]} ${signed(i.adds[k]!)}`).join(', '))); return show(b, i); }), ...(worn ? [show((b => { b.disabled = stays; return b; })(row(undefined, `Take off ${worn.name}`, stays ? 'No room in the bag' : '', () => choose(0))), null)] : []), row(undefined, 'Back', '', () => { slot = null; draw(`[data-k="${s}"]`); })), ...(fits.length ? [] : [make('p', 'none', 'Nothing else fits here.')]), sheet];
     }
     return [...people(g), make('div', 'list one', ...me.pool.spots.map(({ id: s, name }) => { const i = me.item(me.worn[s]), b = row(i, i?.name ?? 'Nothing', name, () => { slot = s; draw('.body button'); }); if (!i) b.classList.add('empty'); b.dataset.k = s; return b; })), sheet];
   }
@@ -118,12 +126,12 @@ export function gameMenu(host: MenuHost) {
     })), make('p', 'does', told || (may ? 'Saves are kept in this browser.' : 'You can’t save here.')), ...(done ? [] : [quit()])];
   }
   function go(k: Tab) { settings.leave(); tab = k; curing = moving = 0; slot = null; picked = null; sure = -1; told = ''; body.scrollTop = 0; host.sound('blip'); draw(k === 'status' && host.game()!.party.all.length < 2 ? `[data-k="tab-${k}"]` : '.body button'); }
-  function shut() { open = false; settings.leave(); host.root.hidden = true; const g = host.game(); if (g) g.halted = false; const then = done; done = null; host.closed(); then?.(); }
-  function close() { host.sound('step'); shut(); }
+  function shut() { open = false; tight = false; settings.leave(); host.root.hidden = true; const g = host.game(); if (g) g.halted = false; const then = done; done = null; host.closed(); then?.(); }
+  function close() { if (tight && host.game()?.self.crowded) { host.sound('bad'); return; } host.sound('step'); shut(); }
   /** With `then`, an event shows only the save screen, and that is called once the player leaves it. */
-  function show(then?: () => void) {
+  function show(then?: () => void, room = false) {
     const g = host.game(); if (!g || open || !then && !g.calm) return false;
-    open = true; done = then ?? null; tab = tabs(g)[0][0]; at = curing = moving = 0; slot = null; picked = null; told = ''; sure = -1; if (!done) g.halt(); host.root.hidden = false; host.sound('open'); draw(`[data-k="tab-${tab}"]`);
+    open = true; done = then ?? null; tight = room; tab = tabs(g)[0][0]; at = curing = moving = 0; slot = null; picked = null; told = ''; sure = -1; if (!done) g.halt(); host.root.hidden = false; host.sound('open'); draw(tight ? '.body .row' : `[data-k="tab-${tab}"]`);
     host.saves().then(s => { slots = s; if (open && tab === 'save') draw(done ? '[data-k=s0]' : `[data-k="tab-save"]`); }); return true;
   }
   /** One step back, and out of the menu from the list of commands. */

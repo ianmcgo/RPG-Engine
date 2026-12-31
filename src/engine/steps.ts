@@ -3,7 +3,7 @@ import type { Media } from './films';
 
 /** What an event does, one step after another. Adding an entry to STEPS adds a step to the engine and to the editor. */
 export interface Step { do: string; [key: string]: unknown }
-export type Cond = { test: 'switch'; name: string; is: boolean } | { test: 'number'; name: string; op: Op; value: number | string } | { test: 'item'; item: number; count: number } | { test: 'party'; who: number; is: boolean } | { test: 'effect'; effect: number; is: boolean } | { test: 'class'; who: number; /** 0 is no class */ job: number; is: boolean } | { test: 'first' };
+export type Cond = { test: 'switch'; name: string; is: boolean } | { test: 'number'; name: string; op: Op; value: number | string } | { test: 'item'; item: number; count: number } | { test: 'room'; item: number; count: number } | { test: 'party'; who: number; is: boolean } | { test: 'effect'; effect: number; is: boolean } | { test: 'class'; who: number; /** 0 is no class */ job: number; is: boolean } | { test: 'first' };
 export type Op = '=' | '≠' | '>' | '≥' | '<' | '≤';
 export const OPS: Op[] = ['≥', '=', '≠', '>', '<', '≤'];
 export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : op === '≠' ? a !== b : op === '>' ? a > b : op === '≥' ? a >= b : op === '<' ? a < b : a <= b;
@@ -25,6 +25,8 @@ export interface Play {
   walk(who: string, d: Dir, /** The other direction of a diagonal step */ side?: Dir): boolean; walking(who: string): boolean; turn(who: string, d: Dir | 'player'): void;
   look(n: number): void; remove(): void; shake(seconds: number): void;
   give(item: number, count: number): string; heal(what: 'hp' | 'mp' | 'full', n: number): void; /** Gives back what to tell the player */ gain(n: number): string[];
+  /** Changes how much the bag holds. Gives back what to tell the player, or nothing if that changed nothing. */
+  stretch(what: 'spaces' | 'weight', op: string, n: number): string;
   /** Runs a fight and says how it went. With `over`, losing ends the game instead. */
   fight(foes: number[], canRun: boolean, over: boolean): Generator<Wait, 'won' | 'lost' | 'ran', void>;
   /** Opens a shop until the player leaves, and says how many things were bought. `percent` is how its prices compare to the usual ones. */
@@ -129,6 +131,12 @@ export const STEPS: Record<string, StepDef> = {
     fields: [{ key: 'op', kind: 'pick', label: 'Give or take', from: [['give', 'Give'], ['take', 'Take away']] }, { key: 'item', kind: 'item', label: 'Item' }, { key: 'count', kind: 'value', label: 'How many', min: 1, max: 99 }, { key: 'tell', kind: 'pick', label: 'Message', from: [[true, 'Say so'], [false, 'Say nothing']] }],
     make: () => ({ do: 'item', op: 'give', item: 0, count: 1, tell: true }),
     *run(s, g) { const n = Math.max(1, g.value(s.count)), name = g.give(Number(s.item), s.op === 'take' ? -n : n); if (name && String(s.tell) !== 'false') { g.speak('', s.op === 'take' ? `Gave up ${name}${n > 1 ? ` ×${n}` : ''}.` : `Got ${name}${n > 1 ? ` ×${n}` : ''}!`); yield { until: () => !g.speaking }; } },
+  },
+  bag: {
+    label: 'Change bag size', words: 'inventory space spaces slots weight carry capacity limit backpack bigger smaller upgrade', note: 'Only changes a limit that is switched on. Tap the map name, then Edit bag.',
+    fields: [{ key: 'what', kind: 'pick', label: 'What changes', from: [['spaces', 'Spaces in the bag'], ['weight', 'Weight the party can carry']] }, { key: 'op', kind: 'pick', label: 'How', from: [['add', 'More, by'], ['take', 'Less, by'], ['set', 'Exactly']] }, { key: 'value', kind: 'value', label: 'How much', min: 0, max: 99999 }, { key: 'tell', kind: 'pick', label: 'Message', from: [[true, 'Say so'], [false, 'Say nothing']] }],
+    make: () => ({ do: 'bag', what: 'spaces', op: 'add', value: 5, tell: true }),
+    *run(s, g) { const told = g.stretch(s.what === 'weight' ? 'weight' : 'spaces', String(s.op), g.value(s.value)); if (told && String(s.tell) !== 'false') { g.speak('', told); yield { until: () => !g.speaking }; } },
   },
   wreck: {
     label: 'Destroy armor', words: 'break equipped equipment gear shield helmet head body lose remove smash acid', note: 'Only what they are wearing is destroyed. Spares in the bag are safe.',
@@ -274,7 +282,7 @@ export function visit(steps: Step[], fn: (s: Step) => void) {
 }
 /** Every place a switch or number is named, with a way to rename it there. */
 export function names(steps: Step[], when: Cond[], fn: (kind: 'switch' | 'number', name: string, put: (n: string) => void) => void) {
-  const cond = (c: Cond) => { if (c.test === 'first' || c.test === 'item' || c.test === 'party' || c.test === 'effect' || c.test === 'class') return; fn(c.test, c.name, n => { c.name = n; }); if (c.test === 'number' && typeof c.value === 'string') fn('number', c.value, n => { c.value = n; }); };
+  const cond = (c: Cond) => { if (c.test === 'first' || c.test === 'item' || c.test === 'room' || c.test === 'party' || c.test === 'effect' || c.test === 'class') return; fn(c.test, c.name, n => { c.name = n; }); if (c.test === 'number' && typeof c.value === 'string') fn('number', c.value, n => { c.value = n; }); };
   when.forEach(cond);
   visit(steps, s => { for (const f of STEPS[s.do]?.fields ?? []) {
     if (f.kind === 'switch' || f.kind === 'number') fn(f.kind, String(s[f.key] ?? ''), n => { s[f.key] = n; });
