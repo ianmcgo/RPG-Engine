@@ -15,9 +15,11 @@ import { STEPS, compare, names, Step, Cond, Play, Run, Wait } from './steps';
 
 const STEP: Record<Dir, [number, number]> = { down: [0, 1], left: [-1, 0], right: [1, 0], up: [0, -1] };
 const KEYS: Record<string, Dir> = { ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up' };
+/** The other direction of a diagonal step */
+const across = (a: Dir, b: Dir) => (STEP[a][0] === 0) !== (STEP[b][0] === 0);
 const BACK: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' };
 
-interface Actor { /** Names this event across the whole game */ key: string; ev: GameEvent | null; look: number; tile: number; x: number; y: number; dir: Dir; /** 0 to 1 progress into the current step */ t: number; moving: boolean; walked: number; wait: number; there: boolean; /** Not on the map at all: an item, a plugin or a test. “This one” is then the player. */ stand?: boolean }
+interface Actor { /** Names this event across the whole game */ key: string; ev: GameEvent | null; look: number; tile: number; x: number; y: number; dir: Dir; /** Where the current step goes. A diagonal one changes both, while `dir` stays one of the four that people have pictures for. */ way: [number, number]; /** 0 to 1 progress into the current step */ t: number; moving: boolean; walked: number; wait: number; there: boolean; /** Not on the map at all: an item, a plugin or a test. “This one” is then the player. */ stand?: boolean }
 export interface Speech { name: string; text: string }
 export interface Choice { text: string; options: string[]; at: number }
 export interface Hooks { say(s: Speech | null): void; typed(): boolean; choose(c: Choice | null): void;
@@ -55,6 +57,8 @@ const MONEY = /^(coins?|gold|money|cash|gil)$/i;
 /** The game itself. Knows nothing about the editor, so exported games can use it unchanged. */
 export class Game implements Play {
   held: Dir[] = [];
+  /** With eight directions: how long to wait for a second key before a first step, and after one of two is let go. Two fingers are never quite at the same time. */
+  private grace = 0; private fresh = false; private tap: Dir | null = null;
   running = true;
   frames: number[] = [];
   // ---- What the game remembers. The debugger shows and changes these.
@@ -92,7 +96,7 @@ export class Game implements Play {
 
   constructor(private p: Project, private art: Art, private cv: HTMLCanvasElement, private hooks: Hooks, start?: Start, private options: Options = {}) {
     const h = p.hero, at = start ?? h;
-    this.hero = { key: '', ev: null, look: h.look, tile: 0, x: at.x, y: at.y, dir: start?.dir ?? h.dir, t: 0, moving: false, walked: 0, wait: 0, there: true };
+    this.hero = { key: '', ev: null, look: h.look, tile: 0, x: at.x, y: at.y, dir: start?.dir ?? h.dir, way: [0, 0], t: 0, moving: false, walked: 0, wait: 0, there: true };
     this.flags = flagSets(p); this.sets = new Map(p.tilesets.map(t => [t.id, t]));
     this.party = new Party(p); this.self = this.party.lead;
     const s = start?.saved, first = starts(p); this.switches = new Map(first.switches); this.numbers = new Map(first.numbers);
@@ -113,15 +117,23 @@ export class Game implements Play {
       else if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.key(e.key.toLowerCase(), true);
     }, o);
     addEventListener('keyup', e => { this.key(e.key.toLowerCase(), false); const d = KEYS[e.code]; if (d) this.release(d); }, o);
-    addEventListener('blur', () => { this.held = []; }, o);
+    addEventListener('blur', () => { this.held = []; this.tap = null; }, o);
     this.raf = requestAnimationFrame(this.loop);
   }
   stop() { this.running = false; this.unscreen(() => true); for (const r of this.runners) r.stop(); cancelAnimationFrame(this.raf); this.off.abort(); }
   press(d: Dir) {
     if (this.choice) { const c = this.choice, n = c.options.length; if (d === 'up' || d === 'down') { c.at = (c.at + (d === 'up' ? n - 1 : 1)) % n; this.hooks.choose(c); } return; }
-    this.held = this.held.filter(h => h !== d); this.held.push(d);
+    if (this.p.eight && !this.held.length && !this.hero.moving) { this.grace = .045; this.fresh = true; }
+    this.held = this.held.filter(h => h !== d); this.held.push(d); this.tap = null;
   }
-  release(d: Dir) { this.held = this.held.filter(h => h !== d); }
+  /** `sure`: this came from one thumb that slid on, so there is no second finger to wait for. */
+  release(d: Dir, sure = false) {
+    if (!this.held.includes(d)) return; this.held = this.held.filter(h => h !== d); if (!this.p.eight) return;
+    // A tap that was over before the wait was still counts as a step.
+    if (!this.held.length) { if (this.fresh && this.grace > 0 && !this.hero.moving) this.tap = d; } else if (!sure && this.held.some(h => across(h, d))) { this.grace = .07; this.fresh = false; }
+  }
+  /** Diagonals count now: the game has them, and the player is walking about and not choosing something. */
+  get slants() { return !!this.p.eight && !this.choice && !this.halted && !this.fighting && !this.shopping && !this.saving; }
   get where() { return { map: this.map.id, x: this.hero.x, y: this.hero.y, dir: this.hero.dir, talking: !!this.speech, busy: !!this.now }; }
   /** What is running, for the debugger. */
   get current() { return this.now && { event: this.now.who.ev!, step: this.now.step }; }
@@ -129,7 +141,7 @@ export class Game implements Play {
   private enter(id: number) {
     this.unscreen(f => f.where === 'this');
     this.map = this.p.maps.find(m => m.id === id) ?? this.p.maps[0]; this.view = new MapView(this.p, this.map, this.art); this.armed.clear(); this.pace(); if (this.map.music !== undefined && this.map.music !== this.song) this.tune(this.map.music);
-    this.people = this.map.events.map(ev => { const k = `${this.map.id}:${ev.id}`; return { key: k, ev, look: this.looks.get(k) ?? ev.look, tile: this.looks.has(k) ? 0 : ev.tile ?? 0, x: ev.x, y: ev.y, dir: ev.dir, t: 0, moving: false, walked: 0, wait: 1 + Math.random() * 2, there: true }; });
+    this.people = this.map.events.map(ev => { const k = `${this.map.id}:${ev.id}`; return { key: k, ev, look: this.looks.get(k) ?? ev.look, tile: this.looks.has(k) ? 0 : ev.tile ?? 0, x: ev.x, y: ev.y, dir: ev.dir, way: [0, 0], t: 0, moving: false, walked: 0, wait: 1 + Math.random() * 2, there: true }; });
     this.appear();
   }
   private appear() { for (const a of this.people) a.there = !this.gone.has(a.key) && a.ev!.when.every(c => this.test(c)); }
@@ -156,7 +168,7 @@ export class Game implements Play {
   /** Runs an event that is not on any map, for tests. */
   trial(ev: GameEvent) { this.begin(this.stand('trial', ev)); }
   /** Someone to run steps for that belong to nobody on the map */
-  private stand(key: string, more: Partial<GameEvent> & { name: string }): Actor { const { x, y } = this.hero, ev: GameEvent = { id: -1, look: -1, x, y, dir: 'down', wander: false, trigger: 'act', when: [], steps: [], ...more }; return { key, ev, look: -1, tile: 0, x: ev.x, y: ev.y, dir: ev.dir, t: 0, moving: false, walked: 0, wait: 0, there: false, stand: true }; }
+  private stand(key: string, more: Partial<GameEvent> & { name: string }): Actor { const { x, y } = this.hero, ev: GameEvent = { id: -1, look: -1, x, y, dir: 'down', wander: false, trigger: 'act', when: [], steps: [], ...more }; return { key, ev, look: -1, tile: 0, x: ev.x, y: ev.y, dir: ev.dir, way: [0, 0], t: 0, moving: false, walked: 0, wait: 0, there: false, stand: true }; }
   /** Runs the steps of an item that was used in the menu. */
   useItem(i: Item) { if (i.steps?.length) this.begin(this.stand(`item${i.id}`, { name: i.name, steps: i.steps })); }
   /** How many steps until monsters turn up: near the usual number, but never the same. */
@@ -254,7 +266,7 @@ export class Game implements Play {
   }
   private runPlugins(dt: number) {
     if (!this.runners.length) return;
-    const at = (a: Actor) => { const [dx, dy] = a.moving ? STEP[a.dir] : [0, 0]; return { x: a.x, y: a.y, px: (a.x + dx * a.t) * 16, py: (a.y + dy * a.t) * 16, dir: a.dir, moving: a.moving, look: a.tile ? -1 : a.look }; };
+    const at = (a: Actor) => { const [dx, dy] = a.moving ? a.way : [0, 0]; return { x: a.x, y: a.y, px: (a.x + dx * a.t) * 16, py: (a.y + dy * a.t) * 16, dir: a.dir, moving: a.moving, look: a.tile ? -1 : a.look }; };
     const s = { time: this.time, busy: !!this.now, player: { ...at(this.hero), name: this.p.hero.name }, people: this.people.filter(a => a.there).map(a => ({ id: a.ev!.id, name: a.ev!.name, ...at(a) })), map: { id: this.map.id, name: this.map.name, w: this.map.w, h: this.map.h }, maps: this.p.maps.map(m => ({ id: m.id, name: m.name })), monsters: this.p.monsters.map(m => ({ id: m.id, name: m.name })), films: this.p.films.map(f => ({ id: f.id, name: f.name })), view: this.view0, screen: this.screen0 };
     const solid = () => { const o = new Uint8Array(this.map.w * this.map.h); for (let i = 0; i < o.length; i++) o[i] = +isSolid(this.map, this.flags, i % this.map.w, Math.floor(i / this.map.w)); return o; };
     for (const r of this.runners) {
@@ -445,7 +457,7 @@ export class Game implements Play {
   fade(dark: boolean) { this.darkTo = dark ? 1 : 0; }
   get fading() { return this.dark !== this.darkTo; }
   private who(w: string) { const a = this.now!.who; return w === 'player' || a.stand ? this.hero : a; }
-  walk(who: string, d: Dir) { const a = this.who(who); return a.moving || this.start(a, d); }
+  walk(who: string, d: Dir, side?: Dir) { const a = this.who(who); return a.moving || (side ? this.slant(a, d, side) : this.start(a, d)); }
   walking(who: string) { return this.who(who).moving; }
   turn(who: string, d: Dir | 'player') {
     const a = this.who(who), dx = this.hero.x - a.x, dy = this.hero.y - a.y;
@@ -456,8 +468,8 @@ export class Game implements Play {
   shake(sec: number) { this.quake = sec; }
 
   // ---- Moving
-  /** An actor holds the square it stands on and the one it is stepping to. */
-  private at(a: Actor, x: number, y: number) { const [dx, dy] = STEP[a.dir]; return (a.x === x && a.y === y) || (a.moving && a.x + dx === x && a.y + dy === y); }
+  /** An actor holds the square it stands on and the one it is stepping to, and on a diagonal also the two it passes between. */
+  private at(a: Actor, x: number, y: number) { const [dx, dy] = a.moving ? a.way : [0, 0], on = (p: number, d: number, q: number) => q === p || q === p + d; return on(a.x, dx, x) && on(a.y, dy, y); }
   private free(x: number, y: number, me: Actor) {
     if (me === this.hero && this.ghost) return x >= 0 && y >= 0 && x < this.map.w && y < this.map.h;
     const on = this.people.filter(a => a !== me && a.there && this.at(a, x, y));
@@ -467,24 +479,41 @@ export class Game implements Play {
   }
   /** A side of a tile that nobody can cross, whatever stands behind it */
   private shut(a: Actor, d: Dir) { return !(a === this.hero && this.ghost) && isShut(this.map, this.flags, a.x, a.y, d); }
-  private start(a: Actor, d: Dir) { a.dir = d; const [dx, dy] = STEP[d]; if (!this.shut(a, d) && this.free(a.x + dx, a.y + dy, a)) { a.moving = true; return true; } return false; }
+  private start(a: Actor, d: Dir) { a.dir = d; if (!this.open(a, d)) return false; a.way = STEP[d]; a.moving = true; return true; }
+  private open(a: Actor, d: Dir) { const [dx, dy] = STEP[d]; return !this.shut(a, d) && this.free(a.x + dx, a.y + dy, a); }
+  /** A diagonal step. It needs room on both sides, so nobody slips through the corner between two walls or past a closed side. */
+  private slant(a: Actor, d: Dir, e: Dir) {
+    const dx = STEP[d][0] + STEP[e][0], dy = STEP[d][1] + STEP[e][1], ghost = a === this.hero && this.ghost;
+    const past = (one: Dir, two: Dir) => { const [x, y] = [a.x + STEP[one][0], a.y + STEP[one][1]]; return this.open(a, one) && (ghost || !isSolid(this.map, this.flags, x, y) && !isShut(this.map, this.flags, x, y, two)); };
+    if (!past(d, e) || !past(e, d) || !this.free(a.x + dx, a.y + dy, a)) return false;
+    if (a.dir !== d && a.dir !== e) a.dir = dx < 0 ? 'left' : 'right';
+    a.way = [dx, dy]; a.moving = true; return true;
+  }
+  /** Takes the next step the player asks for. Whoever walks diagonally into a wall goes on along it. */
+  private steer(h: Actor) {
+    const tap = this.tap; this.tap = null; if (this.now || this.paused || this.frozen) { this.grace = 0; return false; }
+    const d = this.held[this.held.length - 1] ?? tap; if (!d) { h.walked = 0; return false; }
+    const e = this.p.eight && this.held.filter(k => across(k, d)).pop();
+    if (!e) return (this.grace <= 0 || !!tap) && this.start(h, d);
+    this.grace = 0; if (this.slant(h, d, e)) return true;
+    const on = [d, e].find(k => this.open(h, k)); if (on) return this.start(h, on);
+    if (h.dir !== d && h.dir !== e) h.dir = d; return false;
+  }
   private move(a: Actor, dt: number, speed: number) {
     if (!a.moving) return false;
-    a.t += dt * speed; a.walked += dt * speed;
+    // A diagonal is longer, so it takes longer: everyone keeps the same pace.
+    a.t += dt * speed / Math.hypot(...a.way); a.walked += dt * speed;
     if (a.t < 1) return false;
     if (a === this.hero) { this.trail.unshift([a.x, a.y]); this.trail.length = Math.min(this.trail.length, PARTY); }
-    const [dx, dy] = STEP[a.dir]; a.x += dx; a.y += dy; a.t -= 1; a.moving = false; return true;
+    const [dx, dy] = a.way; a.x += dx; a.y += dy; a.t -= 1; a.moving = false; return true;
   }
   private update(dt: number) {
     const h = this.hero, busy = !!this.now;
     this.dark = this.darkTo > this.dark ? Math.min(this.darkTo, this.dark + dt * 5) : Math.max(this.darkTo, this.dark - dt * 5);
-    this.quake = Math.max(0, this.quake - dt);
+    this.quake = Math.max(0, this.quake - dt); this.grace = Math.max(0, this.grace - dt);
     this.sting = Math.max(0, this.sting - dt * 4);
     if (this.move(h, dt, busy ? 4 : 5.5 * this.runners.reduce((n, r) => n * r.speed, 1)) && !busy) { this.fester(); if (!this.touch(h.x, h.y)) this.prowl(); }
-    if (!h.moving) {
-      const want = !this.now && !this.paused && !this.frozen && this.held.length ? this.held[this.held.length - 1] : null;
-      if (!want || !this.start(h, want)) { h.t = 0; if (!want) h.walked = 0; }
-    }
+    if (!h.moving && !this.steer(h)) h.t = 0;
     for (const a of this.people) {
       if (!a.there) continue;
       this.move(a, dt, this.now?.who === a ? 4 : 2.5);
@@ -525,7 +554,7 @@ export class Game implements Play {
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const ctx = cv.getContext('2d', { alpha: false })!;
     const cell = Math.max(16, Math.round(Math.min(w / 11, h / 9) / 16) * 16);
-    const spot = (a: Actor): [number, number] => { const [dx, dy] = a.moving ? STEP[a.dir] : [0, 0]; return [(a.x + dx * a.t) * cell, (a.y + dy * a.t) * cell]; };
+    const spot = (a: Actor): [number, number] => { const [dx, dy] = a.moving ? a.way : [0, 0]; return [(a.x + dx * a.t) * cell, (a.y + dy * a.t) * cell]; };
     const [hx, hy] = spot(this.hero), follow = (at: number, view: number, map: number) => map <= view ? (map - view) / 2 : Math.max(0, Math.min(map - view, at + cell / 2 - view / 2));
     const jolt = this.quake ? Math.round(Math.sin(performance.now() / 18) * cell / 16) * 2 : 0;
     const camX = Math.round(follow(hx, w, m.w * cell)) + jolt, camY = Math.round(follow(hy, h, m.h * cell));

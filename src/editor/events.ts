@@ -26,6 +26,7 @@ export interface Host {
   remove(ev: GameEvent): void; copy(ev: GameEvent): void;
 }
 const ARROWS: [string, string, string][] = [['l', 'Left', 'M19 12H5M11 6l-6 6 6 6'], ['u', 'Up', 'M12 19V5M6 11l6-6 6 6'], ['d', 'Down', 'M12 5v14M6 13l6 6 6-6'], ['r', 'Right', 'M5 12h14M13 6l6 6-6 6']];
+const SLANTS: typeof ARROWS = [['q', 'Up and left', 'M18 18L6 6M6 14V6h8'], ['e', 'Up and right', 'M6 18L18 6M10 6h8v8'], ['z', 'Down and left', 'M18 6L6 18M6 10v8h8'], ['c', 'Down and right', 'M6 6l12 12M18 10v8h-8']];
 const UP = 'M12 19V5M6 11l6-6 6 6', DOWN = 'M12 5v14M6 13l6 6 6-6', COPY = 'M9 9h11v11H9zM5 15H4V4h11v1', BIN = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', PASTE = 'M8 5H5v16h14V5h-3M8 3h8v4H8z';
 let clip: Step[] = [], seq = 0;
 
@@ -127,8 +128,8 @@ export function eventEditor(host: Host) {
       case 'sound': { const set = (v: string) => change(() => put(v)); return [host.upload(host.noise(String(s[f.key] ?? ''), set, f.label), set, () => again(s))]; }
       case 'cond': return [condition(s[f.key] as Cond, c => put(c), merge, true)];
       case 'path': {
-        const show = el('span', { className: 'path' }), paint = () => { show.textContent = String(s[f.key]).replace(/[dlur]/g, k => ({ d: '↓', l: '←', u: '↑', r: '→' })[k]!) || 'Tap the arrows'; }; paint();
-        return [el('div', { className: 'arrows' }, ...ARROWS.map(([k, n, d]) => iconButton(n, d, () => { change(() => put(String(s[f.key]) + k)); paint(); })), iconButton('Remove last', 'M21 5H9l-6 7 6 7h12zM12 9l6 6M18 9l-6 6', () => { change(() => put(String(s[f.key]).slice(0, -1))); paint(); })), show];
+        const show = el('span', { className: 'path' }), paint = () => { show.textContent = String(s[f.key]).replace(/[dlurqezc]/g, k => ({ d: '↓', l: '←', u: '↑', r: '→', q: '↖', e: '↗', z: '↙', c: '↘' })[k]!) || 'Tap the arrows'; }; paint();
+        return [el('div', { className: 'arrows' }, ...[...ARROWS, ...(host.p().eight || /[qezc]/.test(String(s[f.key])) ? SLANTS : [])].map(([k, n, d]) => iconButton(n, d, () => { change(() => put(String(s[f.key]) + k)); paint(); })), iconButton('Remove last', 'M21 5H9l-6 7 6 7h12zM12 9l6 6M18 9l-6 6', () => { change(() => put(String(s[f.key]).slice(0, -1))); paint(); })), show];
       }
       case 'place': {
         const to = s[f.key] as { map: number; x: number; y: number } | null, m = to && host.p().maps.find(q => q.id === to.map), ev = who as GameEvent;

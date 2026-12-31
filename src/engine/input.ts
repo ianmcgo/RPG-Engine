@@ -11,6 +11,8 @@ const PAD: Record<string, number[]> = { ok: [0], menu: [1, 9] }, SPARE = [2, 3, 
 /** What the game listens for */
 const PLAIN: Record<string, [string, string]> = { up: ['ArrowUp', 'ArrowUp'], down: ['ArrowDown', 'ArrowDown'], left: ['ArrowLeft', 'ArrowLeft'], right: ['ArrowRight', 'ArrowRight'], ok: ['KeyZ', 'z'], menu: ['Escape', 'Escape'] };
 const plain = (a: Act) => PLAIN[a] ?? ['', a.slice(2)], DIRS: Act[] = ['up', 'down', 'left', 'right'];
+/** The ways a stick can point, clockwise from the right */
+const ROUND: Act[][] = [['right'], ['down', 'right'], ['down'], ['down', 'left'], ['left'], ['up', 'left'], ['up'], ['up', 'right']];
 
 const KEPT = 'tile-rpg-maker-controls';
 interface Own { keys: Record<string, string[]>; pad: Record<string, number[]> }
@@ -32,7 +34,7 @@ const MAKES: [RegExp, string, string[]][] = [
   [/057e|nintendo|joy-con/i, 'Nintendo', ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'Left stick', 'Right stick']],
   [/045e|xbox|xinput/i, 'Xbox', ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick', 'Right stick']],
 ];
-export interface InputHost { /** The play screen is up, so keys and buttons belong to the game */ on(): boolean; /** Keys that plugin buttons ask for, with their names */ extra(): { key: string; label: string }[]; /** A controller came, went or was used for the first time */ changed(): void; /** The controller or a finger was used last */ hands(pad: boolean): void }
+export interface InputHost { /** The play screen is up, so keys and buttons belong to the game */ on(): boolean; /** Keys that plugin buttons ask for, with their names */ extra(): { key: string; label: string }[]; /** A controller came, went or was used for the first time */ changed(): void; /** The stick can point diagonally now */ slants(): boolean; /** The controller or a finger was used last */ hands(pad: boolean): void }
 
 export function controls(host: InputHost) {
   const extras = () => host.extra().map(b => `b:${b.key}` as Act);
@@ -85,23 +87,27 @@ export function controls(host: InputHost) {
 
   // ---- Controllers
   /** What each button and direction set off when it went down, and when it repeats next */
-  const held = new Map<string, { a: Act | null; again: number }>(); let stick: Act | null = null, last: Gamepad | null = null, seen = '';
+  const held = new Map<string, { a: Act | null; again: number }>(); let stick: Act[] = [], last: Gamepad | null = null, seen = '';
   const pads = () => { try { return [...navigator.getGamepads?.() ?? []].filter(p => !!p && p.connected) as Gamepad[]; } catch { return []; /* not allowed on this page */ } };
-  function lean(p: Gamepad): Act | null {
-    const x = p.axes[0] ?? 0, y = p.axes[1] ?? 0; if (Math.hypot(x, y) < (stick ? .35 : .5)) return null;
+  function lean(p: Gamepad): Act[] {
+    const x = p.axes[0] ?? 0, y = p.axes[1] ?? 0; if (Math.hypot(x, y) < (stick.length ? .35 : .5)) return [];
+    if (host.slants()) {
+      // Eight equal slices. The one it is in reaches a little further, so that it does not flicker at the edge.
+      const turn = Math.atan2(y, x) / (Math.PI / 4), was = ROUND.findIndex(q => q.length === stick.length && q.every(a => stick.includes(a))), off = was < 0 ? 9 : Math.abs((turn - was + 12) % 8 - 4); return off < .65 ? stick : ROUND[(Math.round(turn) + 8) % 8];
+    }
     // The way it already goes wins on a diagonal, so that a shaky thumb does not zigzag.
-    const flat = Math.abs(x) * (stick === 'left' || stick === 'right' ? 1.3 : 1) > Math.abs(y) * (stick === 'up' || stick === 'down' ? 1.3 : 1); return flat ? x < 0 ? 'left' : 'right' : y < 0 ? 'up' : 'down';
+    const flat = Math.abs(x) * (stick[0] === 'left' || stick[0] === 'right' ? 1.3 : 1) > Math.abs(y) * (stick[0] === 'up' || stick[0] === 'down' ? 1.3 : 1); return [flat ? x < 0 ? 'left' : 'right' : y < 0 ? 'up' : 'down'];
   }
   /** Controllers that the browser does not know often report the D-pad as one number, going round in eighths. */
   function hat(p: Gamepad): Act[] { const v = p.axes[9], n = Math.round((v + 1) * 3.5); if (p.mapping === 'standard' || v === undefined || n < 0 || n > 7 || Math.abs(n / 3.5 - 1 - v) > .05) return []; return ([['up'], ['up', 'right'], ['right'], ['right', 'down'], ['down'], ['down', 'left'], ['left'], ['left', 'up']] as Act[][])[n]; }
   function read(now: number) {
     requestAnimationFrame(read); const all = host.on() ? pads() : []; if (!all.length && !held.size) { if (seen) { seen = ''; last = null; host.changed(); } return; }
-    const next = new Map<string, Act | number>(); let lent: Act | null = null;
+    const next = new Map<string, Act | number>(); let lent: Act[] = [];
     for (const p of all) {
       p.buttons.forEach((b, i) => { if (!(b.pressed || b.value > .5)) return; last = p; if (p.mapping === 'standard' && i >= 12 && i <= 15) next.set('d' + DIRS[i - 12], DIRS[i - 12]); else if (i !== 16) next.set('b' + i, i); });
-      for (const a of hat(p)) { next.set('d' + a, a); last = p; } const to = lean(p); if (to) { lent = to; last = p; }
+      for (const a of hat(p)) { next.set('d' + a, a); last = p; } const to = lean(p); if (to.length) { lent = to; last = p; }
     }
-    stick = lent; if (lent) next.set('d' + lent, lent);
+    stick = lent; for (const a of lent) next.set('d' + a, a);
     const id = last ? last.id : ''; if (id !== seen) { seen = id; host.changed(); }
     for (const [k, h] of held) if (!next.has(k)) { held.delete(k); if (h.a && ![...held.values()].some(q => q.a === h.a)) send(h.a, 'keyup'); }
     for (const [k, what] of next) {

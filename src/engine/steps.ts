@@ -22,7 +22,7 @@ export interface Play {
   speak(name: string, text: string): void; readonly speaking: boolean;
   ask(text: string, options: string[]): void; takeAnswer(): number | null;
   go(map: number, x: number, y: number, dir: Dir | ''): void; fade(dark: boolean): void; readonly fading: boolean;
-  walk(who: string, d: Dir): boolean; walking(who: string): boolean; turn(who: string, d: Dir | 'player'): void;
+  walk(who: string, d: Dir, /** The other direction of a diagonal step */ side?: Dir): boolean; walking(who: string): boolean; turn(who: string, d: Dir | 'player'): void;
   look(n: number): void; remove(): void; shake(seconds: number): void;
   give(item: number, count: number): string; heal(what: 'hp' | 'mp' | 'full', n: number): void; /** Gives back what to tell the player */ gain(n: number): string[];
   /** Runs a fight and says how it went. With `over`, losing ends the game instead. */
@@ -57,6 +57,8 @@ export interface StepDef { label: string; words: string; fields: Field[]; /** Be
 const WHO: Field['from'] = [['this', 'This one'], ['player', 'Player']];
 const DIRS: Field['from'] = [['down', 'Down'], ['left', 'Left'], ['right', 'Right'], ['up', 'Up']];
 export const PATH: Record<string, Dir> = { d: 'down', l: 'left', r: 'right', u: 'up' };
+/** Diagonal steps in a path, by where the letters sit around S on a keyboard */
+export const SLANT: Record<string, [Dir, Dir]> = { q: ['up', 'left'], e: ['up', 'right'], z: ['down', 'left'], c: ['down', 'right'] };
 const list = (v: unknown) => (Array.isArray(v) ? v : []) as Step[];
 const pause = (sec: number): Wait => { let t = sec; return { until: dt => (t -= dt) <= 0 }; };
 
@@ -189,9 +191,9 @@ export const STEPS: Record<string, StepDef> = {
     *run(s, g) {
       const who = String(s.who);
       for (const k of String(s.path ?? '')) {
-        const d = PATH[k]; if (!d) continue;
+        const [d, side] = SLANT[k] ?? [PATH[k]]; if (!d) continue;
         // Something in the way: try for a second, then carry on so the game never hangs.
-        let left = 1; yield { until: dt => g.walk(who, d) || (left -= dt) <= 0 }; yield { until: () => !g.walking(who) };
+        let left = 1; yield { until: dt => g.walk(who, d, side) || (left -= dt) <= 0 }; yield { until: () => !g.walking(who) };
       }
     },
   },

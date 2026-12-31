@@ -29,7 +29,7 @@ Every part except `name` is optional.
 
 ## Reading the game
 
-- `game.player`: `{ x, y, px, py, dir, moving, name }`. `dir` is `'up'`, `'down'`, `'left'` or `'right'`.
+- `game.player`: `{ x, y, px, py, dir, moving, name }`. `dir` is `'up'`, `'down'`, `'left'` or `'right'`. In games where the player can walk diagonally, `x` and `y` can both change in one step while `dir` stays one of these four, so use `px` and `py` to see which way someone really goes.
 - `game.people`: everyone and everything on this map that can be interacted with: `{ id, name, x, y, px, py, dir, moving, look }`. `look` is -1 for things without a body, such as doors and signs. `game.person(idOrName)` finds one, or gives null.
 - `game.map`: `{ id, name, w, h }` in squares. `game.maps`: `[{ id, name }]`.
 - `game.isWall(x, y)`, `game.isFree(x, y)` (no wall and nobody there). Neither looks at one-way sides of tiles, but `game.walk` and everyone who walks do keep to them.

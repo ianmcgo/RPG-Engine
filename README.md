@@ -35,5 +35,6 @@ Build first, then run a test from this folder, such as `node test/story.test.mjs
 - `src/player/`: the page that a shared game runs in. `build.mjs` builds it first and puts it inside the editor, which fills in the project
 - `src/engine/films.ts`: images, GIFs and videos (`films` in the project) on the play screen. `src/editor/films.ts` adds them. The steps are in `steps.ts`; the built-in plugin `films.plugin.js` only runs the older ones in projects from before 0.30
 - `src/engine/pics.ts`: pictures the person added (`pics` in the project). A look or icon number from `OWN` up means one of them. `src/editor/pics.ts` adds and picks them
+- `eight` in the project: the player can walk diagonally. `steer` and `slant` in `src/engine/play.ts` do it. `dir` stays one of four, because people have pictures for four
 - `src/plugins/`: the built-in plugins, listed in `src/editor/builtin.ts`, and `guide.md` on writing more
 - `src/starter/`: the starter tiles, icons and sample game, all drawn in code

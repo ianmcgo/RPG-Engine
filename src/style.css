@@ -71,6 +71,9 @@ details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;f
 #pad button::after{content:"";position:absolute;inset:0;margin:auto;width:0;height:0;border:9px solid transparent;border-bottom:13px solid #33285c;border-top:0}
 #pad .on{background:#fff}
 #pad [data-d=up]{left:56px;top:0}#pad [data-d=down]{left:56px;bottom:0;transform:rotate(180deg)}#pad [data-d=left]{left:0;top:56px;transform:rotate(-90deg)}#pad [data-d=right]{right:0;top:56px;transform:rotate(90deg)}
+#pad [data-d*=" "]{width:50px;height:50px;opacity:.75}#pad [data-d*=" "].on{opacity:1}#pad:not(.eight) [data-d*=" "]{display:none}
+#pad [data-d^="up "]{top:3px}#pad [data-d^="down "]{bottom:3px}#pad [data-d$=" left"]{left:3px}#pad [data-d$=" right"]{right:3px}
+#pad [data-d*=" "]::after{width:14px;height:14px;border:0;background:#33285c}#pad [data-d="up left"]::after{clip-path:polygon(0 0,100% 0,0 100%)}#pad [data-d="up right"]::after{clip-path:polygon(0 0,100% 0,100% 100%)}#pad [data-d="down left"]::after{clip-path:polygon(0 0,100% 100%,0 100%)}#pad [data-d="down right"]::after{clip-path:polygon(100% 0,100% 100%,0 100%)}
 #talk{position:absolute;right:26px;bottom:62px;width:88px;height:88px;border-radius:50%;background:#6a53c8;color:#fff;font-weight:700;box-shadow:0 0 0 4px rgba(228,222,242,.78);touch-action:none}
 @media(pointer:coarse),(max-width:700px){#pad,#talk{display:block}#speech{bottom:212px}}
 @media(max-width:600px){dialog{width:100%;border-radius:16px 16px 0 0;margin-bottom:0}}
@@ -100,7 +103,7 @@ select.chip{border-radius:22px;padding:8px 12px;font-size:14px}
 .branch .step{background:var(--panel)}.branch .branch .step{background:var(--bg)}.step[data-do=say],.branch .step[data-do=say]{background:var(--field)}
 .cond{display:flex;flex-wrap:wrap;gap:6px}.cond>*{flex:1 1 104px}.cond>input:first-of-type{flex-basis:150px}.cond .icon{flex:none}.cond>.pickitem{flex:1 1 190px}.cond>.short{flex:0 1 72px}
 .whens{display:grid;gap:6px}
-.arrows{display:flex;gap:4px}.arrows .icon{background:var(--panel);border:1px solid var(--line)}.path{font-size:18px;letter-spacing:2px;overflow-wrap:anywhere;color:var(--soft)}
+.arrows{display:flex;flex-wrap:wrap;gap:4px}.arrows .icon{background:var(--panel);border:1px solid var(--line)}.path{font-size:18px;letter-spacing:2px;overflow-wrap:anywhere;color:var(--soft)}
 .add{position:relative}.add input{border-style:dashed}
 .menu{display:grid;margin-top:4px;background:var(--field);border:1px solid var(--line);border-radius:10px;max-height:224px;overflow:auto}.menu button{text-align:left;border-radius:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.menu .at{background:var(--pick)}
 .preview.tall{height:min(52vh,460px)}.place{cursor:crosshair}
