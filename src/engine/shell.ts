@@ -11,6 +11,7 @@ import { filmScreen } from './films';
 import { Bus, setVolume, volume } from './audio';
 import { controls } from './input';
 import { full as fullScreen } from './settings';
+import { paintOn } from './colors';
 
 /** What the play screen needs from the page around it: the editor, or an exported game. */
 export interface ShellHost {
@@ -77,17 +78,19 @@ export function gameShell(host: ShellHost) {
   const openMenu = () => { if (game?.skip()) return; if (game && !menu.show()) hint('The menu opens once this is over.'); };
 
   // ---- Starting and stopping
+  /** The project's colors, on everything with writing in it */
+  function dress() { const c = host.p().colors; for (const id of ['speech', 'choices', 'note']) paintOn($(id), c?.talk); for (const id of ['menu', 'shop', 'battle', 'titles']) paintOn($(id), c?.menu ?? c?.talk); }
   /** Takes the running game off the screen. */
   function clear() { volumes(false); titles.close(); menu.close(); fight.close(); shop.close(); if (!game) return; game.stop(); game = null; speech(null); hint(''); buttons([]); choice(null); host.ended?.(); }
   function play(start?: Start) {
-    clear(); music.stop(); $('game').hidden = false; $('pad').classList.toggle('eight', !!host.p().eight);
+    clear(); music.stop(); dress(); $('game').hidden = false; $('pad').classList.toggle('eight', !!host.p().eight);
     game = new Game(host.p(), art, $('screen') as HTMLCanvasElement, { say: speech, typed, battle: b => { hint(''); fight.show(b); }, shop: v => { hint(''); shop.show(v); }, save: done => { hint(''); menu.show(done); }, end: e => { clear(); titles.end(e); }, choose: choice, sound, music: (k, again) => { music.play(k, again ? { fade: .3, again } : {}); }, film, hint, buttons, fault: (id, why) => hint(host.fault?.(id, why) ?? '') }, start);
     (document.activeElement as HTMLElement)?.blur(); host.began?.(game);
     // So that the first fight does not start in silence.
     const { battle, win } = host.p().music, g = game; setTimeout(() => { if (game === g) music.ready([battle, win]); }, 3000); return game;
   }
   /** Shows the title screen, with no game running yet. */
-  function title() { clear(); $('game').hidden = false; titles.title(); }
+  function title() { clear(); dress(); $('game').hidden = false; titles.title(); }
   function stop() { clear(); music.stop(); $('game').hidden = true; fullScreen.leave(); host.left?.(); }
   function load(s: Saved) { const p = host.p(), known = p.maps.some(q => q.id === s.map); play(known ? { map: s.map, x: s.x, y: s.y, dir: s.dir, saved: s } : { map: p.hero.map, x: p.hero.x, y: p.hero.y, saved: s }); if (!known) hint('That map is gone, so you are back at the start.'); }
 
