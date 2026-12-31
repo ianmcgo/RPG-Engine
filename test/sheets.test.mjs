@@ -49,7 +49,7 @@ await g.setInputFiles('#file', { name: 'x_A4.png', mimeType: 'image/png', buffer
 await g.setInputFiles('#file', { name: 'poster_A4.png', mimeType: 'image/png', buffer: coded(16, 9) }); await g.waitForSelector('.sheet .go'); assert.equal(await g.locator('#made').count(), 0, 'only asked when the shape fits'); await g.click('.sheet >> text=Cancel');
 
 // ---- Kept in the saved project, and drawn the same after a reload
-await g.waitForTimeout(1500); await g.reload(); await g.waitForFunction(() => window.debug?.p.tilesets.some(t => t.name === 'castle')); await rect(of(a2, 'Ground 20'), [1, 1], [4, 4]); console.log('saving works');
+await g.waitForTimeout(1500); await g.reload(); await g.waitForFunction(() => window.debug?.p?.tilesets.some(t => t.name === 'castle')); await rect(of(a2, 'Ground 20'), [1, 1], [4, 4]); console.log('saving works');
 
 // ---- On a phone, with a sheet that looks like walls
 const T = 48, art = new PNG({ width: 16 * T, height: 15 * T }), hue = [[120, 110, 130], [150, 100, 70], [90, 120, 100], [90, 100, 150], [160, 140, 100], [130, 80, 90], [100, 130, 140], [110, 110, 110]];

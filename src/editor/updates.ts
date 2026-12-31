@@ -22,14 +22,14 @@ export function newer(a: string, b: string) {
 interface Hot { ready?(fn: (data: unknown) => void): void; snapshot?(fn: () => unknown): void }
 const hot = () => (window as unknown as { claude?: { hot?: Hot } }).claude?.hot;
 const KEPT = 'tile-rpg-maker-refresh', SEEN = 'tile-rpg-maker-version', EVERY = 5 * 60_000;
-const read = (s: () => Storage, k: string) => { try { return s().getItem(k); } catch { return null; } };
-const write = (s: () => Storage, k: string, v: string) => { try { s().setItem(k, v); } catch { /* storage is blocked: nothing is remembered */ } };
+export const read = (s: () => Storage, k: string) => { try { return s().getItem(k); } catch { return null; } };
+export const write = (s: () => Storage, k: string, v: string) => { try { s().setItem(k, v); } catch { /* storage is blocked: nothing is remembered */ } };
 
 /**
  * On a website, asks the server for version.json now and then, and offers a refresh when it names a later version.
  * Inside Claude the page cannot see a later version, because Claude reloads it by itself, so there it only says what changed afterwards.
  */
-export function updater(host: { save(): Promise<unknown>; state(): unknown; history(): void; playing(): boolean }) {
+export function updater(host: { save(): Promise<unknown>; state(): unknown; history(): void; playing(): boolean; panels(): void }) {
   const box = $('update'), inClaude = 'claude' in window, web = !inClaude && /^https?:$/.test(location.protocol);
   let found = '', later = '', last = 0;
   const popup = (title: string, text: string, ...buttons: HTMLElement[]) => { box.replaceChildren(el('div', {}, el('b', { textContent: title }), el('span', { textContent: text })), el('div', { className: 'end' }, ...buttons)); box.hidden = false; };
@@ -57,7 +57,7 @@ export function updater(host: { save(): Promise<unknown>; state(): unknown; hist
     } catch { return null; }
   }
   return {
-    web, offer,
+    web, offer, panels: host.panels,
     /** Asked for by hand, so it shows again after Later. */
     async ask() { later = ''; const r = await check(); return r; },
     /** Gives back what was kept over a refresh, once. */
@@ -87,6 +87,7 @@ export function settingsSheet(dlg: HTMLDialogElement, u: ReturnType<typeof updat
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'Settings' }),
     el('div', { className: 'row' }, el('p', { className: 'ver', textContent: `Version ${VERSION}` }), ...(u.web ? [look] : [])), told,
     ...(links.length ? [el('div', { className: 'row links' }, ...links.map(l => el('a', { className: 'soft', href: l.url, target: '_blank', rel: 'noopener', textContent: l.label })))] : []),
+    el('button', { type: 'button', className: 'soft', textContent: 'Move or lock panels', onclick: u.panels }),
     history, el('div', { className: 'history' }, ...updates.map(v => el('section', {}, el('h3', { textContent: `Version ${v.version}` }), el('span', { textContent: day(v.date) }), el('ul', {}, ...v.changes.map(c => el('li', { textContent: c })))))),
     el('div', { className: 'end' }, el('button', { className: 'go', textContent: 'Done', onclick: close }))));
   if (!dlg.open) dlg.showModal();
