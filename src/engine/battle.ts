@@ -1,6 +1,6 @@
 import type { Self, Item } from './items';
 import { Effect, Touched, Lays, listed, lower } from './effects';
-import { Drops, Monster, Skill, CROWD } from './foes';
+import { Drops, FoeEvent, Monster, Skill, CROWD } from './foes';
 
 export type Result = 'won' | 'lost' | 'ran';
 /** `at`: a monster to hit, or for healing and items the place in the party of whoever gets it. */
@@ -14,6 +14,8 @@ export const ours = (i: number) => -1 - i;
 export interface Hit { to: number; n: number; good?: boolean; crit?: boolean; weak?: boolean; guarded?: boolean; miss?: boolean; /** What came over them, or `Cured` */ effect?: string }
 /** One thing that happens, with how everyone is doing right after it, so a screen can show a whole round at its own pace. */
 export interface Beat { text: string; kind: 'hit' | 'magic' | 'heal' | 'guard' | 'ready' | 'run' | 'fail' | 'effect'; by: number; element: Skill['element']; hits: Hit[]; /** The party's, in order */ hp: number[]; mp: number[]; foes: number[]; ready: boolean[]; /** Effect ids, the party's and the monsters' */ ails: number[][]; foeAils: number[][] }
+/** An event of a monster that is due now */
+export interface Due { m: Monster; e: FoeEvent }
 export interface Spoils { xp: number; coins: number; /** Item ids, and how many */ items: [number, number][] }
 type Tell = (b: Pick<Beat, 'text' | 'kind' | 'by'> & Partial<Beat>) => void;
 
@@ -66,29 +68,42 @@ export class Battle {
   /** "You guard" alone, "Wren guards" in a party */
   private does(i: number, word: string, rest = '') { return this.us.length === 1 ? `You ${word}${rest}.` : `${this.us[i].name} ${word}s${rest}.`; }
 
+  private told = new Set<string>();
+  /** The monsters' events whose moment has come. Each is given once a fight, and the ones about the party once for each kind of monster. */
+  due(): Due[] {
+    const out: Due[] = [], once = (key: string, m: Monster, e: FoeEvent) => { if (!this.told.has(key)) { this.told.add(key); out.push({ m, e }); } }, low = this.us.reduce((n, s) => s.down ? n : Math.min(n, s.hp / s.stats().hp * 100), Infinity);
+    this.foes.forEach((f, i) => { for (const e of [...f.m.events ?? []].sort((a, b) => b.at - a.at)) {
+      if (e.on === 'health' && f.hp > 0 && f.hp / f.m.hp * 100 <= e.at || e.on === 'falls' && f.hp <= 0) once(`${i}.${e.id}`, f.m, e);
+      if (f.hp > 0 && (e.on === 'hurt' && low <= e.at || e.on === 'wins' && this.result === 'lost')) once(`${f.m.id}:${e.id}`, f.m, e);
+    } }); return out;
+  }
   /** What everyone in the party does, in order, and what the monsters do about it. Running is for all at once. */
-  round(plan: Action | (Action | null)[]): Beat[] {
-    const out: Beat[] = [], plans = Array.isArray(plan) ? plan : [plan]; if (this.result) return out;
+  round(plan: Action | (Action | null)[]): Beat[] { return [...this.turns(plan)].flat(); }
+  /** The same, one turn at a time. Nothing is decided ahead, so what happens between two turns still counts for the next. */
+  *turns(plan: Action | (Action | null)[]): Generator<Beat[], void, void> {
+    let out: Beat[] = []; const plans = Array.isArray(plan) ? plan : [plan], done = () => { const all = out; out = []; return all; }; if (this.result) return;
     const beat: Tell = b => { out.push({ element: '', hits: [], ...b, hp: this.us.map(s => s.hp), mp: this.us.map(s => s.mp), foes: this.foes.map(f => f.hp), ready: this.foes.map(f => f.ready), ails: this.us.map(s => [...s.ails.keys()]), foeAils: this.foes.map(f => [...f.ails.keys()]) }); };
     const run = plans.some(a => a?.do === 'run'); this.guarding.clear();
     if (run) {
-      if (this.canRun && this.roll() < this.odds) { this.result = 'ran'; beat({ text: 'You got away.', kind: 'run', by: HERO }); return out; }
+      if (this.canRun && this.roll() < this.odds) { this.result = 'ran'; beat({ text: 'You got away.', kind: 'run', by: HERO }); yield done(); return; }
       this.tries++; beat({ text: this.canRun ? 'You could not get away.' : 'There is no way out.', kind: 'fail', by: HERO });
     } else plans.forEach((a, i) => { const me = this.us[i]; if (a?.do !== 'guard' || !me || me.down || !this.able.includes(i)) return; this.guarding.add(i); me.heal('mp', Math.max(1, Math.round(me.stats().mp / 10))); beat({ text: this.does(i, 'guard'), kind: 'guard', by: ours(i) }); });
+    if (out.length) yield done();
     const jitter = () => 0.9 + this.roll() * 0.2;
     const order = [...this.us.map((s, i) => ({ who: ours(i), speed: this.stat(ours(i), 'speed') * jitter() })), ...this.foes.map((f, i) => ({ who: i, speed: this.stat(i, 'speed') * jitter() }))].sort((x, y) => y.speed - x.speed), could = new Set(this.up);
     for (const { who } of order) {
       const alive = who < 0 ? !this.us[ours(who)].down : this.foes[who].hp > 0, stuck = alive && this.state(who).find(e => e.still);
-      if (stuck) { if (who >= 0) this.foes[who].ready = false; beat({ text: `${this.are([who], lower(stuck))}.`, kind: 'effect', by: who }); continue; }
+      if (stuck) { if (who >= 0) this.foes[who].ready = false; beat({ text: `${this.are([who], lower(stuck))}.`, kind: 'effect', by: who }); yield done(); continue; }
       // Someone who was helped up during the round waits for the next one.
       if (who < 0) { const i = ours(who), a = plans[i]; if (a && !run && a.do !== 'guard' && !this.us[i].down && could.has(i)) this.mine(i, a, beat); if (this.us[i].down) could.delete(i); } else if (this.foes[who].hp > 0) this.theirs(who, beat);
+      if (out.length) yield done();
       if (!this.standing.length) { this.result = 'won'; break; }
       if (!this.up.length) { this.result = 'lost'; break; }
     }
-    if (!this.result) this.wear(beat); return out;
+    if (!this.result) for (const _ of this.wear(beat)) yield done();
   }
   /** The end of a round: effects do their work, and some of them end. */
-  private wear(beat: Tell) {
+  private *wear(beat: Tell): Generator<void, void, void> {
     const all = [...this.us.map((_, i) => ours(i)), ...this.foes.map((_, i) => i)], alive = (to: number) => to < 0 ? !this.us[ours(to)].down : this.foes[to].hp > 0;
     for (const e of this.effects) {
       const who = all.filter(to => alive(to) && this.state(to).includes(e)); if (!who.length) continue;
@@ -98,6 +113,7 @@ export class Battle {
       }
       const over = who.filter(to => { const a = to < 0 ? this.us[ours(to)].ails : this.foes[to].ails, left = a.get(e.id); if (!alive(to) || !left) return false; if (left > 1) { a.set(e.id, left - 1); return false; } a.delete(e.id); return true; });
       if (over.length) beat({ text: `${this.are(over, `no longer ${lower(e)}`)}.`, kind: 'effect', by: NOBODY });
+      yield;
     }
     // Turned to stone for good, all of them: nothing can happen any more.
     if (!this.standing.length) this.result = 'won'; else if (!this.up.length || this.up.every(i => this.state(ours(i)).some(e => e.still && !this.us[i].ails.get(e.id)))) this.result = 'lost';

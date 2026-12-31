@@ -24,7 +24,7 @@ import { friendScreens } from './friends';
 import { effectScreens } from './effects';
 import { classScreens } from './classes';
 import { starterClasses, growUp } from '../engine/classes';
-import { monsterScreens, portrait } from './monsters';
+import { monsterScreens, momentOf, portrait } from './monsters';
 import { BEAST, Monster } from '../engine/foes';
 import { starterEffects, starterMonsters, starterSkills } from '../starter/monsters';
 import { gameShell } from '../engine/shell';
@@ -513,8 +513,9 @@ const classes = classScreens({ p: () => p, dlg, edit, back: () => projectSheet()
 const items = itemScreens({ classes, pics, steps: itemSteps, effects, p: () => p, dlg, edit, icon: itemIcon, back: () => projectSheet(), redraw: () => drawPerson() });
 const friends = friendScreens({ p: () => p, dlg, edit, back: () => projectSheet(), face, pics, kit: items.kit });
 const beast = (id: number, size = 44) => { const q = p.monsters.find(o => o.id === id); return q ? portrait(art.pic(q), size) : el('span'); };
-const monsters = monsterScreens({ mark: markZone, effects, p: () => p, dlg, edit, pic: q => art.pic(q), back: () => projectSheet(), say, ready: q => art.beasts({ ...p, monsters: [...p.monsters, q] }), fight: tryFight });
+const monsters = monsterScreens({ mark: markZone, effects, p: () => p, dlg, edit, pic: q => art.pic(q), back: () => projectSheet(), say, ready: q => art.beasts({ ...p, monsters: [...p.monsters, q] }), fight: tryFight, steps: foeSteps });
 const events = eventEditor({
+  foeEvents: id => { monsters.detail(id, () => { close(); drawPerson(); }, false, true); dlg.showModal(); monsters.toEvents(); },
   beast, group: (ids, put, redraw) => monsters.group(ids, put, redraw, () => { const id = monsters.add(); edit(() => put([...ids, id])); monsters.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); }),
   newSkill: () => { const id = monsters.addSkill(); monsters.skill(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
   newEffect: () => { const id = effects.add(); effects.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); return id; },
@@ -531,9 +532,11 @@ const events = eventEditor({
   copy: ev => { copied = structuredClone(ev); say('Copied. Tap an empty square, then Paste.'); choose(null); },
 });
 let copied: GameEvent | null = null;
-/** The item whose steps are open in the Events panel, and a stand-in event that holds them there */
-let using: { id: number; ev: GameEvent } | null = null;
+/** The item, or the monster and its event, whose steps are open in the Events panel, and a stand-in event that holds them there */
+let using: { id: number; ev: GameEvent; foe?: number; /** The event on the map that led to the monster */ from?: number } | null = null;
 function itemSteps(id: number) { close(); setTool('people'); choose(null); using = { id, ev: newEvent(-id, '', 0, 0) }; drawPerson(); say('Add what should happen. Tap Back to item when you are done.'); }
+/** `from`: the event on the map that led to the monster */
+function foeSteps(foe: number, id: number, here = false) { const from = here && chosen && 'id' in chosen ? chosen.id : undefined; close(); setTool('people'); choose(null); using = { id, foe, from, ev: newEvent(-1e6 - foe * 1000 - id, '', 0, 0) }; drawPerson(); say('Add what should happen. Tap Back to monster when you are done.'); }
 function choose(c: GameEvent | Hero | null, at: [number, number] | null = null) { using = null; chosen = c; spare = c ? null : at; drawPerson(); dirty = true;
   // The panel may have just covered it on a phone.
   const to = c ?? (at && { x: at[0], y: at[1] }); if (!to) return; const x = (to.x + .5) * cell - cam.x, y = (to.y + .5) * cell - cam.y, w = map.clientWidth * devicePixelRatio, h = map.clientHeight * devicePixelRatio, pad = cell * 1.5;
@@ -542,10 +545,11 @@ function choose(c: GameEvent | Hero | null, at: [number, number] | null = null) 
 /** The starter chest, unless those tiles were deleted. */
 const chest = () => p.tilesets.some(t => t.id === 1 && t.image === 'starter') ? CHEST : 0;
 function drawPerson() {
-  const item = using && p.items.find(i => i.id === using!.id && i.kind !== 'gear'); if (!item || tool !== 'people') using = null;
+  const foe = using?.foe ? p.monsters.find(q => q.id === using!.foe) : undefined, act = foe?.events?.find(e => e.id === using!.id), item = using && !using.foe && p.items.find(i => i.id === using!.id && i.kind !== 'gear'); if (!item && !act || tool !== 'people') using = null;
   const pane = $('personPane'), on = tool === 'people'; $('tilesPane').hidden = on || zoning; $('zonePane').hidden = on || !zoning; pane.hidden = !on; if (zoning) drawZone(); $('app').classList.toggle('events', on && !!(chosen || spare || using)); around.draw();
   if (!on) { drawPal(); return; }
-  if (using && item) { using.ev.steps = item.steps ??= []; events.draw(pane, using.ev, { name: item.name, keeps: item.kind === 'key', back: () => { choose(null); items.detail(item.id, items.list); dlg.showModal(); } }); return; }
+  if (using && item) { using.ev.steps = item.steps ??= []; events.draw(pane, using.ev, { title: `When ${item.name} is used`, about: `The menu closes and this happens. ${item.kind === 'key' ? 'The player keeps it.' : 'It is used up.'} It does not run in a fight.`, to: 'Back to item', back: () => { choose(null); items.detail(item.id, items.list); dlg.showModal(); } }); return; }
+  if (using && foe && act) { using.ev.steps = act.steps; events.draw(pane, using.ev, { title: momentOf(foe, act), about: 'This happens in the middle of the fight. Steps that need the map, like Go to map, Shop, Party or another Battle, wait until the fight is over, and so does everything after them.', to: 'Back to monster', back: () => { const from = m.events.find(e => e.id === using?.from) ?? null; choose(from); monsters.detail(foe.id, from ? () => { close(); drawPerson(); } : monsters.list, false, !!from); dlg.showModal(); monsters.toEvents(); } }); return; }
   if (chosen || !spare) { events.draw(pane, chosen); return; }
   // An empty square: offer the usual things, already filled in.
   const [x, y] = spare, add = (name: string, more: Partial<GameEvent>) => { const ev = newEvent(nextId(m.events), name, x, y, more); edit(() => { m.events.push(ev); }); choose(ev); };
@@ -697,7 +701,7 @@ const plugins = pluginScreens({
     const c = { merge, next: list, undo: () => set(was), redo: () => set(c.next) }; did(c);
   },
 });
-const variables = variableScreens({ p: () => p, dlg, edit, back: projectSheet, goTo(q, ev) { close(); show(q.id); setTool('people'); choose(ev); cam = { x: Math.round((ev.x + .5) * cell - map.width / 2), y: Math.round((ev.y + .5) * cell - map.height / 2) }; clampCam(); dirty = true; }, goToItem: i => itemSteps(i.id) });
+const variables = variableScreens({ p: () => p, dlg, edit, back: projectSheet, goTo(q, ev) { close(); show(q.id); setTool('people'); choose(ev); cam = { x: Math.round((ev.x + .5) * cell - map.width / 2), y: Math.round((ev.y + .5) * cell - map.height / 2) }; clampCam(); dirty = true; }, goToItem: i => itemSteps(i.id), goToFoe: (m, e) => foeSteps(m.id, e.id) });
 const music = musicScreens({ p: () => p, dlg, edit, together, back: projectSheet, player: () => shell.music });
 const films = filmScreens({ p: () => p, dlg, edit, back: projectSheet, together, say, add: list => edit(() => { p.films = [...p.films, ...list]; }) });
 /** Maps first, because that is what this is opened for most. */

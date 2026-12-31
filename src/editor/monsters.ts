@@ -1,5 +1,5 @@
 import type { Project, GameMap } from '../engine/project';
-import { Monster, Skill, Element, ELEMENTS, ELEMENT_NAMES, SCENES, Scene, CROWD, newMonster, newSkill, odd, shares } from '../engine/foes';
+import { FoeEvent, Monster, MOMENTS, Skill, Element, ELEMENTS, ELEMENT_NAMES, SCENES, Scene, CROWD, newMonster, newSkill, odd, shares } from '../engine/foes';
 import { blow } from '../engine/battle';
 import { Self, TOP } from '../engine/items';
 import { MONSTER_NAMES } from '../starter/monsters';
@@ -9,7 +9,7 @@ import { el, iconButton } from './dom';
 import { dropBox, groupDrops } from './drops';
 import type { EffectScreens } from './effects';
 
-export interface MonsterHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; pic(m: Monster): HTMLCanvasElement; back(): void; /** Decodes a picture before it is used */ ready(m: Monster): Promise<void>; /** Closes the settings, to mark on the map where monsters turn up */ mark(): void; /** Plays one fight, straight from the editor */ fight(foes: number[]): void; say(s: string): void; effects: EffectScreens }
+export interface MonsterHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; pic(m: Monster): HTMLCanvasElement; back(): void; /** Decodes a picture before it is used */ ready(m: Monster): Promise<void>; /** Closes the settings, to mark on the map where monsters turn up */ mark(): void; /** Plays one fight, straight from the editor */ fight(foes: number[]): void; say(s: string): void; effects: EffectScreens; /** Opens the steps of an event. `here`: the monster was opened from an event on the map. */ steps(monster: number, event: number, here: boolean): void }
 const X = 'M6 6l12 12M18 6L6 18';
 /** A monster's picture on a tile of its own, as big as fits. */
 export function portrait(pic: HTMLCanvasElement, box = 48) {
@@ -17,6 +17,10 @@ export function portrait(pic: HTMLCanvasElement, box = 48) {
   x.imageSmoothingEnabled = k < 1; x.drawImage(pic, Math.round((box * 2 - pic.width * k) / 2), Math.round((box * 2 - pic.height * k) / 2), pic.width * k, pic.height * k); return c;
 }
 const about = (s: Skill, more: string) => [s.power > 0 && (s.kind === 'heal' ? `Heals ${s.power}` : s.kind === 'magic' ? `${s.power} damage` : `${s.power}% attack`), more, s.element && ELEMENT_NAMES[s.element], s.all && 'everyone', s.raises && 'gets someone up', `${s.mp} MP`, s.level ? `level ${s.level}` : 'not learned by level'].filter(Boolean).join(', ');
+
+const WHEN: Record<FoeEvent['on'], string> = { falls: 'When it is beaten', wins: 'When it beats the player', health: 'When its health drops to…', hurt: 'When the player’s health drops to…' };
+/** What sets off an event, in words */
+export const momentOf = (m: Monster, e: FoeEvent) => e.on === 'falls' ? `When ${m.name} is beaten` : e.on === 'wins' ? `When ${m.name} beats the player` : `When ${e.on === 'health' ? `${m.name}’s` : 'the player’s'} health drops to ${e.at}%`;
 
 export function monsterScreens(host: MonsterHost) {
   const { dlg } = host, P = () => host.p(), gives = (s: Skill) => about(s, host.effects.brief(s));
@@ -54,10 +58,27 @@ export function monsterScreens(host: MonsterHost) {
       done();
     }; f.click();
   }
-  /** `done` is where to go afterwards. */
-  function detail(id: number, done: () => void, fresh = false) {
+  /** What happens in a fight with it. The steps themselves are put together in the Events panel. */
+  function eventBox(get: () => Monster | undefined, key: string, here: boolean): HTMLElement {
+    const box = el('div', { className: 'drops', id: 'foeEvents' }), set = (fn: (list: FoeEvent[]) => void, merge?: string) => host.edit(() => { const q = get(); if (!q) return; const list = q.events ?? []; fn(list); if (list.length) q.events = list; else delete q.events; }, merge && key + merge);
+    const paint = () => {
+      const m = get(), list = m?.events ?? [], add = el('select', { 'aria-label': 'Add an event' }, el('option', { value: '', textContent: list.length ? 'Add another event…' : 'Add an event…' }), ...MOMENTS.map(k => el('option', { value: k, textContent: WHEN[k] }))); if (!m) return;
+      add.onchange = () => { const on = add.value as FoeEvent['on']; if (!on) return; const id = next(list); set(q => { q.push({ id, on, at: on === 'hurt' ? 25 : 50, steps: [] }); }); paint(); box.querySelectorAll<HTMLElement>('.happens')[list.length]?.querySelector<HTMLElement>('input,select,.go')?.focus(); };
+      box.replaceChildren(...list.map(e => {
+        const change = (fn: (e: FoeEvent) => void, merge?: string) => set(q => { const o = q.find(o => o.id === e.id); if (o) fn(o); }, merge && e.id + merge), n = e.steps.length, title = WHEN[e.on].replace('…', '');
+        return el('div', { className: 'happens' }, el('b', { textContent: title }), iconButton('Remove this event', X, () => { set(q => { q.splice(q.findIndex(o => o.id === e.id), 1); }); paint(); }),
+          ...(e.on === 'health' || e.on === 'hurt' ? [number(e.on === 'health' ? 'Health, % (100 is as the fight starts)' : 'Health, % (of anyone in the party)', e.at, 1, 100, v => { const o = get()?.events?.find(o => o.id === e.id); if (o) o.at = v; }, `${key}at${e.id}`)] : []),
+          ...(e.on === 'wins' ? [choice('Afterwards', [['', 'Game over'], ['on', 'The game goes on, with 1 HP']], e.goes ? 'on' : '', v => { change(o => { if (v) o.goes = true; else delete o.goes; }); paint(); })] : []),
+          el('button', { type: 'button', className: n ? 'soft' : 'go', textContent: n ? `What happens (${n === 1 ? '1 step' : `${n} steps`})` : 'Add what happens', onclick: () => host.steps(m.id, e.id, here) }),
+          ...(e.on === 'wins' && !e.goes ? [el('p', { className: 'help flat', textContent: 'The steps run first, and then it is game over, unless a Battle step says that losing carries on. To send the player somewhere instead, pick “The game goes on”.' })] : []));
+      }), add);
+    }; paint(); return box;
+  }
+  const toEvents = () => dlg.querySelector('#foeEvents')?.previousElementSibling?.scrollIntoView({ block: 'start' });
+  /** `done` is where to go afterwards. `here`: it was opened from an event on the map. */
+  function detail(id: number, done: () => void, fresh = false, here = false) {
     const get = () => P().monsters.find(q => q.id === id), m = get(); if (!m) { done(); return; } const key = `foe${id}`, set = (fn: (m: Monster) => void, k?: string) => host.edit(() => { const q = get(); if (q) fn(q); }, k && key + k);
-    const again = () => { const t = dlg.scrollTop; detail(id, done); dlg.scrollTop = t; }, est = el('div', {}, odds(m)), fresher = () => est.replaceChildren(odds(get()!));
+    const again = () => { const t = dlg.scrollTop; detail(id, done, false, here); dlg.scrollTop = t; }, est = el('div', {}, odds(m)), fresher = () => est.replaceChildren(odds(get()!));
     const num = (label: string, k: 'hp' | 'attack' | 'defense' | 'speed' | 'xp', max = 9999) => number(label, m[k], k === 'hp' ? 1 : 0, max, n => set(q => { q[k] = n; }, k), key + k, fresher);
     const name = text('Name', m.name, v => { const q = get(); if (q) q.name = v.trim() || 'Monster'; }, key + 'n', { id: 'mname' }), heavy = el('input', { type: 'checkbox', checked: m.heavy }); heavy.onchange = () => set(q => { q.heavy = heavy.checked; });
     sheet(el('h2', { textContent: fresh ? 'New monster' : m.name }), name,
@@ -68,6 +89,7 @@ export function monsterScreens(host: MonsterHost) {
       el('h3', { textContent: 'Skills it uses' }), el('div', { className: 'chips' }, ...P().skills.map(s => chip(m.skills.includes(s.id), s.name, () => { set(q => { q.skills = q.skills.includes(s.id) ? q.skills.filter(i => i !== s.id) : [...q.skills, s.id]; }); again(); }, gives(s)))),
       ...host.effects.several('Never gets', m.safe ?? [], ids => { const q = get(); if (q) { if (ids.length) q.safe = ids; else delete q.safe; } }, again),
       el('h3', { textContent: 'When it is beaten' }), el('div', { className: 'row nums' }, num('Experience', 'xp', 99999)), dropBox(host, get, () => { /* a monster always has some */ }, key + 'd'),
+      el('h3', { textContent: 'Events in a fight' }), el('p', { className: 'help flat', textContent: 'Let something happen in every fight with it: someone talks, a switch turns on, the music changes. Each one happens at most once in a fight.' }), eventBox(get, key + 'e', here),
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = P(); p.monsters = p.monsters.filter(q => q.id !== id); }); done(); } }), el('button', { type: 'button', className: 'soft', textContent: 'Try a fight', onclick: () => host.fight([id]) }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: done })));
     if (fresh) { const i = dlg.querySelector<HTMLInputElement>('#mname')!; i.focus(); i.select(); }
   }
@@ -123,5 +145,5 @@ export function monsterScreens(host: MonsterHost) {
       tally();
     }; paint(); return box;
   }
-  return { list, detail, add, skills, skill, addSkill, group, wild };
+  return { list, detail, toEvents, add, skills, skill, addSkill, group, wild };
 }

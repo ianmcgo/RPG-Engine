@@ -1,11 +1,12 @@
 import type { Project, GameMap, GameEvent } from '../engine/project';
 import type { Item } from '../engine/items';
+import type { FoeEvent, Monster } from '../engine/foes';
 import { names } from '../engine/steps';
 import { BIG, Variable, VarKind } from '../engine/variables';
 import { el } from './dom';
 
-export interface VarHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; back(): void; /** Closes the dialog and opens an event */ goTo(map: GameMap, ev: GameEvent): void; /** Closes the dialog and opens what an item does */ goToItem(i: Item): void }
-export interface Place { map?: GameMap; event?: GameEvent; item?: Item; count: number }
+export interface VarHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; back(): void; /** Closes the dialog and opens an event */ goTo(map: GameMap, ev: GameEvent): void; /** Closes the dialog and opens what an item does */ goToItem(i: Item): void; /** The same for what a monster does in a fight */ goToFoe(m: Monster, e: FoeEvent): void }
+export interface Place { map?: GameMap; event?: GameEvent; item?: Item; foe?: Monster; act?: FoeEvent; count: number }
 /** One switch or number with everything known about it. */
 export type Known = Variable & { places: Place[]; /** Plugins with the name in their code */ plugins: string[]; /** It is only there because something uses it */ loose: boolean };
 
@@ -16,6 +17,7 @@ export function known(p: Project): Known[] {
   for (const v of p.vars) all.set(v.kind + ':' + v.name, { ...v, places: [], plugins: [], loose: false });
   for (const map of p.maps) for (const event of map.events) names(event.steps, event.when, (kind, name) => { if (!name) return; const { places } = get(kind, name), last = places.at(-1); if (last?.event === event) last.count++; else places.push({ map, event, count: 1 }); });
   for (const item of p.items) names(item.steps ?? [], [], (kind, name) => { if (!name) return; const { places } = get(kind, name), last = places.at(-1); if (last?.item === item) last.count++; else places.push({ item, count: 1 }); });
+  for (const foe of p.monsters) for (const act of foe.events ?? []) names(act.steps, [], (kind, name) => { if (!name) return; const { places } = get(kind, name), last = places.at(-1); if (last?.act === act) last.count++; else places.push({ foe, act, count: 1 }); });
   for (const g of p.plugins) for (const [, kind, , name] of g.code.matchAll(/\b(?:get|set|add)(Switch|Number)\s*\(\s*(['"`])((?:(?!\2)[^\\\n$])+)\2/g)) { const v = get(kind === 'Switch' ? 'switch' : 'number', name); if (!v.plugins.includes(g.meta.name)) v.plugins.push(g.meta.name); }
   return [...all.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -25,6 +27,7 @@ export function rename(p: Project, kind: VarKind, from: string, to: string) {
   const swap = (k: string, n: string, put: (n: string) => void) => { if (k === kind && n === from) put(to); };
   for (const m of p.maps) for (const e of m.events) names(e.steps, e.when, swap);
   for (const i of p.items) names(i.steps ?? [], [], swap);
+  for (const m of p.monsters) for (const e of m.events ?? []) names(e.steps, [], swap);
 }
 const clean = (s: string) => s.replace(/[{}]/g, '').trim();
 /** Why a name cannot be used, or nothing. */
@@ -51,7 +54,7 @@ export function variableScreens(host: VarHost) {
     const i = el('input', { type: 'number', value: String(v.start), step: 'any', 'aria-label': label });
     i.oninput = () => { const n = Number(i.value || 0); if (Number.isFinite(n)) put(Math.max(-BIG, Math.min(BIG, n))); }; return i;
   }
-  const uses = (v: Known) => { const some = (n: number, what: string) => n ? [n === 1 ? `1 ${what}` : `${n} ${what}s`] : [], where = [...some(v.places.filter(u => u.event).length, 'event'), ...some(v.places.filter(u => u.item).length, 'item'), ...(v.plugins.length ? [v.plugins.join(', ')] : [])]; return where.length ? `Used in ${where.length > 2 ? `${where.slice(0, -1).join(', ')} and ${where.at(-1)}` : where.join(' and ')}` : 'Not used yet'; };
+  const uses = (v: Known) => { const some = (n: number, what: string) => n ? [n === 1 ? `1 ${what}` : `${n} ${what}s`] : [], where = [...some(v.places.filter(u => u.event).length, 'event'), ...some(v.places.filter(u => u.item).length, 'item'), ...some(new Set(v.places.flatMap(u => u.foe ?? [])).size, 'monster'), ...(v.plugins.length ? [v.plugins.join(', ')] : [])]; return where.length ? `Used in ${where.length > 2 ? `${where.slice(0, -1).join(', ')} and ${where.at(-1)}` : where.join(' and ')}` : 'Not used yet'; };
 
   function list() {
     const all = known(host.p()), body = el('div', { className: 'vargroups' });
@@ -94,7 +97,7 @@ export function variableScreens(host: VarHost) {
     const title = el('h2', { textContent: v.name }), used = v.places.length > 0 || v.plugins.length > 0;
     sheet(title, el('label', {}, 'Name', name), bad, ...(v.plugins.length ? [el('p', { className: 'help flat', textContent: `The code of ${v.plugins.join(' and ')} uses this name. Renaming it here does not change it there.` })] : []),
       field(v, start => set(kind, called, { start }, 'start')), el('label', {}, 'Note', about),
-      el('h3', { textContent: 'Used in' }), ...(v.places.length ? [el('div', { className: 'maps' }, ...v.places.map(u => el('button', { type: 'button', className: 'soft', onclick: () => { if (commit()) { if (u.item) host.goToItem(u.item); else host.goTo(u.map!, u.event!); } } }, el('b', { textContent: u.item?.name ?? u.event!.name }), el('span', { textContent: `${u.item ? 'Item' : u.map!.name}, ${u.count === 1 ? 'once' : `${u.count} times`}` }))))] : [el('p', { className: 'help flat', textContent: v.plugins.length ? 'No events, only plugins.' : `Nothing yet. Pick it in an event with the ${kind === 'switch' ? 'Switch' : 'Number'} or If step.` })]),
+      el('h3', { textContent: 'Used in' }), ...(v.places.length ? [el('div', { className: 'maps' }, ...v.places.map(u => el('button', { type: 'button', className: 'soft', onclick: () => { if (commit()) { if (u.item) host.goToItem(u.item); else if (u.foe) host.goToFoe(u.foe, u.act!); else host.goTo(u.map!, u.event!); } } }, el('b', { textContent: (u.item ?? u.foe ?? u.event!).name }), el('span', { textContent: `${u.item ? 'Item' : u.foe ? 'Monster' : u.map!.name}, ${u.count === 1 ? 'once' : `${u.count} times`}` }))))] : [el('p', { className: 'help flat', textContent: v.plugins.length ? 'No events, only plugins.' : `Nothing yet. Pick it in an event with the ${kind === 'switch' ? 'Switch' : 'Number'} or If step.` })]),
       el('div', { className: 'end' }, ...(used ? [] : [el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = host.p(); p.vars = p.vars.filter(q => q.kind !== kind || q.name !== called); }); list(); } })]), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: () => { if (commit()) list(); } })));
   }
   return { list };
