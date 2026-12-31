@@ -41,6 +41,7 @@ import { picScreens, lookAgain } from './pics';
 import { store } from './store';
 import { panels } from './panels';
 import { updater, settingsSheet } from './updates';
+import { skin } from './skin';
 import { $, el, icon, iconButton } from './dom';
 
 type Tool = 'move' | 'paint' | 'box' | 'fill' | 'erase' | 'copy' | 'people';
@@ -606,7 +607,7 @@ function wayBack(ev: GameEvent, to: Spot) {
 
 // ---- Add a tileset ------------------------------------------------------------------------------
 const close = () => dlg.close();
-const around = panels({ dlg, close, say });
+const around = panels({ dlg, close, say }), looks = skin({ dlg, close });
 async function importImage(file: File) {
   let url: string, img: HTMLImageElement;
   try { url = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = no; r.readAsDataURL(file); }); img = await loadImage(url); }
@@ -756,7 +757,7 @@ dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
 // ---- Settings and updates -----------------------------------------------------------------------
 interface Place { project: string; map: number; x: number; y: number; cell: number; saved: Saved | null }
 const update = updater({
-  save: () => { finishStroke(); return flush(); }, playing: () => shell.open, panels: () => around.sheet(), history: () => settingsSheet(dlg, update, close, 'history'),
+  save: () => { finishStroke(); return flush(); }, playing: () => shell.open, panels: () => around.sheet(), colors: () => looks.sheet(), history: () => settingsSheet(dlg, update, close, 'history'),
   state: (): Place | null => p ? { project: p.key, map: m.id, ...cam, cell, saved: shell.game?.snapshot() ?? null } : null,
 });
 $('settings').onclick = () => settingsSheet(dlg, update, close);
