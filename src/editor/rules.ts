@@ -6,7 +6,7 @@ import { el } from './dom';
 export interface RulesHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; back(): void }
 
 /** How many Save steps the project has, wherever they are. */
-const saveSteps = (p: Project) => { let n = 0; const look = (s: { do: string }) => { if (s.do === 'save') n++; }; for (const m of p.maps) for (const e of m.events) visit(e.steps, look); for (const i of p.items) visit(i.steps ?? [], look); return n; };
+const saveSteps = (p: Project) => { let n = 0; const look = (s: { do: string }) => { if (s.do === 'save') n++; }; for (const m of p.maps) for (const e of m.events) visit(e.steps, look); for (const i of p.items) visit(i.steps ?? [], look); for (const m of p.monsters) for (const e of m.events ?? []) visit(e.steps, look); return n; };
 
 /** A few words on how the menu is set up, for the list of everything in the project. */
 export const rulesLine = (p: Project) => `${p.menu.hide.length ? 'Some parts are left out' : 'All of it is shown'}. Saving: ${{ any: 'anywhere', maps: 'only on some maps', events: 'only from events', none: 'never' }[p.menu.save]}.`;

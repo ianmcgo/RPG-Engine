@@ -44,7 +44,7 @@ export function filmScreen(root: HTMLElement, tap: () => void) {
       // A still picture has no end of its own, so it gets three seconds.
       get over() { return over || !v && s.once && from > 0 && performance.now() - from >= (film.secs || 3) * 1000 - 40; },
       at(x, y, wide, seen) { box.hidden = !seen; if (seen) { box.style.width = `${wide}px`; box.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; } },
-      hold(on) { if (held === on || ended) return; held = on; root.hidden = on; if (on) { v?.pause(); loud.delete(me); } else { stuck = 0; if (sounds && s.sound === 'alone') loud.add(me); start(); } settle(); },
+      hold(on) { if (held === on || ended) return; held = on; box.style.visibility = on ? 'hidden' : ''; if (on) { v?.pause(); loud.delete(me); } else { stuck = 0; if (sounds && s.sound === 'alone') loud.add(me); start(); } settle(); },
       end() { if (ended) return; ended = true; clearInterval(watch); document.removeEventListener('visibilitychange', see); loud.delete(me); waiting.delete(me); settle(); if (v) { v.pause(); wire?.disconnect(); } box.remove(); pic.removeAttribute('src'); v?.load(); if (url) URL.revokeObjectURL(url); root.hidden = false; },
     };
   };

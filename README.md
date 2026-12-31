@@ -34,6 +34,7 @@ Build first, then run a test from this folder, such as `node test/story.test.mjs
 - `odds` on a map's `wild`: how likely each random battle group is, in the order of `groups`, null for an even part of the rest. `shares` in `src/engine/foes.ts` works out the real chances for both the editor and the game
 - `src/engine/bag.ts`: how much the party can carry (`bag` in the project, left out for no limits, and `weight` on items). `room` and `crowded` in `items.ts` do the sums. Whatever puts too much in the bag, `update` in `play.ts` notices and opens the menu to leave things behind. Set in `src/editor/bag.ts`
 - `coins`, `often` and `loot` on a monster: what it leaves behind, each with a chance out of 100. `prizes` on a map's `wild` (in the order of `groups`) and `prize` on a Battle step hold the same for a whole group. Rolled in `spoils` in `src/engine/battle.ts`, set in `src/editor/drops.ts`
+- `events` on a monster: what happens in every fight with it. `due` in `src/engine/battle.ts` says when, `turns` stops between turns so they count for the rest of the round, and `fight` in `src/engine/play.ts` runs their steps over the fight. Steps in `afterFight` (`src/engine/steps.ts`) wait for the map. Set in `src/editor/monsters.ts`
 - `src/editor/`: the map, event, item, monster and plugin editors
 - `src/engine/`: the game itself
 - `src/engine/input.ts`: changed keys and controllers, which reach the game as its usual keys. `src/engine/settings.ts` is the menu page for them

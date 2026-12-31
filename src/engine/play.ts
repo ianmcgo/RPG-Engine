@@ -5,14 +5,14 @@ import { Art, MapView } from './render';
 import { DIRS, Draw, Cmd, OpCall, Runner } from './plugins';
 import { Item, Self } from './items';
 import { PARTY, Party, PackedParty } from './party';
-import { Battle, Result } from './battle';
+import { Battle, Due, Result } from './battle';
 import { listed, lower } from './effects';
 import { BEAST, Scene, draw, shares, tidyDrops } from './foes';
 import type { Bout } from './fight';
 import type { Visit } from './shop';
 import { PLACES, Place, Reel, Showing } from './films';
 import { Limit, MOST_WEIGHT, heavy, tenth } from './bag';
-import { STEPS, compare, names, Step, Cond, Play, Run, Wait } from './steps';
+import { STEPS, afterFight, compare, names, Step, Cond, Play, Run, Wait } from './steps';
 
 const STEP: Record<Dir, [number, number]> = { down: [0, 1], left: [-1, 0], right: [1, 0], up: [0, -1] };
 const KEYS: Record<string, Dir> = { ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up' };
@@ -47,6 +47,10 @@ export interface Hooks { say(s: Speech | null): void; typed(): boolean; choose(c
 }
 /** `manual`: nothing moves until `frame` is called. Used to test plugins quickly. */
 export interface Options { manual?: boolean }
+/** What steps can hand back while they run */
+type Out = Wait | { at: Step } | { park: true };
+/** Whose event runs in a fight: `key` tells it apart for “first time only” */
+interface Voice { key: string; name: string }
 interface Running { who: Actor; run: Run; wait: Wait | null; step: Step | null }
 export interface Start { map: number; x: number; y: number; dir?: Dir; saved?: Saved }
 /** A saved game: everything that changes while playing. */
@@ -80,12 +84,14 @@ export class Game implements Play {
   private trail: [number, number][] = [];
   /** The fight that is on, which covers the map */
   fighting: Bout | null = null; private steps = 0; private paces = 0; private sting = 0;
+  /** A monster's event runs in the fight, so talking and choosing go on over it */
+  happening = false; private asked: { due: Due[]; done(): void } | null = null; private voice: Voice | null = null;
   /** The shop that is open */
   shopping: Visit | null = null;
   /** The save screen is open because an event opened it */
   saving = false;
   /** What is on the screen, one for each place */
-  private films = new Map<string, Screening & { reel: Reel; age: number; left: number; skip: boolean }>(); private watching = '';
+  private films = new Map<string, Screening & { reel: Reel; age: number; left: number; skip: boolean; /** From before the fight, and holding still until it is over */ held?: boolean }>(); private watching = '';
   /** Stands still while the menu is open */
   halted = false;
   private people: Actor[] = []; private flags; private view!: MapView; private sets: Map<number, Tileset>;
@@ -112,7 +118,7 @@ export class Game implements Play {
     const o = { signal: this.off.signal };
     if (options.manual) return;
     addEventListener('keydown', e => {
-      if (this.halted || this.fighting || this.shopping || this.saving) return;
+      if (this.halted || this.fighting && !this.happening || this.shopping || this.saving) return;
       const t = e.target as HTMLElement; if (/INPUT|TEXTAREA|SELECT/.test(t.tagName ?? '')) return;
       const d = KEYS[e.code];
       if (d) { e.preventDefault(); if (!e.repeat) this.press(d); }
@@ -187,6 +193,7 @@ export class Game implements Play {
     for (const s of steps) {
       yield { at: s };
       const def = STEPS[s.do]; if (!def) { this.note(`Skipped an unknown step “${s.do}”`); continue; }
+      if (this.fighting && afterFight(s.do)) yield { park: true };
       if ((yield* def.run(s, this, this.all)) === 'stop') return 'stop';
     }
   }.bind(this) as (steps: Step[]) => Run;
@@ -197,10 +204,10 @@ export class Game implements Play {
       // Paused: hold just before the step that is marked, until Step is pressed.
       if (this.paused && n.step && !this.once) return;
       this.once = false;
-      let r: IteratorResult<Wait | { at: Step }, unknown>;
+      let r: IteratorResult<Out, unknown>;
       try { r = n.run.next(); } catch (e) { this.note(`Stopped by an error: ${(e as Error).message}`); r = { done: true, value: null }; }
       if (r.done) { this.done.add(n.who.key); n.who.wait = n.who.look >= BEAST && n.who.look < OWN ? 3 : 1.5; this.now = null; this.appear(); return; }
-      if ('at' in r.value) { n.step = r.value.at; if (this.paused) return; } else n.wait = r.value;
+      if ('at' in r.value) { n.step = r.value.at; if (this.paused) return; } else if ('until' in r.value) n.wait = r.value;
     }
   }
   /** Debugger: do the marked step and hold at the next one. */
@@ -339,20 +346,30 @@ export class Game implements Play {
   /** Where winnings go: the number that already holds money, or one that an event uses, or else a new one. */
   private purse() {
     const has = [...this.numbers.keys()].find(n => MONEY.test(n)); if (has) return has;
-    const count = new Map<string, number>(), tally = (k: string, n: string) => { if (k === 'number' && MONEY.test(n)) count.set(n, (count.get(n) ?? 0) + 1); }; for (const m of this.p.maps) for (const e of m.events) names(e.steps, e.when, tally); for (const i of this.p.items) names(i.steps ?? [], [], tally);
+    const count = new Map<string, number>(), tally = (k: string, n: string) => { if (k === 'number' && MONEY.test(n)) count.set(n, (count.get(n) ?? 0) + 1); }; for (const m of this.p.maps) for (const e of m.events) names(e.steps, e.when, tally); for (const i of this.p.items) names(i.steps ?? [], [], tally); for (const m of this.p.monsters) for (const e of m.events ?? []) names(e.steps, [], tally);
     return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'coins';
   }
   private get setting(): Exclude<Scene, 'auto'> {
     const s = this.map.wild?.scene; if (s && s !== 'auto') return s;
     const v = this.map.ground[this.hero.y * this.map.w + this.hero.x], t = this.sets.get(setOf(v)), n = tileOf(v); return t?.image !== 'starter' ? 'field' : n === 11 || n === 12 ? 'cave' : n === 10 ? 'room' : 'field';
   }
-  *fight(ids: number[], canRun: boolean, over: boolean, /** For beating all of them */ prize?: unknown): Generator<Wait, Result, void> {
+  /** Runs a monster's event as far as it goes. False when the rest needs the map and has to wait for the end of the fight. */
+  private *drive(voice: Voice, run: Run): Generator<Out, boolean, void> {
+    for (;;) { let r: IteratorResult<Out, unknown>; this.voice = voice; try { r = run.next(); } catch (e) { this.note(`Stopped by an error: ${(e as Error).message}`); r = { done: true, value: null }; } this.voice = null; if (r.done) { this.done.add(voice.key); return true; } if ('park' in r.value && this.fighting) return false; yield r.value; }
+  }
+  /** Switches, numbers and what was done for the first time, to go back to when a fight starts again. Gives a way back that keeps what changes between `from` and `to`. */
+  private mark() { return { sw: new Map(this.switches), nu: new Map(this.numbers), done: new Set(this.done) }; }
+  private rewind(back: ReturnType<Game['mark']>, from: ReturnType<Game['mark']>, to: ReturnType<Game['mark']>) {
+    const sw = new Map(back.sw), nu = new Map(back.nu); for (const [k, v] of to.sw) if (from.sw.get(k) !== v) sw.set(k, v); for (const [k, v] of to.nu) if (from.nu.get(k) !== v) nu.set(k, (nu.get(k) ?? 0) + v - (from.nu.get(k) ?? 0));
+    this.switches = sw; this.numbers = nu; this.done = new Set([...back.done, ...[...to.done].filter(k => !from.done.has(k))]); this.marks.sw++; this.marks.nu++; this.appear();
+  }
+  *fight(ids: number[], canRun: boolean, over: boolean, /** For beating all of them */ prize?: unknown): Generator<Out, Result, void> {
     const foes = ids.map(id => this.p.monsters.find(m => m.id === id)).filter(m => !!m); if (!foes.length) { this.note('Skipped a battle without monsters'); return 'won'; }
     if (!this.hooks.battle) return 'won';
-    this.held = []; this.self.look = this.hero.look; this.hooks.music?.(this.nextFight ?? this.p.music.battle); this.nextFight = null; this.hooks.sound?.('hit'); this.shake(0.3); this.fade(true); yield { until: () => !this.fading };
-    const before = this.self.pack(), had = this.party.pack(), start = () => new Battle(this.party.front, foes, this.p.skills, canRun, Math.random, this.p.grows !== false), v = this.map.ground[this.hero.y * this.map.w + this.hero.x], floor = document.createElement('canvas'); floor.width = floor.height = 16; if (v) this.art.tile(floor.getContext('2d')!, this.sets, v, 0, 0, 16);
+    this.held = []; this.self.look = this.hero.look; const music = this.nextFight ?? this.p.music.battle; this.fightTune = music; this.hooks.music?.(music); this.nextFight = null; this.hooks.sound?.('hit'); this.shake(0.3); this.fade(true); yield { until: () => !this.fading };
+    const mark = this.mark(); let lost = mark, after = mark, parked: [Voice, Run][] = []; const before = this.self.pack(), had = this.party.pack(), extra = { ...this.self.pool.extra }, start = () => new Battle(this.party.front, foes, this.p.skills, canRun, Math.random, this.p.grows !== false), v = this.map.ground[this.hero.y * this.map.w + this.hero.x], floor = document.createElement('canvas'); floor.width = floor.height = 16; if (v) this.art.tile(floor.getContext('2d')!, this.sets, v, 0, 0, 16);
     const bout: Bout = {
-      battle: start(), scene: this.setting, floor: v ? floor : null, over, close: () => { this.fighting = null; }, retry: () => { this.party.unpack(before, had); this.party.full(); return start(); },
+      battle: start(), scene: this.setting, floor: v ? floor : null, over, close: () => { this.fighting = null; }, happen: (due, done) => { this.asked = { due, done }; }, retry: () => { this.rewind(mark, lost, after); parked = []; this.unscreen(f => !(f as { held?: boolean }).held); this.hooks.music?.(music); this.party.unpack(before, had); this.self.pool.extra = { ...extra }; this.party.full(); return start(); },
       reward: () => {
         const w = bout.battle.spoils(prize ? tidyDrops(prize) : undefined), out: string[] = [], purse = this.purse(); this.party.rise(); const still = this.party.all.filter(q => q.state.length), ups = this.party.gain(w.xp); if (w.coins) this.setNumber(purse, (this.numbers.get(purse) ?? 0) + w.coins);
         const got = [w.xp && `${w.xp} experience`, w.coins && `${w.coins} ${purse}`].filter(Boolean).join(' and '); if (got) out.push(`Got ${got}.`);
@@ -360,8 +377,15 @@ export class Game implements Play {
         out.push(...ups, ...still.map(q => `${this.party.all.length > 1 ? `${q.name} is` : 'You are'} still ${listed(q.state.map(lower))}.`)); this.appear(); return out;
       },
     };
-    this.fighting = bout; for (const f of this.films.values()) f.reel.hold(true); this.note(`Battle: ${foes.map(m => m.name).join(', ')}`); this.hooks.battle(bout); yield { until: () => !this.fighting }; for (const f of this.films.values()) f.reel.hold(false);
-    const how = bout.battle.result ?? 'won'; this.party.rise(); this.note(`Battle ${how}`); this.hooks.music?.(this.song, true); this.fade(false); yield { until: () => !this.fading }; return how;
+    this.fighting = bout; for (const f of this.films.values()) { f.held = true; f.reel.hold(true); } this.note(`Battle: ${foes.map(m => m.name).join(', ')}`); this.hooks.battle(bout);
+    for (;;) {
+      yield { until: () => !this.fighting || !!this.asked }; if (!this.fighting || !this.asked) break; const { due, done } = this.asked, beaten = bout.battle.result === 'lost'; this.asked = null; this.happening = true; if (beaten) lost = this.mark();
+      for (const { m, e } of due) { this.note(`${m.name}: ${e.on === 'falls' ? 'beaten' : e.on === 'wins' ? 'beat the party' : e.on === 'health' ? `down to ${e.at}% health` : `somebody is down to ${e.at}% health`}`); if (e.goes) bout.over = false; const voice = { key: `foe${m.id}.${e.id}`, name: m.name }, run = this.all(e.steps); if (!(yield* this.drive(voice, run))) parked.push([voice, run]); }
+      if (beaten) after = this.mark(); this.happening = false; this.held = []; done();
+    }
+    this.asked = null; for (const f of this.films.values()) { f.held = false; f.reel.hold(false); }
+    const how = bout.battle.result ?? 'won'; this.party.rise(); this.note(`Battle ${how}`); this.hooks.music?.(this.song, true); this.fade(false); yield { until: () => !this.fading };
+    for (const [voice, run] of parked) yield* this.drive(voice, run); return how;
   }
   *shop(ids: number[], sells: boolean, percent: number): Generator<Wait, number, void> {
     const goods = ids.map(id => this.self.item(id)).filter(i => !!i).map(item => ({ item, price: Math.max(0, Math.round(item.price * percent / 100)) }));
@@ -414,20 +438,20 @@ export class Game implements Play {
   /** Shows a film, and waits for it if that is asked for. False when the player skipped it or it could not be shown. */
   *showFilm(who: unknown, o: Record<string, unknown>): Generator<Wait, boolean, void> {
     const film = this.filmOf(who); if (!film) return false;
-    const a = this.now?.who, tap = o.time === 'tap', time = tap ? 'stay' : o.time === 'secs' || o.time === 'stay' ? o.time : 'once', asked = PLACES.includes(o.where as Place) ? o.where as Place : 'mid', where = asked === 'this' && (!a || a.stand) ? 'player' : asked, map = where === 'this' || where === 'player', waits = tap || o.wait !== false && time !== 'stay';
-    const wide = Math.max(map ? .25 : 5, Math.min(map ? 40 : 100, Number(o.width ?? (map ? 2 : 80)) || 1)), place = this.screen({ film: film.id, where, wide, sound: o.sound === 'mix' || o.sound === 'no' ? o.sound : 'alone', time, key: where === 'this' ? a!.key : '' }, waits, tap || o.skip !== false, Math.max(.1, Math.min(600, Number(o.seconds) || 0)));
+    const a = this.now?.who, tap = o.time === 'tap', time = tap ? 'stay' : o.time === 'secs' || o.time === 'stay' ? o.time : 'once', asked = !PLACES.includes(o.where as Place) || this.fighting && (o.where === 'this' || o.where === 'player') ? 'mid' : o.where as Place, where = asked === 'this' && (!a || a.stand) ? 'player' : asked, map = where === 'this' || where === 'player', waits = tap || o.wait !== false && time !== 'stay';
+    const wide = asked === 'mid' && (o.where === 'this' || o.where === 'player') ? 40 : Math.max(map ? .25 : 5, Math.min(map ? 40 : 100, Number(o.width ?? (map ? 2 : 80)) || 1)), place = this.screen({ film: film.id, where, wide, sound: o.sound === 'mix' || o.sound === 'no' ? o.sound : 'alone', time, key: where === 'this' ? a!.key : '' }, waits, tap || o.skip !== false, Math.max(.1, Math.min(600, Number(o.seconds) || 0)));
     if (!place) return false; this.note(`Showing ${film.name}`); if (!waits) return true;
     const mine = this.films.get(place)!; this.held = []; this.watching = place; yield { until: () => this.films.get(place) !== mine }; this.watching = ''; return tap || mine.reel.over || mine.left <= 0;
   }
   /** Takes one off the screen, or all of them */
   hideFilm(who: unknown) { const f = who === null ? null : this.filmOf(who); if (f !== undefined) this.unscreen(q => !f || q.film === f.id); }
   /** Takes films off once they are over. */
-  private reels(dt: number) { for (const f of this.films.values()) { f.age += dt; f.left -= dt; } this.unscreen(f => { const q = f as Screening & { reel: Reel; left: number }; return q.reel.over || q.left <= 0; }); }
+  private reels(dt: number) { for (const f of this.films.values()) if (!f.held) { f.age += dt; f.left -= dt; } this.unscreen(f => { const q = f as Screening & { reel: Reel; left: number; held?: boolean }; return !q.held && (q.reel.over || q.left <= 0); }); }
 
   // ---- Music
   /** What plays on the map now */
-  private song = ''; private nextFight: string | null = null;
-  tune(song: string | null) { const to = song ?? this.map.music ?? ''; this.song = to; this.hooks.music?.(to); }
+  private song = ''; private nextFight: string | null = null; /** What the fight started with */ private fightTune = '';
+  tune(song: string | null) { if (this.fighting) { this.hooks.music?.(song ?? this.fightTune); return; } const to = song ?? this.map.music ?? ''; this.song = to; this.hooks.music?.(to); }
   sound(kind: string) { this.hooks.sound?.(kind); }
   fightSong(song: string | null) { this.nextFight = song; }
 
@@ -450,7 +474,7 @@ export class Game implements Play {
   text(s: string) { return s.replace(/\{([^{}\n]+)\}/g, (_, n) => n === 'player' ? this.p.hero.name : String(this.numbers.get(n) ?? 0)); }
   value(v: unknown) { return typeof v === 'number' ? v : this.numbers.get(String(v)) ?? 0; }
   test(c: Cond): boolean {
-    if (c.test === 'first') return !!this.now && !this.done.has(this.now.who.key);
+    if (c.test === 'first') return !!this.now && !this.done.has((this.voice ?? this.now.who).key);
     if (c.test === 'party') return this.party.has(c.who) === c.is;
     if (c.test === 'effect') return this.party.all.some(q => c.effect ? q.ails.has(c.effect) : q.ails.size > 0) === c.is;
     if (c.test === 'class') { const q = this.party.all.find(o => o.id === c.who); return (!!q && (q.job?.id ?? 0) === c.job) === c.is; }
@@ -462,7 +486,7 @@ export class Game implements Play {
   getSwitch(n: string) { return this.switches.get(n) ?? false; }
   setSwitch(n: string, on: boolean) { if (this.switches.get(n) === on) return; this.switches.set(n, on); this.marks.sw++; this.note(`${n} is ${on ? 'on' : 'off'}`); this.appear(); }
   setNumber(n: string, v: number) { if (this.numbers.get(n) === v) return; this.numbers.set(n, v); this.marks.nu++; this.note(`${n} is ${v}`); this.appear(); }
-  get me() { const a = this.now?.who; return a && a.look >= 0 && !a.tile ? a.ev!.name : ''; }
+  get me() { if (this.voice) return this.voice.name; const a = this.now?.who; return a && a.look >= 0 && !a.tile ? a.ev!.name : ''; }
   speak(name: string, text: string) { this.speech = { name, text }; this.hooks.say(this.speech); }
   get speaking() { return !!this.speech; }
   ask(text: string, options: string[]) { this.held = []; this.answer = null; this.choice = { text, options, at: 0 }; this.hooks.choose(this.choice); }
@@ -484,7 +508,7 @@ export class Game implements Play {
   }
   look(n: number) { const a = this.who('this'); a.look = n; a.tile = 0; if (a.ev) this.looks.set(a.key, n); }
   remove() { const a = this.now!.who; if (a.stand) return; this.gone.add(a.key); a.there = false; }
-  shake(sec: number) { this.quake = sec; }
+  shake(sec: number) { if (this.fighting) this.fighting.shake?.(sec); else this.quake = sec; }
 
   // ---- Moving
   /** An actor holds the square it stands on and the one it is stepping to, and on a diagonal also the two it passes between. */
@@ -558,7 +582,7 @@ export class Game implements Play {
     if (!this.running) return;
     const dt = Math.min(0.05, (now - (this.last || now)) / 1000); this.last = now;
     if (this.fighting) this.advance(dt); else if (this.shopping || this.saving) { this.advance(dt); this.draw(); } else if (!this.halted) this.frame(dt); else this.draw();
-    if (this.films.size && !this.fighting && !this.paused) this.reels(dt);
+    if (this.films.size && !this.paused) this.reels(dt);
     this.frames.push(performance.now() - now); if (this.frames.length > 600) this.frames.shift();
     this.raf = requestAnimationFrame(this.loop);
   };

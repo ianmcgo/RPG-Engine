@@ -98,6 +98,8 @@ export function gameShell(host: ShellHost) {
   $('menuBtn').onclick = openMenu;
   $('talk').onpointerdown = e => { e.preventDefault(); game?.act(); };
   $('speech').onclick = () => game?.act();
+  // While a monster's event talks, a tap anywhere on the fight moves on.
+  $('battle').addEventListener('click', () => { if (game?.happening && game.speaking) game.act(); });
   const pad = $('pad'); let thumb: Dir[] = [];
   /** What the thumb points at: one direction, or two for a diagonal, the upright one first */
   function aim(x: number, y: number): Dir[] {
@@ -114,7 +116,7 @@ export function gameShell(host: ShellHost) {
     if ($('game').hidden) return false;
     if (!vol.hidden && e.key === 'Escape') { e.preventDefault(); volumes(false); volBtn.focus(); return true; }
     if (vol.contains(e.target as Node) || e.target === volBtn) return true;
-    if (titles.open) titles.key(e); else if (fight.open) fight.key(e); else if (shop.open) shop.key(e); else if (menu.open) menu.key(e);
+    if (titles.open) titles.key(e); else if (fight.open && !game?.happening) fight.key(e); else if (shop.open) shop.key(e); else if (menu.open) menu.key(e);
     else if ((e.key === 'Escape' || e.code === 'KeyX' && !e.ctrlKey && !e.metaKey && !e.altKey) && !e.repeat && !/INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement).tagName ?? '')) { e.preventDefault(); openMenu(); }
     return true;
   }

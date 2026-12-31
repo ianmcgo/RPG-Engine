@@ -28,7 +28,7 @@ export interface Play {
   /** Changes how much the bag holds. Gives back what to tell the player, or nothing if that changed nothing. */
   stretch(what: 'spaces' | 'weight', op: string, n: number): string;
   /** Runs a fight and says how it went. With `over`, losing ends the game instead. */
-  fight(foes: number[], canRun: boolean, over: boolean, /** `Drops` for beating all of them */ prize?: unknown): Generator<Wait, 'won' | 'lost' | 'ran', void>;
+  fight(foes: number[], canRun: boolean, over: boolean, /** `Drops` for beating all of them */ prize?: unknown): Generator<Wait | { at: Step } | { park: true }, 'won' | 'lost' | 'ran', void>;
   /** Opens a shop until the player leaves, and says how many things were bought. `percent` is how its prices compare to the usual ones. */
   shop(goods: number[], sells: boolean, percent: number): Generator<Wait, number, void>;
   /** Opens the save screen until the player leaves it. */
@@ -57,7 +57,8 @@ export interface Play {
 }
 /** Hold the event until this returns true. */
 export interface Wait { until(dt: number): boolean }
-export type Run = Generator<Wait | { at: Step }, 'stop' | void, void>;
+/** `park`: what comes next needs the map, so in a fight it has to wait until that is over. */
+export type Run = Generator<Wait | { at: Step } | { park: true }, 'stop' | void, void>;
 export interface StepDef { label: string; words: string; fields: Field[]; /** Belongs to a plugin that is switched off */ off?: boolean; /** Something to know about it, shown in the editor */ note?: string; make(): Step; run(s: Step, g: Play, all: (steps: Step[]) => Run): Run }
 
 const WHO: Field['from'] = [['this', 'This one'], ['player', 'Player']];
@@ -272,6 +273,9 @@ export const STEPS: Record<string, StepDef> = {
   },
   note: { label: 'Note', words: 'comment reminder', fields: [{ key: 'text', kind: 'long', label: 'Note to yourself' }], make: () => ({ do: 'note', text: '' }), *run() { /* only for the author */ } },
 };
+
+/** Steps that need the map or a screen of their own. In a monster's event they wait until the fight is over, and so does everything after them. */
+export const afterFight = (key: string) => key.includes('.') || ['shop', 'save', 'battle', 'party', 'go', 'walk', 'turn', 'look', 'remove', 'fade', 'end'].includes(key);
 
 /** Visits every step, including the ones inside other steps. */
 export function visit(steps: Step[], fn: (s: Step) => void) {
