@@ -23,7 +23,7 @@ import { spotSheet } from './spots';
 import { friendScreens } from './friends';
 import { effectScreens } from './effects';
 import { classScreens } from './classes';
-import { starterClasses } from '../engine/classes';
+import { starterClasses, growUp } from '../engine/classes';
 import { monsterScreens, portrait } from './monsters';
 import { BEAST, Monster } from '../engine/foes';
 import { starterEffects, starterMonsters, starterSkills } from '../starter/monsters';
@@ -140,7 +140,7 @@ async function use(next: Project) {
   if (next.tame) { next.monsters = starterMonsters(); next.skills = starterSkills(); delete next.tame; }
   if (next.mute) { scoreMaps(next); delete next.mute; }
   if (next.sober) { if (!next.effects.length) next.effects = starterEffects(); delete next.sober; }
-  if (next.plain) { next.classes = starterClasses(next.skills, next.items); delete next.plain; }
+  if (next.plain) { next.classes = starterClasses(next.skills, next.items); delete next.plain; } growUp(next.classes);
   using = null; next.plugins = renew(tidy(next.plugins));
   await lookAgain(next, q => art.raw(q)); await art.all(next); p = next; clearCache.clear(); blankCache.clear(); topSet = 0; syncSteps(p); past.length = future.length = 0; current = p.tilesets[0].id; stamp = { set: current, c: 0, r: 0, w: 1, h: 1 };
   m = p.maps.find(q => q.id === p.hero.map) ?? p.maps[0]; places.clear(); open(m, true); changed();

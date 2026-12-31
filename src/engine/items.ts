@@ -2,7 +2,7 @@ import type { Skill } from './foes';
 import type { Step } from './steps';
 import { OWN } from './pics';
 import { Effect, Lays, tidyLays } from './effects';
-import { Job, rated } from './classes';
+import { Job, atLevel } from './classes';
 import { Bag, FULL_STACK, Limit, heavy, tenth, tidyWeight } from './bag';
 
 /** Items, equipment and what the player is made of. */
@@ -52,7 +52,7 @@ export const acts = (i: Item) => i.kind !== 'gear' && !!i.steps?.length;
 /** It does something to whoever gets it. */
 export const treats = (i: Item) => i.kind === 'use' && !!(i.hp || i.mp || i.raises || i.cures?.length);
 export const MOST = 99, TOP = 99;
-/** Every level adds a tenth of what level 1 has, and at least 1. */
+/** Without a class of its own growth, every level adds a tenth of what level 1 has, and at least 1. */
 export const grown = (base: number, level: number) => base + (level - 1) * Math.max(base > 0 ? 1 : 0, Math.round(base / 10));
 export const needed = (level: number) => 20 * level + 5 * level * level;
 
@@ -133,7 +133,7 @@ export class Self {
   get crowded() { const spaces = this.limit('spaces'), most = this.limit('weight'); return spaces !== undefined && this.filled > spaces || most !== undefined && this.load > most && [...this.bag].some(([id]) => { const i = this.item(id); return i && heavy(i) > 0; }); }
   stats(worn = this.worn): Stats {
     const gear = Object.values(worn).map(id => this.item(id));
-    return Object.fromEntries(STATS.map(s => [s, Math.max(s === 'hp' ? 1 : 0, rated(grown(this.kit.stats[s], this.level), this.job, s) + gear.reduce((t, i) => t + (i?.adds[s] ?? 0), 0))])) as Stats;
+    return Object.fromEntries(STATS.map(s => [s, Math.max(s === 'hp' ? 1 : 0, atLevel(this.kit.stats[s], this.level, this.job, s) + gear.reduce((t, i) => t + (i?.adds[s] ?? 0), 0))])) as Stats;
   }
   private settle() { const t = this.stats(); this.hp = this.down ? 0 : Math.max(1, Math.min(t.hp, this.hp)); this.mp = Math.max(0, Math.min(t.mp, this.mp)); this.marks++; }
   private put(id: number, c: number) { c = Math.min(MOST, c); if (c > 0) this.bag.set(id, c); else this.bag.delete(id); }
@@ -146,7 +146,7 @@ export class Self {
   /** What they can do in a battle: learned by level, from their class, or taught. A class takes the place of the levels skills have by themselves. */
   get known() { return this.skills.filter(s => (this.learns ? this.learns.some(([id, at]) => id === s.id && at <= this.level) : !this.job && s.level > 0 && s.level <= this.level) || this.job?.learns.some(([id, at]) => id === s.id && at <= this.level) || this.taught.has(s.id)); }
   /** How much a spell or a healing skill does. It grows the way stats do. */
-  amount(s: Skill) { return s.kind === 'hit' ? s.power : rated(grown(s.power, this.level), this.job, 'magic'); }
+  amount(s: Skill) { return s.kind === 'hit' ? s.power : atLevel(s.power, this.level, this.job, 'magic'); }
   /** Healing works outside battles too, but what gives someone an effect is only good for a fight. */
   curable(s: Skill, who: Self[] = [this], fighting = false) { return s.kind === 'heal' && this.mp >= s.mp && who.some(q => q.down ? s.raises : s.power > 0 && q.hp < q.stats().hp || q.has(s.cures) || fighting && !!s.effect); }
   cure(s: Skill, who: Self[] = [this]) { if (!this.curable(s, who)) return false; this.mp -= s.mp; for (const q of who) if (q.down ? s.raises : true) { if (s.power || q.down) q.mend(this.amount(s)); q.lose(s.cures); } this.settle(); return true; }
