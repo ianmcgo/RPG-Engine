@@ -1,5 +1,6 @@
 import { explain, listed, mark } from './effects';
 import type { Game, Saved } from './play';
+import { cross } from './cross';
 import { roam } from './keys';
 import { PAGES } from './rules';
 import { settingsPage } from './settings';
@@ -29,7 +30,7 @@ export function gameMenu(host: MenuHost) {
   const off = (g: Game, k: string) => g.rules.hide.includes(k);
   /** The pages there are now. Without Save, going back to the title needs a page of its own. */
   const tabs = (g: Game): [Tab, string][] => done ? [['save', 'Save']] : [...PAGES.filter(([k]) => !off(g, k) && k !== 'settings' && (k !== 'party' || g.party.all.length > 2)) as [Tab, string][], g.rules.save === 'any' || g.rules.save === 'maps' ? ['save', 'Save'] : ['quit', 'Quit'], ...(off(g, 'settings') ? [] : [['settings', 'Settings'] as [Tab, string]])];
-  const cmds = make('div', 'cmds'), side = make('div', 'side'), body = make('div', 'body'), box = make('div', 'box', make('div', 'left', cmds, side), body);
+  const cmds = make('div', 'cmds'), side = make('div', 'side'), body = make('div', 'body'), box = make('div', 'box', make('div', 'left', cmds, side), body, cross(() => close()));
   host.root.append(box); host.root.hidden = true;
   const settings = settingsPage({ input: host.input, sound: host.sound, redraw: k => { if (open && tab === 'settings') draw(`[data-k="${k}"]`); } });
   /** Something outside the menu changed what Settings shows. */
@@ -45,7 +46,7 @@ export function gameMenu(host: MenuHost) {
 
   function draw(focus?: string) {
     const g = host.game(); if (!g || !open) return; const folk = g.party.all, me = folk[0], top = body.scrollTop; me.look = g.hero.look; if (!folk[at]) at = 0;
-    cmds.replaceChildren(...tabs(g).map(([k, n]) => { const b = button(tab === k ? 'on' : '', () => go(k), n); b.dataset.k = 'tab-' + k; return b; }), button('', close, 'Close'));
+    cmds.replaceChildren(...tabs(g).map(([k, n]) => { const b = button(tab === k ? 'on' : '', () => go(k), n); b.dataset.k = 'tab-' + k; return b; }), button('out', close, 'Close'));
     const see = (k: string) => !off(g, k), money = see('money') && g.money(), who = see('who'), level = see('level');
     const bars = (q: Self) => { const n = q.stats(); return [...(see('hp') ? [bar('HP', q.hp, n.hp, 'hp')] : []), ...(see('mp') ? [bar('MP', q.mp, n.mp, 'mp')] : [])]; };
     side.classList.toggle('many', folk.length > 1);

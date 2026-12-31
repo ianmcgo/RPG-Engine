@@ -1,3 +1,4 @@
+import { cross } from '../engine/cross';
 import all from '../updates.json';
 import { $, el } from './dom';
 
@@ -32,7 +33,7 @@ export const write = (s: () => Storage, k: string, v: string) => { try { s().set
 export function updater(host: { save(): Promise<unknown>; state(): unknown; history(): void; playing(): boolean; panels(): void }) {
   const box = $('update'), inClaude = 'claude' in window, web = !inClaude && /^https?:$/.test(location.protocol);
   let found = '', later = '', last = 0;
-  const popup = (title: string, text: string, ...buttons: HTMLElement[]) => { box.replaceChildren(el('div', {}, el('b', { textContent: title }), el('span', { textContent: text })), el('div', { className: 'end' }, ...buttons)); box.hidden = false; };
+  const popup = (title: string, text: string, shut: () => void, ...buttons: HTMLElement[]) => { box.replaceChildren(el('div', {}, el('b', { textContent: title }), el('span', { textContent: text })), el('div', { className: 'end' }, ...buttons), cross(shut)); box.hidden = false; };
   const hide = () => { box.hidden = true; };
   async function refresh(this: HTMLButtonElement) {
     this.disabled = true; this.textContent = 'Refreshing';
@@ -43,7 +44,8 @@ export function updater(host: { save(): Promise<unknown>; state(): unknown; hist
   }
   function offer() {
     if (!found || found === later || host.playing()) return;
-    popup(`Version ${found} is out`, 'Refresh to get it. Your project is saved first.', el('button', { className: 'soft', textContent: 'Later', onclick: () => { later = found; hide(); } }), el('button', { className: 'go', textContent: 'Refresh', onclick: refresh }));
+    const wait = () => { later = found; hide(); };
+    popup(`Version ${found} is out`, 'Refresh to get it. Your project is saved first.', wait, el('button', { className: 'soft', textContent: 'Later', onclick: wait }), el('button', { className: 'go', textContent: 'Refresh', onclick: refresh }));
   }
   /** Null when there is no way to tell. */
   async function check(): Promise<boolean | null> {
@@ -70,7 +72,7 @@ export function updater(host: { save(): Promise<unknown>; state(): unknown; hist
       hot()?.snapshot?.(() => { host.save(); return host.state(); });
       const was = read(() => localStorage, SEEN); write(() => localStorage, SEEN, VERSION);
       // Someone with saved work and no remembered version last came before versions were counted.
-      if (was ? newer(VERSION, was) : returning) popup(`Updated to version ${VERSION}`, updates[0].changes[0], el('button', { className: 'soft', textContent: 'Close', onclick: hide }), el('button', { className: 'go', textContent: "What's new", onclick: () => { hide(); host.history(); } }));
+      if (was ? newer(VERSION, was) : returning) popup(`Updated to version ${VERSION}`, updates[0].changes[0], hide, el('button', { className: 'soft', textContent: 'Close', onclick: hide }), el('button', { className: 'go', textContent: "What's new", onclick: () => { hide(); host.history(); } }));
       if (!web) return;
       check(); setInterval(() => { if (!document.hidden) check(); }, EVERY);
       document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 30_000) check(); });

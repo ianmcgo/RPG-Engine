@@ -1,3 +1,4 @@
+import { cross } from '../engine/cross';
 import { deleteSheet, familyOf, wipe } from './tilesets';
 import { Project, GameMap, GameEvent, Hero, Tileset, Layer, LAYERS, pack, setOf, tileOf, save, load, flagSets, isSolid, leaving, entering, Dir } from '../engine/project';
 import { Art, MapView, loadImage } from '../engine/render';
@@ -747,7 +748,12 @@ function newMapSheet() {
   dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'New map' }), el('label', {}, 'Name', name), row, el('div', { className: 'row' }, el('label', {}, 'Width', w), el('label', {}, 'Height', h)), err,
     el('div', { className: 'end' }, el('button', { className: 'soft', textContent: 'Back', onclick: projectSheet }), el('button', { className: 'go', textContent: 'Add map', onclick: () => { const s = sized(w, h, err); if (!s) return; const q = newMap(nextId(p.maps), name.value || 'Map', s[0], s[1], kind, p.tilesets), song = ({ grass: 'field', cave: 'cave' } as Record<string, string>)[kind]; if (song) q.music = song; addMap(q); close(); open(q); } }))));
 }
-dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+/** Closed without a button of its own: the X, a tap beside it, or Escape. What was changed in it may show in the event behind it. */
+const leave = () => { close(); if (tool === 'people') drawPerson(); };
+dlg.addEventListener('click', e => { if (e.target === dlg) leave(); });
+dlg.addEventListener('cancel', e => { if (e.target === dlg) { e.preventDefault(); leave(); } });
+// Every sheet replaces all there is in the dialog, so the X is put back each time. It comes last, so that it never takes the focus from the first field.
+const shut = cross(leave), keepShut = () => { if (shut.parentNode !== dlg) dlg.append(shut); }; keepShut(); new MutationObserver(keepShut).observe(dlg, { childList: true });
 
 // ---- Settings and updates -----------------------------------------------------------------------
 interface Place { project: string; map: number; x: number; y: number; cell: number; saved: Saved | null }
