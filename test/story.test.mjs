@@ -43,7 +43,7 @@ await g.click('.panel .row button >> nth=0'); assert.equal(await g.evaluate(() =
 await g.screenshot({ path: '/tmp/shots/s2-debug.png' });
 await g.uncheck('.vars label:has-text("Road is open") input'); assert.equal(await sw('Road is open'), false);
 // One step at a time through the closed road
-const press = () => g.click('.panel button >> nth=1'); await g.click('.panel .row button >> nth=0'); await walk(13, 18); await face('ArrowDown'); await g.click('.panel .row button >> nth=0'); await talk(); await g.waitForTimeout(250);
+const press = () => g.click('.panel .row button >> nth=1'); await g.click('.panel .row button >> nth=0'); await walk(13, 18); await face('ArrowDown'); await g.click('.panel .row button >> nth=0'); await talk(); await g.waitForTimeout(250);
 const first = await g.evaluate(() => window.game.current?.step.do); assert.equal(first, 'if'); await press(); await g.waitForTimeout(250); assert.equal(await g.evaluate(() => window.game.current.step.do), 'ask'); assert.equal(await g.locator('#choices').isVisible(), false, 'holds before the step');
 await g.screenshot({ path: '/tmp/shots/s2-step.png' }); await press(); await g.waitForSelector('#choices button'); await g.click('#choices button >> nth=1'); await g.click('.panel .row button >> nth=0'); await finish(); console.log('stepping works');
 await g.click('#stop');

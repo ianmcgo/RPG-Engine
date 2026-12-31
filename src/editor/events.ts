@@ -20,7 +20,7 @@ export interface Host {
   /** The stats and belongings part of the player's panel */
   kit(): HTMLElement[];
   itemIcon(n: number): HTMLElement; /** Makes an item, opens it, and gives its number */ newItem(): number;
-  /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number; /** Makes someone who can join, opens them, and gives their number */ newFriend(): number; newEffect(): number; newClass(): number;
+  /** A monster's picture, by id */ beast(id: number): HTMLElement; /** Opens what happens in a fight with a monster */ foeEvents(id: number): void; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number; /** Makes someone who can join, opens them, and gives their number */ newFriend(): number; newEffect(): number; newClass(): number;
   /** Picks a song or a sound, with a button to hear it */ song(value: string, put: (v: string) => void, label: string, from: [string, string][]): HTMLElement; noise(value: string, put: (v: string) => void, label: string): HTMLElement;
   /** Adds an image, GIF or video from a file, and gives its number */ newFilm(media: Media | undefined, busy: () => void, done: (id: number) => void, fail: (s: string) => void): void; filmFace(f: Film): HTMLElement;
   /** Puts a button for adding a file under a song or sound */ upload(box: HTMLElement, put: (v: string) => void, done: () => void): HTMLElement;
@@ -31,11 +31,12 @@ const SLANTS: typeof ARROWS = [['q', 'Up and left', 'M18 18L6 6M6 14V6h8'], ['e'
 const UP = 'M12 19V5M6 11l6-6 6 6', DOWN = 'M12 5v14M6 13l6 6 6-6', COPY = 'M9 9h11v11H9zM5 15H4V4h11v1', BIN = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', PASTE = 'M8 5H5v16h14V5h-3M8 3h8v4H8z';
 let clip: Step[] = [], seq = 0;
 
-export interface UsedItem { name: string; keeps: boolean; back(): void }
+/** Steps that belong to an item or a monster */
+export interface Used { title: string; about: string; /** What the way back is called */ to: string; back(): void }
 export function eventEditor(host: Host) {
   let who: GameEvent | Hero | null = null, open: Step | null = null, pane: HTMLElement;
-  /** Set while the steps belong to an item, which has no place on a map and no looks */
-  let used: UsedItem | null = null;
+  /** Set while the steps belong to an item or a monster, which has no place on a map and no looks */
+  let used: Used | null = null;
   const key = (extra: string) => `ev${(who as GameEvent)?.id ?? 'hero'}-${host.map().id}-${extra}`;
   /** Draws the whole panel again after steps are added, moved or removed, keeping the place. */
   const again = (focus?: Step) => { const top = pane.scrollTop; draw(pane, who, used); pane.scrollTop = top; if (focus) { const c = pane.querySelector<HTMLElement>(`[data-step="${ids.get(focus)}"]`); c?.scrollIntoView({ block: 'nearest' }); (c?.querySelector<HTMLElement>('textarea,input,select,.filmpick>.go') ?? c)?.focus(); } };
@@ -124,7 +125,7 @@ export function eventEditor(host: Host) {
       case 'pick': return [picker(used ? f.from!.filter(o => o[0] !== 'this') : f.from!, s[f.key], v => { change(() => put(v)); if (STEPS[s.do].fields.some(q => q.only || q.when || q.kind === 'effect')) again(s); }, f.label)];
       case 'look': return [looks(Number(s[f.key]), n => { change(() => put(n)); again(); }), host.pics.row(Number(s[f.key]), n => change(() => put(n)), () => again())];
       case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
-      case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
+      case 'foes': { const ids = (s[f.key] ?? []) as number[]; return [host.group(ids, put, () => again(s)), ...[...new Set(ids)].flatMap(id => { const m = host.p().monsters.find(q => q.id === id), n = m?.events?.length; return m ? [el('button', { type: 'button', className: 'soft wide', textContent: `Events for ${m.name} in a fight${n ? ` (${n})` : '…'}`, onclick: () => host.foeEvents(id) })] : []; })]; }
       case 'drops': return [groupDrops(host, () => s[f.key] as Drops | undefined, put, merge)];
       case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
       case 'spot': { const list = host.p().spots, now = list.find(q => q.id === s[f.key]); return [picker([['all', 'All their armor'], ...list.filter(q => q.kind === 'armor' || q === now).map((q): [string, string] => [q.id, q.name]), ...(now || s[f.key] === 'all' ? [] : [[String(s[f.key]), 'Deleted spot'] as [string, string]])], s[f.key], v => change(() => put(v)), f.label)]; }
@@ -191,11 +192,11 @@ export function eventEditor(host: Host) {
     return el('div', { className: 'add' }, el('div', { className: 'answer' }, box, ...(clip.length ? [iconButton('Paste step', PASTE, () => { const c = structuredClone(clip); change(() => { list.push(...c); }); again(c[0]); })] : [])), menu);
   }
 
-  function draw(into: HTMLElement, target: GameEvent | Hero | null, item: UsedItem | null = null) {
+  function draw(into: HTMLElement, target: GameEvent | Hero | null, item: Used | null = null) {
     if (target !== who) open = null; who = target; pane = into; used = item;
     if (used && who) {
-      pane.replaceChildren(el('div', { className: 'answer' }, el('h3', { textContent: `When ${used.name} is used` }), el('button', { type: 'button', className: 'soft', textContent: 'Back to item', onclick: used.back })),
-        el('p', { className: 'help flat', textContent: `The menu closes and this happens. ${used.keeps ? 'The player keeps it.' : 'It is used up.'} It does not run in a fight.` }), stepList((who as GameEvent).steps), quick((who as GameEvent).steps)); return;
+      pane.replaceChildren(el('div', { className: 'answer' }, el('h3', { textContent: used.title }), el('button', { type: 'button', className: 'soft', textContent: used.to, onclick: used.back })),
+        el('p', { className: 'help flat', textContent: used.about }), stepList((who as GameEvent).steps), quick((who as GameEvent).steps)); return;
     }
     if (!who) { pane.replaceChildren(el('p', { className: 'help', textContent: 'Tap someone or something on the map to edit it. Tap an empty square to add a person, sign, chest or door there.' })); return; }
     pane.replaceChildren();

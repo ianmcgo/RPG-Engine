@@ -1,7 +1,7 @@
 import type { Saved } from './play';
 import { type Item, acts, treats } from './items';
 import type { Self } from './items';
-import { Battle, Action, Beat, HERO, ours } from './battle';
+import { Battle, Action, Beat, Due, HERO, ours } from './battle';
 import { lower, mark } from './effects';
 import { Monster, Scene, Skill, ELEMENT_NAMES } from './foes';
 import { backdrop } from './backdrop';
@@ -17,6 +17,10 @@ export interface Bout {
   reward(): string[];
   /** Gives back what was used up, heals the player and starts the fight again */
   retry(): Battle;
+  /** Runs events of monsters, and calls `done` after them */
+  happen(list: Due[], done: () => void): void;
+  /** Set by the screen: shakes it */
+  shake?(seconds: number): void;
   close(): void;
 }
 export interface FightHost { root: HTMLElement; icon(n: number): HTMLElement; face(look: number): HTMLElement; pic(m: Monster): HTMLCanvasElement; sound(kind: string): void; saves(): Promise<(Saved | null)[]>; load(s: Saved): void; restart(): void }
@@ -162,12 +166,21 @@ export function fightScreen(host: FightHost) {
     const fell = b.foes.some((n, i) => n <= 0 && shown.foes[i] > 0); shown = { hp: b.hp, mp: b.mp, foes: b.foes, ready: b.ready, ails: b.ails, foeAils: b.foeAils }; status(); if (fell) setTimeout(() => { if (bout) host.sound('fall'); }, 180);
     await wait((b.hits.length || b.kind === 'ready' ? 820 : 600) + Math.max(0, b.text.length - 34) * 14);
   }
+  /** Lets the monsters' events happen that are due. What they say shows over the fight. */
+  async function events() {
+    for (;;) {
+      const q = bout!, mine = turn, due = q.battle.due(); if (!due.length) return; const page = host.root.parentElement; page?.classList.add('happening');
+      await new Promise<void>(ok => q.happen(due, ok)); if (mine !== turn || !bout) throw new Error('closed'); page?.classList.remove('happening'); now();
+    }
+  }
+  /** Goes quietly when the fight is closed meanwhile */
+  const quietly = (e: Error) => { if (e.message !== 'closed') throw e; };
   async function act(a: (Action | null)[]) {
     if (!bout) return; undo = null; tap = null; turnOf(-1); pickable(false); const b = bout.battle;
-    try { for (const beat of b.round(a)) await show(beat); if (!b.result) { now(); first(); } else await end(); } catch (e) { if ((e as Error).message !== 'closed') throw e; }
+    try { for (const beats of b.turns(a)) { for (const beat of beats) await show(beat); await events(); } if (!b.result) { now(); first(); } else await end(); } catch (e) { quietly(e as Error); }
   }
   async function end() {
-    const q = bout!, how = q.battle.result!; if (how === 'ran') { close(true); return; }
+    const q = bout!, how = q.battle.result!; if (how === 'ran') { close(true); return; } await events();
     if (how === 'won') { host.sound('win'); const lines = q.reward(); now(); list('end won', make('p', '', 'You won!'), make('div', 'lines', ...lines.map(t => make('p', 'does', t))), button('Carry on', () => close(true))); focus(body.querySelector('button')); return; }
     host.sound('lose'); if (!q.over) { list('end', make('p', '', bout!.battle.us.length > 1 ? 'Everyone is down.' : 'You were beaten.'), button('Carry on', () => close(true))); focus(body.querySelector('button')); return; }
     beaten();
@@ -182,9 +195,9 @@ export function fightScreen(host: FightHost) {
     turn++; bout = q; sparks = []; jolt = red = 0; const b = q.battle; poses = b.foes.map(() => ({ x: 0, feet: 0, flash: 0, push: 0, step: 0, gone: 0, swing: 0 }));
     who.replaceChildren(); marks.replaceChildren(...b.foes.map((f, i) => { const e = make('button', '', make('span', '', f.name), make('div', 'track', make('i'))); e.type = 'button'; e.tabIndex = -1; e.onclick = () => tap?.(i); return e; }));
     host.root.hidden = false; host.root.parentElement?.classList.add('fighting'); now(); place(); cancelAnimationFrame(raf); last = 0; raf = requestAnimationFrame(draw); undo = null; tap = null; pickable(false);
-    const names = b.foes.map(f => f.m.name), one = names.length === 1; tell(one ? `${names[0]} is in the way!` : `${names.length} monsters are in the way!`); wait(900).then(first, () => { /* closed meanwhile */ });
+    const names = b.foes.map(f => f.m.name), one = names.length === 1; tell(one ? `${names[0]} is in the way!` : `${names.length} monsters are in the way!`); q.shake = sec => { jolt = sec; }; wait(900).then(events).then(first).catch(quietly);
   }
-  function close(done = false) { if (!bout) return; const q = bout; bout = null; turn++; hurry?.(); cancelAnimationFrame(raf); host.root.hidden = true; host.root.parentElement?.classList.remove('fighting'); list(''); if (done) q.close(); }
+  function close(done = false) { if (!bout) return; const q = bout; bout = null; turn++; hurry?.(); cancelAnimationFrame(raf); host.root.hidden = true; host.root.parentElement?.classList.remove('fighting', 'happening'); list(''); if (done) q.close(); }
   host.root.addEventListener('pointerdown', e => { if (hurry && !(e.target as HTMLElement).closest('.end')) hurry(); });
 
   function key(e: KeyboardEvent) {

@@ -58,13 +58,14 @@ async function read(file: File, tall: number, first: number): Promise<Pic[]> {
 export async function lookAgain(p: Project, raw: PicHost['raw']) {
   for (const q of p.pics) if (q.clear === undefined) { const d = await raw(q); q.clear = !!d && clearGround(d) > 0; if (q.clear && !q.walk) { const g = guessSheet(d!); if (g && g.cols < 12) q.walk = g.cols as 3 | 4; } }
 }
-const uses = (p: Project, look: number) => letGo(structuredClone({ hero: p.hero, friends: p.friends, items: p.items, maps: p.maps.map(m => ({ events: m.events })) }), look);
+const uses = (p: Project, look: number) => letGo(structuredClone({ hero: p.hero, friends: p.friends, items: p.items, monsters: p.monsters, maps: p.maps.map(m => ({ events: m.events })) }), look);
 const BIN = 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13';
 /** Everything that shows a picture lets go of it. Says how many things that were. */
-function letGo(p: Pick<Project, 'hero' | 'friends' | 'items'> & { maps: { events: GameEvent[] }[] }, look: number) {
+function letGo(p: Pick<Project, 'hero' | 'friends' | 'items' | 'monsters'> & { maps: { events: GameEvent[] }[] }, look: number) {
   let n = 0; const seen = new Set<object>();
   const steps = (v: unknown) => { if (!v || typeof v !== 'object' || seen.has(v)) return; seen.add(v); if (!Array.isArray(v)) { const s = v as Record<string, unknown>; if (s.look === look) { s.look = 0; n++; } } for (const q of Object.values(v)) steps(q); };
   for (const i of p.items) { if (i.icon === look) { i.icon = 0; n++; } steps(i.steps); }
+  for (const m of p.monsters) steps(m.events);
   for (const f of [p.hero, ...p.friends]) { if (f.look === look) { f.look = 0; n++; } if (f.face === look) { delete f.face; n++; } }
   for (const m of p.maps) for (const e of m.events) { if (e.look === look) { e.look = -1; n++; } steps(e.steps); }
   return n;
