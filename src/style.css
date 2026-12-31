@@ -205,6 +205,7 @@ claude-share{flex:none}
 .sheet .bad:empty{display:none}.odds{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}.odds :is(th,td){text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--line)}.odds th{color:var(--soft);font-weight:600}
 .group{flex:1;display:flex;flex-wrap:wrap;gap:6px}.group select{flex:1 1 130px;width:auto}.member{display:flex;align-items:center;gap:6px;padding-left:8px;border:1px solid var(--line);border-radius:10px;background:var(--field);font-weight:600;font-size:14px}.member .icon{width:36px}.member .beast{background:#5f9f7c;border-radius:6px}
 .wild>*{width:100%}.answer.top{align-items:start}.pack{border:1px solid var(--line);border-radius:10px;padding:8px}.pack>.stack{flex:1;min-width:0;justify-items:stretch}label.odds{display:flex;align-items:center;gap:8px}.odds input{width:84px!important}
+.grows{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}.grows :is(th,td){text-align:right;padding:4px 0;border-bottom:1px solid var(--line)}.grows th:first-child{text-align:left}.grows th{color:var(--soft);font-weight:600}
 .looks button:has(.beast){background:#5f9f7c;padding:6px}.looks button[aria-pressed=true]:has(.beast){outline:3px solid var(--go)}
 :is(#menu,#shop) .skills{display:grid;gap:2px}:is(#menu,#shop) .skills .name{flex:none}:is(#menu,#shop) .skills .note{flex:1;color:var(--w-soft);font-size:19px}:is(#menu,#shop) .skills div.row{padding:4px 12px;min-height:44px}
 #battle .name{font:inherit;padding:0;margin:0;gap:0}#battle .bar{padding:0}

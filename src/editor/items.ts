@@ -1,12 +1,12 @@
 import type { Project } from '../engine/project';
-import { Item, Kit, acts, resale, STATS, STAT_NAMES, Spot, Stat, newItem, spotName, grown, MOST, TOP } from '../engine/items';
+import { Item, Kit, acts, resale, STATS, STAT_NAMES, Spot, Stat, newItem, spotName, MOST, TOP } from '../engine/items';
 import { ICON_NAMES } from '../starter/icons';
 import { listed } from '../engine/effects';
 import { el, iconButton } from './dom';
 import type { EffectScreens } from './effects';
 import type { picScreens } from './pics';
 import { oneEach, spotSheet } from './spots';
-import { rated } from '../engine/classes';
+import { atLevel } from '../engine/classes';
 import type { ClassScreens } from './classes';
 
 export interface ItemHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; icon(n: number): HTMLElement; back(): void; redraw(): void; effects: EffectScreens; classes: ClassScreens; pics: ReturnType<typeof picScreens>; /** Shows what happens when an item is used, in the Events panel */ steps(id: number): void }
@@ -55,7 +55,7 @@ export function itemScreens(host: ItemHost) {
       const wear = el('input', { type: 'checkbox', checked: r.on }); wear.onchange = () => { host.edit(() => { const q = get0(); if (r.on) { drop(); q.has.push([r.id, 1]); return; } const out = q.wears.find(w => get(w)?.slot === i.slot); q.wears = [...q.wears.filter(w => w !== out), r.id]; const h = q.has.find(h => h[0] === r.id)!; if (--h[1] < 1) q.has = q.has.filter(x => x !== h); if (out) { const o = q.has.find(x => x[0] === out); if (o) o[1]++; else q.has.push([out, 1]); } }); redraw(); };
       const count = el('input', { type: 'number', min: '1', max: String(MOST), value: String(r.n), inputMode: 'numeric', 'aria-label': `How many of ${i.name}` }); count.oninput = () => { const n = Math.round(Number(count.value)); if (n >= 1 && n <= MOST) host.edit(() => { const h = get0().has.find(h => h[0] === r.id); if (h) h[1] = n; }, key + 'has' + r.id); };
       return [el('div', { className: 'start' }, host.icon(i.icon), el('span', { textContent: i.name }), ...(i.kind === 'gear' ? [el('label', { className: 'check' }, wear, 'Worn')] : []), ...(r.on ? [] : [count]), iconButton(`Remove ${i.name}`, X, () => { host.edit(drop); redraw(); }))]; });
-    return [host.classes.pick(get0, redraw), el('h3', { textContent: key ? 'Stats' : 'Stats at the start' }), stats, el('p', { className: 'help flat', textContent: `Each level adds a tenth. At level 10 that makes ${STATS.map(s => `${rated(grown(k.stats[s], 10), job, s)} ${STAT_NAMES[s]}`).join(', ')}${job ? `, with what being ${job.name} changes` : ''}.` }), el('h3', { textContent: key ? 'Brings along' : 'Starts with' }), ...rows, ...(unfit.length ? [el('p', { className: 'help flat', textContent: `${job!.name} can’t wear ${listed(unfit)}, so the game puts that in the bag.` })] : []), ...(rest.length ? [pick] : [])];
+    return [host.classes.pick(get0, redraw), el('h3', { textContent: key ? 'Stats' : 'Stats at the start' }), stats, el('p', { className: 'help flat', textContent: `${job ? `${job.name} decides how these grow.` : 'Each level adds a tenth.'} At level 10 that makes ${STATS.map(s => `${atLevel(k.stats[s], 10, job, s)} ${STAT_NAMES[s]}`).join(', ')}.` }), el('h3', { textContent: key ? 'Brings along' : 'Starts with' }), ...rows, ...(unfit.length ? [el('p', { className: 'help flat', textContent: `${job!.name} can’t wear ${listed(unfit)}, so the game puts that in the bag.` })] : []), ...(rest.length ? [pick] : [])];
   }
   return { list, detail, add, kit };
 }
