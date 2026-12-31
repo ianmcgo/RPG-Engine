@@ -19,7 +19,7 @@ export interface Host {
   /** The stats and belongings part of the player's panel */
   kit(): HTMLElement[];
   itemIcon(n: number): HTMLElement; /** Makes an item, opens it, and gives its number */ newItem(): number;
-  /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number; /** Makes someone who can join, opens them, and gives their number */ newFriend(): number; newEffect(): number;
+  /** A monster's picture, by id */ beast(id: number): HTMLElement; group(ids: number[], put: (ids: number[]) => void, redraw: () => void): HTMLElement; /** Makes a skill, opens it, and gives its number */ newSkill(): number; /** Makes someone who can join, opens them, and gives their number */ newFriend(): number; newEffect(): number; newClass(): number;
   /** Picks a song or a sound, with a button to hear it */ song(value: string, put: (v: string) => void, label: string, from: [string, string][]): HTMLElement; noise(value: string, put: (v: string) => void, label: string): HTMLElement;
   /** Adds an image, GIF or video from a file, and gives its number */ newFilm(media: Media | undefined, busy: () => void, done: (id: number) => void, fail: (s: string) => void): void; filmFace(f: Film): HTMLElement;
   /** Puts a button for adding a file under a song or sound */ upload(box: HTMLElement, put: (v: string) => void, done: () => void): HTMLElement;
@@ -78,6 +78,11 @@ export function eventEditor(host: Host) {
     const list = host.p().effects, now = list.find(k => k.id === value), s = el('select', { 'aria-label': 'Effect' }, ...(any ? [el('option', { value: '0', textContent: any, selected: !value })] : []), ...(now || any && !value ? [] : [el('option', { value: '', selected: true, textContent: value ? 'Deleted effect' : 'Pick an effect' })]), ...list.map(k => el('option', { value: String(k.id), textContent: k.name, selected: k === now })), el('option', { value: 'new', textContent: 'Make a new effect…' }));
     s.onchange = () => { if (!s.value) return; const id = s.value === 'new' ? host.newEffect() : Number(s.value); change(() => put(id)); done(); }; return s;
   };
+  /** A class. With `ask`, the player can be left to choose. */
+  const classBox = (value: number, put: (n: number) => void, done: () => void, ask = false) => {
+    const list = host.p().classes, now = list.find(j => j.id === value), s = el('select', { 'aria-label': 'Which class' }, ...(ask ? [el('option', { value: '-1', textContent: 'The player chooses', selected: value === -1 })] : []), el('option', { value: '0', textContent: 'No class', selected: !value }), ...(now || !value || ask && value === -1 ? [] : [el('option', { value: '', selected: true, textContent: 'Deleted class' })]), ...list.map(j => el('option', { value: String(j.id), textContent: j.name, selected: j === now })), el('option', { value: 'new', textContent: 'Make a new class…' }));
+    s.onchange = () => { if (!s.value) return; const id = s.value === 'new' ? host.newClass() : Number(s.value); change(() => put(id)); done(); }; return s;
+  };
   /** An image, GIF or video, and a button to add one right here. */
   const filmBox = (s: Step, f: Field, put: (n: number) => void, done: () => void) => {
     const media = f.media, value = Number(s[f.key]), films = host.p().films, now = films.find(q => q.id === value), list = films.filter(q => !media || q.kind === media || q === now), what = media ? { image: 'an image', gif: 'a GIF', video: 'a video' }[media] : 'a file';
@@ -94,12 +99,13 @@ export function eventEditor(host: Host) {
   }
   function condition(c: Cond, put: (c: Cond) => void, merge: string, first: boolean, drop?: () => void) {
     const row = el('div', { className: 'cond' });
-    const kinds: [string, string][] = [['switch', 'Switch'], ['number', 'Number'], ['item', 'Has item'], ['party', 'In the party'], ['effect', 'Has effect'], ...(first ? [['first', 'First time only'] as [string, string]] : [])];
-    row.append(picker(kinds, c.test, v => { change(() => put(v === 'switch' ? { test: 'switch', name: '', is: true } : v === 'number' ? { test: 'number', name: '', op: '≥', value: 1 } : v === 'item' ? { test: 'item', item: 0, count: 1 } : v === 'party' ? { test: 'party', who: host.p().friends[0]?.id ?? 0, is: true } : v === 'effect' ? { test: 'effect', effect: 0, is: true } : { test: 'first' })); again(); }, 'Kind of check'));
+    const kinds: [string, string][] = [['switch', 'Switch'], ['number', 'Number'], ['item', 'Has item'], ['party', 'In the party'], ['effect', 'Has effect'], ['class', 'Class'], ...(first ? [['first', 'First time only'] as [string, string]] : [])];
+    row.append(picker(kinds, c.test, v => { change(() => put(v === 'switch' ? { test: 'switch', name: '', is: true } : v === 'number' ? { test: 'number', name: '', op: '≥', value: 1 } : v === 'item' ? { test: 'item', item: 0, count: 1 } : v === 'party' ? { test: 'party', who: host.p().friends[0]?.id ?? 0, is: true } : v === 'effect' ? { test: 'effect', effect: 0, is: true } : v === 'class' ? { test: 'class', who: 0, job: host.p().classes[0]?.id ?? 0, is: true } : { test: 'first' })); again(); }, 'Kind of check'));
     if (c.test === 'switch') row.append(nameBox('switch', c.name, v => { c.name = v; }, merge + 'n', 'Switch name'), picker([['true', 'is on'], ['false', 'is off']], c.is, v => change(() => { c.is = v === 'true'; }), 'On or off'));
     if (c.test === 'number') row.append(nameBox('number', c.name, v => { c.name = v; }, merge + 'n', 'Number name'), picker(OPS.map(o => [o, o]), c.op, v => change(() => { c.op = v as typeof c.op; }), 'Compare'), valueBox(c.value, v => { c.value = v; }, merge + 'v', 'Compare with'));
     if (c.test === 'party') row.append(friendBox(c.who, v => { c.who = v; }, () => again()), picker([['true', 'is there'], ['false', 'is not there']], c.is, v => change(() => { c.is = v === 'true'; }), 'There or not'));
     if (c.test === 'effect') row.append(picker([['true', 'Someone is'], ['false', 'Nobody is']], c.is, v => change(() => { c.is = v === 'true'; }), 'Someone or nobody'), effectBox(c.effect, v => { c.effect = v; }, () => again(), 'Under any effect'));
+    if (c.test === 'class') row.append(friendBox(c.who, v => { c.who = v; }, () => again(), true), picker([['true', 'has'], ['false', 'does not have']], c.is, v => change(() => { c.is = v === 'true'; }), 'Has it or not'), classBox(c.job, v => { c.job = v; }, () => again()));
     if (c.test === 'item') { const n = el('input', { type: 'number', className: 'short', min: '1', max: '99', value: String(c.count), 'aria-label': 'At least this many' }); n.oninput = () => { const v = Math.round(Number(n.value)); if (v >= 1) host.edit(() => { c.count = Math.min(99, v); }, merge + 'c'); }; row.append(itemBox(c.item, v => { c.item = v; }, () => again()), n); }
     if (drop) row.append(iconButton('Remove this condition', 'M6 6l12 12M18 6L6 18', drop));
     return row;
@@ -121,6 +127,7 @@ export function eventEditor(host: Host) {
       case 'spot': { const list = host.p().spots, now = list.find(q => q.id === s[f.key]); return [picker([['all', 'All their armor'], ...list.filter(q => q.kind === 'armor' || q === now).map((q): [string, string] => [q.id, q.name]), ...(now || s[f.key] === 'all' ? [] : [[String(s[f.key]), 'Deleted spot'] as [string, string]])], s[f.key], v => change(() => put(v)), f.label)]; }
       case 'friend': return f.hero ? [el('label', {}, f.label, friendBox(Number(s[f.key] ?? 0), put, () => again(s), true, f.all))] : [friendBox(Number(s[f.key]), put, () => again(s))];
       case 'effect': return [effectBox(Number(s[f.key]), put, () => again(s), s.op === 'cure' ? 'Everything' : '')];
+      case 'class': return [el('label', {}, f.label, classBox(Number(s[f.key] || 0), put, () => again(s), f.all))];
       case 'film': return [filmBox(s, f, put, () => again(s))];
       case 'goods': return [goodsBox((s[f.key] ?? []) as number[], put, () => again(s))];
       case 'song': { const set = (v: string) => change(() => put(v)); return [host.upload(el('label', {}, f.label, host.song(String(s[f.key] ?? ''), set, f.label, f.from as [string, string][])), set, () => again(s))]; }
