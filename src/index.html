@@ -21,7 +21,8 @@
   <nav id="tools" aria-label="Tools"></nav>
   <main id="stage"><canvas id="map" aria-label="Map"></canvas><p id="hint" role="status"></p>
     <div id="zoom"><button id="here" title="Play from here" aria-label="Play from here"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div></main>
-  <aside id="side">
+  <aside id="side" aria-label="Tiles and events">
+    <div id="sideBar"><b id="sideName">Tiles</b><button id="arrange" class="icon" aria-label="Move panels" title="Move panels" aria-haspopup="dialog"></button><button id="lock" class="icon" aria-pressed="false"></button></div>
     <section id="tilesPane">
       <div class="bar"><select id="sets" aria-label="Tileset"></select><button id="drop" class="icon" aria-label="Delete this tileset" title="Delete this tileset" aria-haspopup="dialog"></button><button id="add" class="soft">Add tileset</button></div>
       <div class="bar slide"><select id="layer" class="chip" aria-label="Layer to paint on"></select><button id="whole" class="chip" aria-pressed="true">Pick whole objects</button><button id="moving" class="chip" hidden>Make it move</button><button id="walls" class="chip" aria-pressed="false">Edit walls</button><div id="ways" role="group" aria-label="What a tap changes" hidden></div></div>
@@ -31,6 +32,8 @@
     <section id="zonePane" hidden></section>
     <section id="personPane" hidden></section>
   </aside>
+  <div id="grip" role="separator" tabindex="0" aria-label="Panel size" title="Drag to resize"></div>
+  <div id="dock" hidden></div>
 </div>
 <!--game--><div id="game" hidden>
   <canvas id="screen" aria-label="Game"></canvas>

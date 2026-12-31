@@ -36,6 +36,7 @@ import { debugPanel } from './debug';
 import { filmScreens } from './films';
 import { picScreens, lookAgain } from './pics';
 import { store } from './store';
+import { panels } from './panels';
 import { updater, settingsSheet } from './updates';
 import { $, el, icon, iconButton } from './dom';
 
@@ -536,7 +537,7 @@ function choose(c: GameEvent | Hero | null, at: [number, number] | null = null) 
 const chest = () => p.tilesets.some(t => t.id === 1 && t.image === 'starter') ? CHEST : 0;
 function drawPerson() {
   const item = using && p.items.find(i => i.id === using!.id && i.kind !== 'gear'); if (!item || tool !== 'people') using = null;
-  const pane = $('personPane'), on = tool === 'people'; $('tilesPane').hidden = on || zoning; $('zonePane').hidden = on || !zoning; pane.hidden = !on; if (zoning) drawZone(); $('app').classList.toggle('events', on && !!(chosen || spare || using));
+  const pane = $('personPane'), on = tool === 'people'; $('tilesPane').hidden = on || zoning; $('zonePane').hidden = on || !zoning; pane.hidden = !on; if (zoning) drawZone(); $('app').classList.toggle('events', on && !!(chosen || spare || using)); around.draw();
   if (!on) { drawPal(); return; }
   if (using && item) { using.ev.steps = item.steps ??= []; events.draw(pane, using.ev, { name: item.name, keeps: item.kind === 'key', back: () => { choose(null); items.detail(item.id, items.list); dlg.showModal(); } }); return; }
   if (chosen || !spare) { events.draw(pane, chosen); return; }
@@ -595,6 +596,7 @@ function wayBack(ev: GameEvent, to: Spot) {
 
 // ---- Add a tileset ------------------------------------------------------------------------------
 const close = () => dlg.close();
+const around = panels({ dlg, close, say });
 async function importImage(file: File) {
   let url: string, img: HTMLImageElement;
   try { url = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = no; r.readAsDataURL(file); }); img = await loadImage(url); }
@@ -740,7 +742,7 @@ dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
 // ---- Settings and updates -----------------------------------------------------------------------
 interface Place { project: string; map: number; x: number; y: number; cell: number; saved: Saved | null }
 const update = updater({
-  save: () => { finishStroke(); return flush(); }, playing: () => shell.open, history: () => settingsSheet(dlg, update, close, 'history'),
+  save: () => { finishStroke(); return flush(); }, playing: () => shell.open, panels: () => around.sheet(), history: () => settingsSheet(dlg, update, close, 'history'),
   state: (): Place | null => p ? { project: p.key, map: m.id, ...cam, cell, saved: shell.game?.snapshot() ?? null } : null,
 });
 $('settings').onclick = () => settingsSheet(dlg, update, close);
@@ -797,6 +799,7 @@ addEventListener('keydown', e => {
   const t = ({ v: 'move', b: 'paint', r: 'box', g: 'fill', e: 'erase', c: 'copy', t: 'people' } as Record<string, Tool>)[e.key]; if (t) setTool(t);
 });
 addEventListener('keyup', e => { if (e.code === 'Space') space = false; });
+around.draw(); // Now that the tools are there to be measured, and before the first map is fitted to the space left.
 const ro = new ResizeObserver(() => { if (p) { clampCam(); drawPal(); dirty = true; } }); ro.observe(map); ro.observe($('palWrap'));
 
 (async () => {
