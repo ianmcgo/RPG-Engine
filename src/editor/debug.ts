@@ -1,15 +1,17 @@
 import type { Game } from '../engine/play';
 import { STEPS, Step, Option } from '../engine/steps';
+import { cross } from '../engine/cross';
 import { el } from './dom';
 
 /** Watches a running game: what is on, what is running, and one step at a time. */
 export function debugPanel(root: HTMLElement, game: () => Game | null) {
   let timer = 0, open = false, drawn = '';
-  const body = el('div', { className: 'panel', hidden: true }), toggle = el('button', { type: 'button', className: 'soft', textContent: 'Debug', 'aria-expanded': false, onclick: () => { open = !open; body.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); drawn = ''; tick(); } });
+  const body = el('div', { className: 'panel', hidden: true }), toggle = el('button', { type: 'button', className: 'soft', textContent: 'Debug', 'aria-expanded': false, onclick: () => flip() });
+  function flip() { open = !open; body.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); drawn = ''; tick(); }
   const pause = el('button', { type: 'button', className: 'soft', onclick: () => { const g = game()!; g.paused = !g.paused; tick(); } }), next = el('button', { type: 'button', className: 'soft', textContent: 'Do next step', onclick: () => { game()!.stepOnce(); } });
   const ghost = el('input', { type: 'checkbox', onchange: () => { game()!.ghost = ghost.checked; } });
   const running = el('div', { className: 'running' }), vars = el('div', { className: 'vars' }), log = el('ol', { className: 'log' });
-  body.append(el('div', { className: 'row' }, pause, next), el('label', { className: 'check' }, ghost, 'Walk through walls'), running, vars, log); root.append(toggle, body);
+  body.append(el('div', { className: 'head' }, el('b', { textContent: 'Debug' }), cross(flip)), el('div', { className: 'row' }, pause, next), el('label', { className: 'check' }, ghost, 'Walk through walls'), running, vars, log); root.append(toggle, body);
   // Give the keys back to the game after a click, or Enter would press the button again.
   root.addEventListener('click', e => { if (e.detail) (e.target as HTMLElement).closest('button')?.blur(); });
   /** A step in a few words. */

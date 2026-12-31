@@ -31,6 +31,7 @@ Build first, then run a test from this folder, such as `node test/story.test.mjs
 - `src/engine/colors.ts`: the colors of text boxes and menus (`colors` in the project, left out for the usual ones). Five are picked in `src/editor/colors.ts`, and `shades` works out the rest as the `--w-` colors in `style.css`
 - `spots` in the project: where equipment is worn (`Spot` in `src/engine/items.ts`). Items and saved games hold a spot's id, never its name. Set in `src/editor/spots.ts`
 - `src/editor/panels.ts`: where the tools and the panel sit around the map, their size and the lock. Kept in the browser, not in the project
+- `src/editor/skin.ts`: the editor's own colors, kept in the browser. Four are picked and the rest of the colors at the top of `style.css` worked out from them. New editor parts should use those, not fixed colors
 - `odds` on a map's `wild`: how likely each random battle group is, in the order of `groups`, null for an even part of the rest. `shares` in `src/engine/foes.ts` works out the real chances for both the editor and the game
 - `src/engine/bag.ts`: how much the party can carry (`bag` in the project, left out for no limits, and `weight` on items). `room` and `crowded` in `items.ts` do the sums. Whatever puts too much in the bag, `update` in `play.ts` notices and opens the menu to leave things behind. Set in `src/editor/bag.ts`
 - `coins`, `often` and `loot` on a monster: what it leaves behind, each with a chance out of 100. `prizes` on a map's `wild` (in the order of `groups`) and `prize` on a Battle step hold the same for a whole group. Rolled in `spoils` in `src/engine/battle.ts`, set in `src/editor/drops.ts`
@@ -38,6 +39,7 @@ Build first, then run a test from this folder, such as `node test/story.test.mjs
 - `src/editor/`: the map, event, item, monster and plugin editors
 - `src/engine/`: the game itself
 - `src/engine/input.ts`: changed keys and controllers, which reach the game as its usual keys. `src/engine/settings.ts` is the menu page for them
+- `src/engine/cross.ts`: the X in the corner of everything that pops up. Sheets in the editor's dialog get it by themselves; anything new that pops up elsewhere should use it. `test/close.test.mjs` checks them all
 - `src/player/`: the page that a shared game runs in. `build.mjs` builds it first and puts it inside the editor, which fills in the project
 - `src/engine/films.ts`: images, GIFs and videos (`films` in the project) on the play screen. `src/editor/films.ts` adds them. The steps are in `steps.ts`; the built-in plugin `films.plugin.js` only runs the older ones in projects from before 0.30
 - `src/engine/pics.ts`: pictures the person added (`pics` in the project). A look or icon number from `OWN` up means one of them. `src/editor/pics.ts` adds and picks them

@@ -37,15 +37,15 @@ await walk(20, 11); await face('ArrowUp'); await talk(); await finish(); assert.
 await walk(13, 18); await face('ArrowDown'); await talk(); await g.waitForSelector('#choices button'); await g.click('#choices button >> nth=0'); await finish(); assert.equal(await num('coins'), 10); assert.equal(await sw('Road is open'), true);
 await walk(13, 20); await g.waitForFunction(() => window.game.where.map === 4); await calm(); await g.evaluate(() => window.game.go(1, 13, 19, 'up')); await calm(); console.log('errand done');
 // Pause, step, change a switch while it runs
-await g.click('text=Debug'); await g.click('.panel button >> nth=0'); await walk(12, 19).catch(() => {}); for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) await g.keyboard.up(k); 
-await g.click('.panel button >> nth=0'); await finish(); 
-await g.click('.panel button >> nth=0'); assert.equal(await g.evaluate(() => window.game.paused), true);
+await g.click('text=Debug'); await g.click('.panel .row button >> nth=0'); await walk(12, 19).catch(() => {}); for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) await g.keyboard.up(k); 
+await g.click('.panel .row button >> nth=0'); await finish(); 
+await g.click('.panel .row button >> nth=0'); assert.equal(await g.evaluate(() => window.game.paused), true);
 await g.screenshot({ path: '/tmp/shots/s2-debug.png' });
 await g.uncheck('.vars label:has-text("Road is open") input'); assert.equal(await sw('Road is open'), false);
 // One step at a time through the closed road
-const press = () => g.click('.panel button >> nth=1'); await g.click('.panel button >> nth=0'); await walk(13, 18); await face('ArrowDown'); await g.click('.panel button >> nth=0'); await talk(); await g.waitForTimeout(250);
+const press = () => g.click('.panel .row button >> nth=1'); await g.click('.panel .row button >> nth=0'); await walk(13, 18); await face('ArrowDown'); await g.click('.panel .row button >> nth=0'); await talk(); await g.waitForTimeout(250);
 const first = await g.evaluate(() => window.game.current?.step.do); assert.equal(first, 'if'); await press(); await g.waitForTimeout(250); assert.equal(await g.evaluate(() => window.game.current.step.do), 'ask'); assert.equal(await g.locator('#choices').isVisible(), false, 'holds before the step');
-await g.screenshot({ path: '/tmp/shots/s2-step.png' }); await press(); await g.waitForSelector('#choices button'); await g.click('#choices button >> nth=1'); await g.click('.panel button >> nth=0'); await finish(); console.log('stepping works');
+await g.screenshot({ path: '/tmp/shots/s2-step.png' }); await press(); await g.waitForSelector('#choices button'); await g.click('#choices button >> nth=1'); await g.click('.panel .row button >> nth=0'); await finish(); console.log('stepping works');
 await g.click('#stop');
 
 // Editor: a door that makes its own room, then through it and back

@@ -1,6 +1,7 @@
 import { Effect, listed, lower } from './effects';
 import { Item, MOST, STATS, STAT_NAMES, Self, Spot, resale, spotName } from './items';
 import { heavy } from './bag';
+import { cross } from './cross';
 import { roam } from './keys';
 
 /** One visit to a shop, as the game hands it over. */
@@ -25,7 +26,7 @@ export const does = (i: Item, all: Effect[], spots: Spot[]) => i.kind === 'use' 
 export function shopScreen(host: ShopHost) {
   let v: Visit | null = null, tab: 'buy' | 'sell' = 'buy', picked = 0, count = 1, told = '', fresh = true;
   const cmds = make('div', 'cmds'), side = make('div', 'side'), body = make('div', 'body');
-  host.root.append(make('div', 'box', make('div', 'left', cmds, side), body)); host.root.hidden = true;
+  host.root.append(make('div', 'box', make('div', 'left', cmds, side), body, cross(() => leave(), 'Leave'))); host.root.hidden = true;
   const button = (key: string, cls: string, fn: () => void, ...kids: (Node | string)[]) => { const b = make('button', cls, ...kids); b.type = 'button'; b.onclick = fn; b.dataset.k = key; return b; };
   const span = (cls: string, text: string) => make('span', cls, text);
   const rows = () => tab === 'buy' ? v!.goods : [...v!.self.bag].map(([id]) => v!.self.item(id)!).filter(i => i && resale(i) > 0).sort((a, b) => a.id - b.id).map(item => ({ item, price: resale(item) }));
@@ -34,7 +35,7 @@ export function shopScreen(host: ShopHost) {
 
   function draw(focus?: string) {
     if (!v) return; const q = v, me = q.self, top = body.querySelector('.list')?.scrollTop ?? 0, list = rows(), g = list.find(r => r.item.id === picked), size = me.limit('spaces'), weight = me.limit('weight'); if (!g) picked = 0;
-    cmds.replaceChildren(button('buy', tab === 'buy' ? 'on' : '', () => go('buy'), 'Buy'), ...(q.sells ? [button('sell', tab === 'sell' ? 'on' : '', () => go('sell'), 'Sell')] : []), button('leave', '', leave, 'Leave'));
+    cmds.replaceChildren(button('buy', tab === 'buy' ? 'on' : '', () => go('buy'), 'Buy'), ...(q.sells ? [button('sell', tab === 'sell' ? 'on' : '', () => go('sell'), 'Sell')] : []), button('leave', 'out', leave, 'Leave'));
     side.replaceChildren(make('div', 'who', ...(q.look >= 0 ? [host.face(q.look)] : []), make('div', '', make('b', '', q.name || 'Shop'), span('money', `You have ${q.money()} ${q.coin}`), ...(size === undefined ? [] : [span('num', `Spaces ${me.filled}/${size}`)]), ...(weight === undefined ? [] : [span('num', `Weight ${me.load}/${weight}`)]))));
     const kids: Node[] = list.length ? [make('div', 'list one', ...list.map(r => { const b = button('i' + r.item.id, 'row' + (r === g ? ' on' : ''), () => { picked = r.item.id; count = 1; told = ''; draw('[data-k=deal]'); }, host.icon(r.item.icon), span('name', r.item.name), ...(tab === 'sell' ? [span('num', `×${me.bag.get(r.item.id)}`)] : []), span('num price', r.price ? `${r.price} ${q.coin}` : 'Free')); if (tab === 'buy' && !most(r)) b.classList.add('dear'); return b; }))] : [make('p', 'none', tab === 'buy' ? 'Nothing for sale.' : 'Nothing in the bag that anyone would buy.')];
     if (g) {

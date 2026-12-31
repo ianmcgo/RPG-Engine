@@ -5,6 +5,7 @@ import { Battle, Action, Beat, Due, HERO, ours } from './battle';
 import { lower, mark } from './effects';
 import { Monster, Scene, Skill, ELEMENT_NAMES } from './foes';
 import { backdrop } from './backdrop';
+import { cross } from './cross';
 import { clock } from './menu';
 
 /** One fight, as the game hands it over. */
@@ -32,7 +33,7 @@ const TALLEST = 72, SHRUNK = 64;
 
 /** The battle screen. Knows nothing about the editor, so exported games can use it too. */
 export function fightScreen(host: FightHost) {
-  const cv = make('canvas'), marks = make('div', 'foes'), scene = make('div', 'scene', cv, marks), who = make('div', 'who'), body = make('div', 'body'), panel = make('div', 'panel2', who, body);
+  const cv = make('canvas'), marks = make('div', 'foes'), scene = make('div', 'scene', cv, marks), who = make('div', 'who'), body = make('div', 'body'), shut = cross(() => { host.sound('step'); undo?.(); }, 'Back'), panel = make('div', 'panel2', who, body, shut);
   host.root.append(scene, panel); host.root.hidden = true;
   let bout: Bout | null = null, raf = 0, last = 0, back: HTMLCanvasElement | null = null, backKey = '', s = 4, hurry: (() => void) | null = null, undo: (() => void) | null = null, turn = 0;
   /** Whose turn it is to choose, what the ones before chose, and who may be picked for healing */
@@ -106,7 +107,8 @@ export function fightScreen(host: FightHost) {
 
   // ---- What the player can do
   let tap: ((i: number) => void) | null = null;
-  function list(kind: string, ...kids: Node[]) { body.className = 'body ' + kind; body.replaceChildren(...kids); body.scrollTop = 0; }
+  /** Lists that can be left without choosing get an X as well as their Back button. */
+  function list(kind: string, ...kids: Node[]) { shut.hidden = !kids.some(k => k.textContent === 'Back'); body.className = 'body ' + kind; body.replaceChildren(...kids); body.scrollTop = 0; }
   const uses = (id: number) => plans.slice(0, mine).filter(a => a?.do === 'item' && a.item.id === id).length;
   /** Notes what this one does, and goes on to the next, or starts the round. */
   function choose(a: Action) {

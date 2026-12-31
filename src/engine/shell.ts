@@ -12,6 +12,7 @@ import { Bus, setVolume, volume } from './audio';
 import { controls } from './input';
 import { full as fullScreen } from './settings';
 import { paintOn } from './colors';
+import { cross } from './cross';
 
 /** What the play screen needs from the page around it: the editor, or an exported game. */
 export interface ShellHost {
@@ -42,6 +43,7 @@ export function gameShell(host: ShellHost) {
   const vol = $('volume'), volBtn = $('volBtn');
   function volumes(on: boolean) { if (on) for (const r of vol.querySelectorAll('input')) r.value = String(volume[r.name as Bus]); vol.hidden = !on; volBtn.setAttribute('aria-expanded', String(on)); }
   volBtn.onclick = () => volumes(!!vol.hidden); addEventListener('pointerdown', e => { if (!vol.hidden && !(e.target as HTMLElement).closest?.('#volume,#volBtn')) volumes(false); });
+  vol.append(make('div', 'head', make('b', '', 'Loudness'), cross(() => volumes(false))));
   for (const [b, t] of [['music', 'Music'], ['sound', 'Sounds']] as [Bus, string][]) { const r = make('input'); r.type = 'range'; r.name = b; r.min = '0'; r.max = '10'; r.value = String(volume[b]); r.oninput = () => { setVolume(b, Number(r.value)); if (b === 'sound') sound('blip'); }; vol.append(make('label', '', t, r)); }
 
   // ---- Talking and choosing

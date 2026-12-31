@@ -29,11 +29,11 @@ export function tidyColors(d: unknown): Colors | undefined {
 }
 
 const parts = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
-const mix = (a: string, b: string, much: number) => { const q = parts(b); return '#' + parts(a).map((v, i) => Math.round(v + (q[i] - v) * much).toString(16).padStart(2, '0')).join(''); };
-const light = (c: string) => { const [r, g, b] = parts(c).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+export const mix = (a: string, b: string, much: number) => { const q = parts(b); return '#' + parts(a).map((v, i) => Math.round(v + (q[i] - v) * much).toString(16).padStart(2, '0')).join(''); };
+export const light = (c: string) => { const [r, g, b] = parts(c).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
 /** How well one color can be read on another, from 1 to 21. Writing wants 4.5, or 3 when it is large. */
 export const contrast = (a: string, b: string) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
-const clearest = (on: string, ...from: string[]) => from.reduce((a, b) => contrast(b, on) > contrast(a, on) ? b : a);
+export const clearest = (on: string, ...from: string[]) => from.reduce((a, b) => contrast(b, on) > contrast(a, on) ? b : a);
 /** Every shade that style.css uses, worked out from the five that a person picks. */
 export function shades(c: Paint): Record<string, string> {
   if (same(c, USUAL)) return {};
