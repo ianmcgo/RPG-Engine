@@ -32,6 +32,7 @@ Build first, then run a test from this folder, such as `node test/story.test.mjs
 - `spots` in the project: where equipment is worn (`Spot` in `src/engine/items.ts`). Items and saved games hold a spot's id, never its name. Set in `src/editor/spots.ts`
 - `src/editor/panels.ts`: where the tools and the panel sit around the map, their size and the lock. Kept in the browser, not in the project
 - `odds` on a map's `wild`: how likely each random battle group is, in the order of `groups`, null for an even part of the rest. `shares` in `src/engine/foes.ts` works out the real chances for both the editor and the game
+- `coins`, `often` and `loot` on a monster: what it leaves behind, each with a chance out of 100. `prizes` on a map's `wild` (in the order of `groups`) and `prize` on a Battle step hold the same for a whole group. Rolled in `spoils` in `src/engine/battle.ts`, set in `src/editor/drops.ts`
 - `src/editor/`: the map, event, item, monster and plugin editors
 - `src/engine/`: the game itself
 - `src/engine/input.ts`: changed keys and controllers, which reach the game as its usual keys. `src/engine/settings.ts` is the menu page for them

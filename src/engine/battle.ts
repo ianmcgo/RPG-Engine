@@ -1,6 +1,6 @@
 import type { Self, Item } from './items';
 import { Effect, Touched, Lays, listed, lower } from './effects';
-import { Monster, Skill, CROWD } from './foes';
+import { Drops, Monster, Skill, CROWD } from './foes';
 
 export type Result = 'won' | 'lost' | 'ran';
 /** `at`: a monster to hit, or for healing and items the place in the party of whoever gets it. */
@@ -14,7 +14,7 @@ export const ours = (i: number) => -1 - i;
 export interface Hit { to: number; n: number; good?: boolean; crit?: boolean; weak?: boolean; guarded?: boolean; miss?: boolean; /** What came over them, or `Cured` */ effect?: string }
 /** One thing that happens, with how everyone is doing right after it, so a screen can show a whole round at its own pace. */
 export interface Beat { text: string; kind: 'hit' | 'magic' | 'heal' | 'guard' | 'ready' | 'run' | 'fail' | 'effect'; by: number; element: Skill['element']; hits: Hit[]; /** The party's, in order */ hp: number[]; mp: number[]; foes: number[]; ready: boolean[]; /** Effect ids, the party's and the monsters' */ ails: number[][]; foeAils: number[][] }
-export interface Spoils { xp: number; coins: number; items: number[] }
+export interface Spoils { xp: number; coins: number; /** Item ids, and how many */ items: [number, number][] }
 type Tell = (b: Pick<Beat, 'text' | 'kind' | 'by'> & Partial<Beat>) => void;
 
 /** Attack counts for less the more of it is met by defense, but a blow never does nothing. */
@@ -154,5 +154,10 @@ export class Battle {
     const on = alone || at.length > 1 ? '' : this.us[at[0]].name;
     beat({ text: (s ? `${f.name} uses ${s.name}${on && ` on ${on}`}.` : big ? `${f.name} strikes ${on ? `${on} ` : ''}with all it has!` : `${f.name} attacks${on && ` ${on}`}.`) + this.tale(hits, woke) + this.none(s, hits), kind: s?.kind === 'magic' ? 'magic' : 'hit', by: i, element: s?.element ?? '', hits });
   }
-  spoils(): Spoils { return { xp: this.foes.reduce((n, f) => n + f.m.xp, 0), coins: this.foes.reduce((n, f) => n + f.m.coins, 0), items: this.foes.filter(f => f.m.drop && this.roll() * 100 < f.m.chance).map(f => f.m.drop) }; }
+  /** What winning brings. Each monster gets rolls of its own, and `prize`, for the group as a whole, gets one. */
+  spoils(prize?: Drops): Spoils {
+    const items = new Map<number, number>(), luck = (odds: number) => this.roll() * 100 < odds; let coins = 0;
+    for (const d of [...this.foes.map(f => f.m), ...(prize ? [prize] : [])]) { if (d.coins && luck(d.often)) coins += d.coins; for (const l of d.loot) if (luck(l.odds)) items.set(l.item, (items.get(l.item) ?? 0) + l.n); }
+    return { xp: this.foes.reduce((n, f) => n + f.m.xp, 0), coins, items: [...items] };
+  }
 }

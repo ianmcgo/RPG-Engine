@@ -139,13 +139,13 @@ export const starterSkills = (): Skill[] => [
   newSkill(16, 'Dust', { about: 'For monsters. Straight in the eyes.', kind: 'hit', power: 60, mp: 0, level: 0, effect: 3, odds: 60 }),
 ];
 export const starterMonsters = (): Monster[] => [
-  newMonster(1, 'Slime', { art: pic('Slime'), hp: 18, attack: 7, defense: 3, speed: 3, xp: 7, coins: 3, drop: 3, chance: 15, weak: 'fire' }),
+  newMonster(1, 'Slime', { art: pic('Slime'), hp: 18, attack: 7, defense: 3, speed: 3, xp: 7, coins: 3, loot: [{ item: 3, n: 1, odds: 15 }], weak: 'fire' }),
   newMonster(2, 'Bat', { art: pic('Bat'), hp: 14, attack: 8, defense: 2, speed: 8, xp: 8, coins: 3, weak: 'bolt', skills: [7] }),
-  newMonster(3, 'Mushroom', { art: pic('Mushroom'), hp: 26, attack: 7, defense: 6, speed: 2, xp: 12, coins: 5, drop: 1, chance: 20, weak: 'fire', skills: [8] }),
-  newMonster(4, 'Boar', { art: pic('Boar'), hp: 38, attack: 11, defense: 5, speed: 5, xp: 22, coins: 8, drop: 3, chance: 30, weak: 'ice', heavy: true }),
-  newMonster(5, 'Ghost', { art: pic('Ghost'), hp: 34, attack: 11, defense: 14, speed: 7, xp: 28, coins: 12, drop: 2, chance: 20, weak: 'fire', skills: [9, 13] }),
-  newMonster(6, 'Skeleton', { art: pic('Skeleton'), hp: 48, attack: 15, defense: 8, speed: 6, xp: 38, coins: 16, drop: 1, chance: 25, weak: 'holy', skills: [16], safe: [1] }),
-  newMonster(7, 'Golem', { art: pic('Golem'), hp: 120, attack: 20, defense: 26, speed: 2, xp: 80, coins: 40, drop: 9, chance: 10, weak: 'bolt', heavy: true, safe: [1, 3] }),
+  newMonster(3, 'Mushroom', { art: pic('Mushroom'), hp: 26, attack: 7, defense: 6, speed: 2, xp: 12, coins: 5, loot: [{ item: 1, n: 1, odds: 20 }], weak: 'fire', skills: [8] }),
+  newMonster(4, 'Boar', { art: pic('Boar'), hp: 38, attack: 11, defense: 5, speed: 5, xp: 22, coins: 8, loot: [{ item: 3, n: 1, odds: 30 }], weak: 'ice', heavy: true }),
+  newMonster(5, 'Ghost', { art: pic('Ghost'), hp: 34, attack: 11, defense: 14, speed: 7, xp: 28, coins: 12, loot: [{ item: 2, n: 1, odds: 20 }], weak: 'fire', skills: [9, 13] }),
+  newMonster(6, 'Skeleton', { art: pic('Skeleton'), hp: 48, attack: 15, defense: 8, speed: 6, xp: 38, coins: 16, loot: [{ item: 1, n: 1, odds: 25 }], weak: 'holy', skills: [16], safe: [1] }),
+  newMonster(7, 'Golem', { art: pic('Golem'), hp: 120, attack: 20, defense: 26, speed: 2, xp: 80, coins: 40, loot: [{ item: 9, n: 1, odds: 10 }], weak: 'bolt', heavy: true, safe: [1, 3] }),
   newMonster(8, 'Dragon', { art: pic('Dragon'), hp: 230, attack: 30, defense: 20, speed: 9, xp: 400, coins: 200, weak: 'ice', heavy: true, skills: [10, 7], safe: [1, 2] }),
-  newMonster(9, 'The Duck', { art: pic('Duck'), hp: 82, attack: 14, defense: 8, speed: 6, xp: 120, coins: 60, drop: 9, chance: 100, weak: 'bolt', heavy: true, skills: [7], safe: [2] }),
+  newMonster(9, 'The Duck', { art: pic('Duck'), hp: 82, attack: 14, defense: 8, speed: 6, xp: 120, coins: 60, loot: [{ item: 9, n: 1, odds: 100 }], weak: 'bolt', heavy: true, skills: [7], safe: [2] }),
 ];
