@@ -1,0 +1,55 @@
+// What monsters and groups leave behind: the rolls, older projects, the boxes on a phone, saving, and what a won fight gives.
+import { chromium } from 'playwright-core';
+import { build } from 'esbuild';
+import assert from 'node:assert';
+import fs from 'node:fs';
+fs.mkdirSync('/tmp/shots', { recursive: true });
+const lib = async stdin => import('data:text/javascript;base64,' + Buffer.from((await build({ stdin: { contents: stdin, resolveDir: process.cwd() }, bundle: true, format: 'esm', write: false })).outputFiles[0].text).toString('base64'));
+const { Battle, Self, newMonster, tidyMonsters, tidyWild, starterItems, starterKit } = await lib(`export { Battle } from './src/engine/battle'; export { Self } from './src/engine/items'; export { newMonster, tidyMonsters, tidyWild } from './src/engine/foes'; export { starterItems, starterKit } from './src/starter/items';`);
+
+// ---- The rolls
+const loot = (item, odds, n = 1) => ({ item, n, odds }), fight = (list, roll) => new Battle(new Self(starterItems(), starterKit(), []), list, [], true, roll);
+const foe = newMonster(1, 'A', { xp: 5, coins: 10, often: 25, loot: [loot(1, 10), loot(2, 50, 3)] }), prize = { coins: 100, often: 5, loot: [loot(9, 0.5)] };
+assert.deepEqual(fight([foe, foe], () => 0).spoils(prize), { xp: 10, coins: 120, items: [[1, 2], [2, 6], [9, 1]] }); assert.deepEqual(fight([foe, foe], () => .999).spoils(prize), { xp: 10, coins: 0, items: [] });
+{ const N = 40000, b = fight([foe], Math.random); let paid = 0, extra = 0, one = 0, three = 0, rare = 0; for (let i = 0; i < N; i++) { const s = b.spoils(prize), has = new Map(s.items); if (s.coins % 100) paid++; if (s.coins >= 100) extra++; if (has.has(1)) one++; if (has.has(2)) { three++; assert.equal(has.get(2), 3); } if (has.has(9)) rare++; }
+  for (const [got, want] of [[paid, 25], [extra, 5], [one, 10], [three, 50], [rare, .5]]) assert.ok(Math.abs(got / N * 100 - want) < Math.max(.3, want * .1), `${got / N * 100}% for ${want}%`); }
+{ const b = fight([newMonster(1, 'A', { coins: 4, often: 0, loot: [loot(1, 0), loot(2, 100)] })], () => 0); assert.deepEqual(b.spoils(), { xp: 8, coins: 0, items: [[2, 1]] }, '0% is never, 100% always'); }
+
+// ---- Projects from before, and nonsense
+const old = tidyMonsters([{ id: 1, name: 'Old', coins: 7, drop: 3, chance: 15 }, { id: 2, name: 'Bare', coins: 2, drop: 0, chance: 10 }]); assert.deepEqual([old[0].coins, old[0].often, old[0].loot], [7, 100, [loot(3, 15)]]); assert.deepEqual([old[1].often, old[1].loot], [100, []]); assert.ok(!('drop' in old[0]));
+assert.deepEqual(tidyMonsters([{ id: 1, often: 12.34, loot: [loot(1, 400, 500), { item: 'x' }, null, loot(2, -3, 0)] }])[0].loot, [loot(1, 100, 99), loot(2, 0, 1)]);
+assert.deepEqual(tidyWild({ groups: [[1], [2]], prizes: [null, { coins: 5, often: 50, loot: [] }] }).prizes, [null, { coins: 5, often: 50, loot: [] }]); assert.ok(!('prizes' in tidyWild({ groups: [[1]] })));
+
+// ---- The boxes, on a phone
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome' }), errors = [], c = await b.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, acceptDownloads: true }), g = await c.newPage(); g.on('pageerror', e => errors.push(e.message));
+await g.goto('file://' + process.cwd() + '/dist/index.html'); await g.waitForFunction(() => window.debug?.p); await g.waitForTimeout(400); await g.evaluate(() => window.debug.use(window.debug.blankProject(20, 14))); await g.waitForTimeout(200);
+const slime = () => g.evaluate(() => { const { coins, often, loot } = window.debug.p.monsters[0]; return { coins, often, loot }; }), wild = () => g.evaluate(() => window.debug.m.wild), fits = async () => assert.ok(await g.evaluate(() => document.getElementById('dlg').scrollWidth <= document.getElementById('dlg').clientWidth), 'fits the phone'), adds = '[aria-label="Add an item to leave behind"]';
+await g.click('#project'); await g.click('text=Edit monsters'); await g.click('.sheet .item:has-text("Slime")'); const first = await slime(); assert.equal(first.loot.length, 1); await g.locator('table.odds').scrollIntoViewIfNeeded(); await g.screenshot({ path: '/tmp/shots/p-table.png' });
+await g.fill('[aria-label="Chance of coins, in percent"]', '40'); await g.fill('[aria-label="Coins"]', '12'); await g.selectOption(adds, { label: 'Potion' }); await g.fill('[aria-label="How many of Potion"]', '2'); await g.fill('[aria-label="Chance of Potion, in percent"]', '7.5');
+assert.deepEqual(await slime(), { coins: 12, often: 40, loot: [first.loot[0], loot(1, 7.5, 2)] }); await g.locator(".drops").scrollIntoViewIfNeeded(); await g.screenshot({ path: "/tmp/shots/p-drops.png" }); await fits();
+await g.locator('.loot [aria-label^="Take out"]').nth(0).click(); assert.deepEqual((await slime()).loot, [loot(1, 7.5, 2)]); await g.click('.sheet >> text=Done'); await g.click('.sheet >> text=Back');
+await g.click('[aria-label="Edit First map"]'); for (const [i, n] of ['Slime', 'Bat'].entries()) { await g.click('button:has-text("Add a group")'); await g.locator('.pack').nth(i).locator('[aria-label="Add a monster"]').selectOption({ label: n }); }
+assert.ok(!('prizes' in await wild())); const two = g.locator('.pack').nth(1); await two.locator('summary').click(); await two.locator('[aria-label="Coins"]').fill('50'); await two.locator('[aria-label="Chance of coins, in percent"]').fill('20'); await two.locator(adds).selectOption({ label: 'Bread' }); await two.locator('[aria-label="Chance of Bread, in percent"]').fill('5');
+const bread = await g.evaluate(() => window.debug.p.items.find(i => i.name === 'Bread').id), want = { coins: 50, often: 20, loot: [loot(bread, 5)] }; assert.deepEqual((await wild()).prizes, [null, want]); assert.equal(await two.locator('summary').textContent(), 'Extra for beating the group: 50 coins 20%, Bread 5%'); await two.scrollIntoViewIfNeeded(); await g.waitForTimeout(250); await fits(); await g.screenshot({ path: '/tmp/shots/p-group-drops.png' });
+await g.locator('[aria-label="Remove this group"]').first().click(); assert.deepEqual((await wild()).prizes, [want], 'stays with its own group'); await g.click('.sheet .go >> text=Done');
+await g.click('#undo'); assert.deepEqual((await wild()).prizes, [null, want]); await g.click('#redo'); assert.deepEqual((await wild()).prizes, [want]);
+
+// ---- Kept in the file
+await g.click('#project'); const [dl] = await Promise.all([g.waitForEvent('download'), g.click('text=Save to file')]); await dl.saveAs('/tmp/drops.json'); await g.evaluate(() => window.debug.use(window.debug.blankProject(5, 5))); await g.setInputFiles('#open', '/tmp/drops.json'); await g.waitForFunction(() => window.debug.m.w === 20); assert.deepEqual((await wild()).prizes, [want]); assert.deepEqual((await slime()).loot, [loot(1, 7.5, 2)]);
+if (await g.locator('dialog[open]').count()) await g.keyboard.press('Escape');
+
+// ---- In the game: a random battle, and a Battle step
+await g.evaluate(() => { const p = window.debug.p, w = window.debug.m.wild, slime = p.monsters[0], bat = p.monsters[1]; Object.assign(slime, { coins: 12, often: 100, loot: [{ item: 1, n: 2, odds: 100 }, { item: 999, n: 1, odds: 100 }] }); Object.assign(bat, { coins: 30, often: 0, loot: [] }); w.every = 1; w.prizes[0].often = 100; w.prizes[0].loot[0].odds = 100; });
+await g.click('#play'); await g.waitForFunction(() => window.game?.running); const bag = () => g.evaluate(b => [window.game.numbers.get('coins') ?? 0, window.game.self.count(1), window.game.self.count(b)], bread);
+const win = async () => { await g.waitForSelector('#battle .cmds', { timeout: 20000 }); await g.evaluate(() => { const b = window.game.fighting.battle; b.foes.forEach(f => { f.hp = 0; }); b.result = 'won'; b.foes[0].hp = 1; b.result = null; window.game.self.hp = 999; }); await g.tap('#battle .cmds button'); await g.locator('#battle .foes button').first().tap().catch(() => {}); while (!await g.locator('#battle .won').count()) { await g.waitForTimeout(100); if (await g.locator('#battle .cmds button').count()) { await g.evaluate(() => { window.game.fighting.battle.foes[0].hp &&= 1; window.game.self.hp = 999; }); await g.tap('#battle .cmds button').catch(() => {}); } } const t = await g.locator('#battle .body').textContent(); await g.screenshot({ path: '/tmp/shots/p-won-drops.png' }); await g.tap('#battle >> text=Carry on'); await g.waitForFunction(() => !window.game.fighting && !window.game.current); return t; };
+let [coins, potions, breads] = await bag(); await g.evaluate(() => { for (let i = 0; i < 9 && !window.game.now; i++) window.game.prowl(); }); let t = await win(); assert.match(t, /50 coins/, t); assert.match(t, /Found Bread\./); assert.deepEqual(await bag(), [coins + 50, potions, breads + 1], 'the bat’s coins stay away at 0%');
+await g.evaluate(b => window.game.trial({ id: -1, name: 'T', look: -1, x: 0, y: 0, dir: 'down', wander: false, trigger: 'act', when: [], steps: [{ do: 'battle', foes: [1], prize: { coins: 5, often: 100, loot: [{ item: b, n: 1, odds: 100 }] }, run: true, lose: 'on', win: [], lost: [] }] }), bread); t = await win(); assert.match(t, /17 coins/); assert.match(t, /Found Potion ×2 and Bread\./); assert.deepEqual(await bag(), [coins + 67, potions + 2, breads + 2]);
+await g.click('#stop');
+
+// ---- In a Battle step, on a computer, and an item that is deleted
+const d = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); d.on('pageerror', e => errors.push(e.message)); await d.goto('file://' + process.cwd() + '/dist/index.html'); await d.waitForFunction(() => window.debug?.p); await d.waitForTimeout(400);
+await d.evaluate(() => { const D = window.debug, p = D.blankProject(20, 14); p.maps[0].events.push({ id: 1, name: 'Boss', look: 1001, x: 5, y: 5, dir: 'down', wander: false, trigger: 'touch', when: [], steps: [{ do: 'battle', foes: [1], run: true, lose: 'over', win: [], lost: [] }] }); D.use(p); });
+await d.click('[data-t=people]'); await d.mouse.click(...await d.evaluate(() => { const d = window.debug, r = document.getElementById('map').getBoundingClientRect(), k = devicePixelRatio; return [r.left + (5.5 * d.cell - d.cam.x) / k, r.top + (5.5 * d.cell - d.cam.y) / k]; }));
+const step = d.locator('[data-do=battle]'), kept = () => d.evaluate(() => window.debug.m.events[0].steps[0].prize); await step.locator('summary').click(); await step.locator('[aria-label="Coins"]').fill('25'); await step.locator(adds).selectOption({ label: 'Potion' }); await step.locator('[aria-label="Chance of Potion, in percent"]').fill('30'); assert.deepEqual(await kept(), { coins: 25, often: 100, loot: [loot(1, 30)] }); await step.scrollIntoViewIfNeeded(); await d.screenshot({ path: '/tmp/shots/d-step-drops.png' });
+await d.click('#project'); await d.click('text=Edit items'); await d.click('.sheet button:has-text("Bread")'); await d.click('.sheet .bad >> text=Remove'); assert.deepEqual(await d.evaluate(() => window.debug.p.monsters[0].loot), [], 'a deleted item is no longer left behind');
+await b.close(); assert.deepEqual(errors, []); console.log('drops ok');

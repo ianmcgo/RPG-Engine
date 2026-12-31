@@ -10,7 +10,7 @@ export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : 
 export interface Option { text: string; steps: Step[] }
 
 /** How the editor shows one value of a step. */
-export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'song' | 'sound' | 'goods' | 'friend' | 'effect' | 'film' | 'spot' | 'class';
+export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'song' | 'sound' | 'goods' | 'friend' | 'effect' | 'film' | 'spot' | 'class' | 'drops';
 export interface Field { key: string; kind: FieldKind; label: string; /** What sort of file this is about */ media?: Media; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** And so can everyone at once, as -1. For a class, -1 lets the player choose. */ all?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean; /** The same for a plugin's field, as plain data: other fields, and what each has to be */ when?: Record<string, string[]> }
 /** Whether a field matters with what is chosen in the others */
 export const wanted = (f: Field, s: Step) => (!f.only || f.only(s)) && Object.entries(f.when ?? {}).every(([k, list]) => list.includes(String(s[k])));
@@ -28,7 +28,7 @@ export interface Play {
   /** Changes how much the bag holds. Gives back what to tell the player, or nothing if that changed nothing. */
   stretch(what: 'spaces' | 'weight', op: string, n: number): string;
   /** Runs a fight and says how it went. With `over`, losing ends the game instead. */
-  fight(foes: number[], canRun: boolean, over: boolean): Generator<Wait, 'won' | 'lost' | 'ran', void>;
+  fight(foes: number[], canRun: boolean, over: boolean, /** `Drops` for beating all of them */ prize?: unknown): Generator<Wait, 'won' | 'lost' | 'ran', void>;
   /** Opens a shop until the player leaves, and says how many things were bought. `percent` is how its prices compare to the usual ones. */
   shop(goods: number[], sells: boolean, percent: number): Generator<Wait, number, void>;
   /** Opens the save screen until the player leaves it. */
@@ -172,10 +172,10 @@ export const STEPS: Record<string, StepDef> = {
   },
   battle: {
     label: 'Battle', words: 'fight monster enemy boss encounter combat attack',
-    fields: [{ key: 'foes', kind: 'foes', label: 'Against' }, { key: 'run', kind: 'pick', label: 'Running away', from: [[true, 'The player can run'], [false, 'No running away']] }, { key: 'lose', kind: 'pick', label: 'If the player loses', from: [['over', 'Losing is game over'], ['on', 'Losing carries on, with 1 HP']] }, { key: 'song', kind: 'song', label: 'Music', from: [['', 'The usual battle music']] }, { key: 'win', kind: 'steps', label: 'After winning' }, { key: 'lost', kind: 'steps', label: 'After losing', only: s => s.lose === 'on' }],
+    fields: [{ key: 'foes', kind: 'foes', label: 'Against' }, { key: 'prize', kind: 'drops', label: 'Extra for beating the group' }, { key: 'run', kind: 'pick', label: 'Running away', from: [[true, 'The player can run'], [false, 'No running away']] }, { key: 'lose', kind: 'pick', label: 'If the player loses', from: [['over', 'Losing is game over'], ['on', 'Losing carries on, with 1 HP']] }, { key: 'song', kind: 'song', label: 'Music', from: [['', 'The usual battle music']] }, { key: 'win', kind: 'steps', label: 'After winning' }, { key: 'lost', kind: 'steps', label: 'After losing', only: s => s.lose === 'on' }],
     make: () => ({ do: 'battle', foes: [], run: true, lose: 'over', win: [], lost: [] }),
     // Running away ends the event, so nothing after the fight happens as if it was won.
-    *run(s, g, all) { g.fightSong(s.song ? String(s.song) : null); const how = yield* g.fight((s.foes ?? []) as number[], String(s.run) !== 'false', s.lose !== 'on'); return how === 'ran' ? 'stop' : yield* all(list(how === 'won' ? s.win : s.lost)); },
+    *run(s, g, all) { g.fightSong(s.song ? String(s.song) : null); const how = yield* g.fight((s.foes ?? []) as number[], String(s.run) !== 'false', s.lose !== 'on', s.prize); return how === 'ran' ? 'stop' : yield* all(list(how === 'won' ? s.win : s.lost)); },
   },
   party: {
     label: 'Party', words: 'join leave member friend companion team ally recruit',

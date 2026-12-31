@@ -1,7 +1,8 @@
 import type { Project, GameMap, GameEvent, Hero, Trigger } from '../engine/project';
 import { STEPS, OPS, wanted, Step, Cond, Field, Option } from '../engine/steps';
 import { LOOKS } from '../starter/art';
-import { BEAST } from '../engine/foes';
+import { BEAST, Drops } from '../engine/foes';
+import { groupDrops } from './drops';
 import type { Film, Media } from '../engine/films';
 import { namesOf } from './variables';
 import { el, iconButton } from './dom';
@@ -124,6 +125,7 @@ export function eventEditor(host: Host) {
       case 'look': return [looks(Number(s[f.key]), n => { change(() => put(n)); again(); }), host.pics.row(Number(s[f.key]), n => change(() => put(n)), () => again())];
       case 'item': return [itemBox(Number(s[f.key]), put, () => again(s))];
       case 'foes': return [host.group((s[f.key] ?? []) as number[], put, () => again(s))];
+      case 'drops': return [groupDrops(host, () => s[f.key] as Drops | undefined, put, merge)];
       case 'skill': return [skillBox(Number(s[f.key]), put, () => again(s))];
       case 'spot': { const list = host.p().spots, now = list.find(q => q.id === s[f.key]); return [picker([['all', 'All their armor'], ...list.filter(q => q.kind === 'armor' || q === now).map((q): [string, string] => [q.id, q.name]), ...(now || s[f.key] === 'all' ? [] : [[String(s[f.key]), 'Deleted spot'] as [string, string]])], s[f.key], v => change(() => put(v)), f.label)]; }
       case 'friend': return f.hero ? [el('label', {}, f.label, friendBox(Number(s[f.key] ?? 0), put, () => again(s), true, f.all))] : [friendBox(Number(s[f.key]), put, () => again(s))];

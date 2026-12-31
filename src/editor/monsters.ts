@@ -6,6 +6,7 @@ import { MONSTER_NAMES } from '../starter/monsters';
 import { loadImage } from '../engine/render';
 import { clearGround } from '../engine/pics';
 import { el, iconButton } from './dom';
+import { dropBox, groupDrops } from './drops';
 import type { EffectScreens } from './effects';
 
 export interface MonsterHost { p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; pic(m: Monster): HTMLCanvasElement; back(): void; /** Decodes a picture before it is used */ ready(m: Monster): Promise<void>; /** Closes the settings, to mark on the map where monsters turn up */ mark(): void; /** Plays one fight, straight from the editor */ fight(foes: number[]): void; say(s: string): void; effects: EffectScreens }
@@ -57,7 +58,7 @@ export function monsterScreens(host: MonsterHost) {
   function detail(id: number, done: () => void, fresh = false) {
     const get = () => P().monsters.find(q => q.id === id), m = get(); if (!m) { done(); return; } const key = `foe${id}`, set = (fn: (m: Monster) => void, k?: string) => host.edit(() => { const q = get(); if (q) fn(q); }, k && key + k);
     const again = () => { const t = dlg.scrollTop; detail(id, done); dlg.scrollTop = t; }, est = el('div', {}, odds(m)), fresher = () => est.replaceChildren(odds(get()!));
-    const num = (label: string, k: 'hp' | 'attack' | 'defense' | 'speed' | 'xp' | 'coins' | 'chance', max = 9999) => number(label, m[k], k === 'hp' ? 1 : 0, max, n => set(q => { q[k] = n; }, k), key + k, fresher);
+    const num = (label: string, k: 'hp' | 'attack' | 'defense' | 'speed' | 'xp', max = 9999) => number(label, m[k], k === 'hp' ? 1 : 0, max, n => set(q => { q[k] = n; }, k), key + k, fresher);
     const name = text('Name', m.name, v => { const q = get(); if (q) q.name = v.trim() || 'Monster'; }, key + 'n', { id: 'mname' }), heavy = el('input', { type: 'checkbox', checked: m.heavy }); heavy.onchange = () => set(q => { q.heavy = heavy.checked; });
     sheet(el('h2', { textContent: fresh ? 'New monster' : m.name }), name,
       el('div', { className: 'beasts' }, ...MONSTER_NAMES.map((n, k) => el('button', { type: 'button', title: n, 'aria-label': n, 'aria-pressed': !m.image && k === m.art, onclick: () => { set(q => { q.art = k; delete q.image; }); again(); } }, portrait(host.pic({ ...m, art: k, image: undefined })))),
@@ -66,8 +67,7 @@ export function monsterScreens(host: MonsterHost) {
       el('h3', { textContent: 'In a fight' }), choice('Weak to', elements('Nothing'), m.weak, v => set(q => { q.weak = v as Element; })), el('label', { className: 'check' }, heavy, 'Gets ready for big blows'), el('p', { className: 'help flat', textContent: 'It shows a turn ahead when a big blow is coming, so the player can guard.' }),
       el('h3', { textContent: 'Skills it uses' }), el('div', { className: 'chips' }, ...P().skills.map(s => chip(m.skills.includes(s.id), s.name, () => { set(q => { q.skills = q.skills.includes(s.id) ? q.skills.filter(i => i !== s.id) : [...q.skills, s.id]; }); again(); }, gives(s)))),
       ...host.effects.several('Never gets', m.safe ?? [], ids => { const q = get(); if (q) { if (ids.length) q.safe = ids; else delete q.safe; } }, again),
-      el('h3', { textContent: 'When it is beaten' }), el('div', { className: 'row nums' }, num('Experience', 'xp', 99999), num('Coins', 'coins', 99999)),
-      el('div', { className: 'row' }, choice('Leaves behind', [['0', 'Nothing'], ...P().items.map(i => [String(i.id), i.name] as [string, string])], String(m.drop), v => { set(q => { q.drop = Number(v); }); again(); }), ...(m.drop ? [num('How often, %', 'chance', 100)] : [])),
+      el('h3', { textContent: 'When it is beaten' }), el('div', { className: 'row nums' }, num('Experience', 'xp', 99999)), dropBox(host, get, () => { /* a monster always has some */ }, key + 'd'),
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = P(); p.monsters = p.monsters.filter(q => q.id !== id); }); done(); } }), el('button', { type: 'button', className: 'soft', textContent: 'Try a fight', onclick: () => host.fight([id]) }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: done })));
     if (fresh) { const i = dlg.querySelector<HTMLInputElement>('#mname')!; i.focus(); i.select(); }
   }
@@ -116,8 +116,8 @@ export function monsterScreens(host: MonsterHost) {
     const paint = () => {
       const w = m.wild ?? { every: 20, groups: [] }, marked = m.zone.reduce((n, v) => n + v, 0);
       box.replaceChildren(el('h2', { textContent: 'Monsters here' }), ...(w.groups.length ? [] : [el('p', { className: 'help flat', textContent: 'Add a group, and it can turn up while the player walks around on this map.' })]),
-        ...w.groups.map((g, i) => el('div', { className: 'answer top pack' }, el('div', { className: 'stack' }, group(g, ids => { have().groups[i] = ids; }, paint), chance(i)), iconButton('Remove this group', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', () => { host.edit(() => { const w = have(); w.groups.splice(i, 1); w.odds?.splice(i, 1); if (!w.odds?.some(o => o !== null)) delete w.odds; }); paint(); }))), ...(w.groups.length ? [sum] : []),
-        el('button', { type: 'button', className: 'soft', textContent: 'Add a group', onclick: () => { host.edit(() => { const w = have(); w.groups.push([]); w.odds?.push(null); }); paint(); } }),
+        ...w.groups.map((g, i) => el('div', { className: 'answer top pack' }, el('div', { className: 'stack' }, group(g, ids => { have().groups[i] = ids; }, paint), chance(i), groupDrops(host, () => m.wild?.prizes?.[i] ?? undefined, d => { const w = have(); w.prizes = w.groups.map((_, k) => k === i ? d : w.prizes?.[k] ?? null); }, `prize${m.id}.${i}`)), iconButton('Remove this group', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', () => { host.edit(() => { const w = have(); w.groups.splice(i, 1); w.odds?.splice(i, 1); w.prizes?.splice(i, 1); if (!w.prizes?.some(Boolean)) delete w.prizes; if (!w.odds?.some(o => o !== null)) delete w.odds; }); paint(); }))), ...(w.groups.length ? [sum] : []),
+        el('button', { type: 'button', className: 'soft', textContent: 'Add a group', onclick: () => { host.edit(() => { const w = have(); w.groups.push([]); w.odds?.push(null); w.prizes?.push(null); }); paint(); } }),
         ...(w.groups.length ? [el('div', { className: 'when' }, el('span', { textContent: `Where: ${marked ? `only on ${marked} marked ${marked === 1 ? 'square' : 'squares'}` : 'anywhere on this map'}` }), el('button', { type: 'button', className: 'soft', textContent: 'Mark where on the map', onclick: host.mark }))] : []),
         el('div', { className: 'row' }, ...(w.groups.length ? [number('Steps between fights, about', w.every, 1, 999, n => { have().every = n; }, 'wild' + m.id)] : []), choice('Battle background', SCENES.map(s => [s, PLACES[s]]), w.scene ?? 'auto', v => host.edit(() => { have().scene = v as Scene; }))));
       tally();

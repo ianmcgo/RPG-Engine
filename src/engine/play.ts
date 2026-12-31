@@ -7,7 +7,7 @@ import { Item, Self } from './items';
 import { PARTY, Party, PackedParty } from './party';
 import { Battle, Result } from './battle';
 import { listed, lower } from './effects';
-import { BEAST, Scene, draw, shares } from './foes';
+import { BEAST, Scene, draw, shares, tidyDrops } from './foes';
 import type { Bout } from './fight';
 import type { Visit } from './shop';
 import { PLACES, Place, Reel, Showing } from './films';
@@ -180,7 +180,7 @@ export class Game implements Play {
   private prowl() {
     const { zone, w } = this.map; if (!zone[this.hero.y * w + this.hero.x] && zone.some(v => v)) return;
     const wild = this.map.wild; if (!wild || this.ghost) return; const chances = shares(wild, this.p.monsters); if (!chances.some(c => c > 0) || --this.steps > 0) return;
-    this.pace(); this.begin(this.stand('trial', { name: 'Monsters', steps: [{ do: 'battle', foes: wild.groups[draw(chances, Math.random())], run: true, lose: 'over', win: [], lost: [] }] }));
+    this.pace(); const i = draw(chances, Math.random()); this.begin(this.stand('trial', { name: 'Monsters', steps: [{ do: 'battle', foes: wild.groups[i], prize: wild.prizes?.[i], run: true, lose: 'over', win: [], lost: [] }] }));
   }
   private touch(x: number, y: number, trigger: Trigger = 'touch') { const a = this.people.find(q => q.there && q.ev!.trigger === trigger && q.x === x && q.y === y); if (a) this.begin(a); return !!a; }
   private all = function* (this: Game, steps: Step[]): Run {
@@ -346,7 +346,7 @@ export class Game implements Play {
     const s = this.map.wild?.scene; if (s && s !== 'auto') return s;
     const v = this.map.ground[this.hero.y * this.map.w + this.hero.x], t = this.sets.get(setOf(v)), n = tileOf(v); return t?.image !== 'starter' ? 'field' : n === 11 || n === 12 ? 'cave' : n === 10 ? 'room' : 'field';
   }
-  *fight(ids: number[], canRun: boolean, over: boolean): Generator<Wait, Result, void> {
+  *fight(ids: number[], canRun: boolean, over: boolean, /** For beating all of them */ prize?: unknown): Generator<Wait, Result, void> {
     const foes = ids.map(id => this.p.monsters.find(m => m.id === id)).filter(m => !!m); if (!foes.length) { this.note('Skipped a battle without monsters'); return 'won'; }
     if (!this.hooks.battle) return 'won';
     this.held = []; this.self.look = this.hero.look; this.hooks.music?.(this.nextFight ?? this.p.music.battle); this.nextFight = null; this.hooks.sound?.('hit'); this.shake(0.3); this.fade(true); yield { until: () => !this.fading };
@@ -354,9 +354,9 @@ export class Game implements Play {
     const bout: Bout = {
       battle: start(), scene: this.setting, floor: v ? floor : null, over, close: () => { this.fighting = null; }, retry: () => { this.party.unpack(before, had); this.party.full(); return start(); },
       reward: () => {
-        const w = bout.battle.spoils(), out: string[] = [], purse = this.purse(); this.party.rise(); const still = this.party.all.filter(q => q.state.length), ups = this.party.gain(w.xp); if (w.coins) this.setNumber(purse, (this.numbers.get(purse) ?? 0) + w.coins);
+        const w = bout.battle.spoils(prize ? tidyDrops(prize) : undefined), out: string[] = [], purse = this.purse(); this.party.rise(); const still = this.party.all.filter(q => q.state.length), ups = this.party.gain(w.xp); if (w.coins) this.setNumber(purse, (this.numbers.get(purse) ?? 0) + w.coins);
         const got = [w.xp && `${w.xp} experience`, w.coins && `${w.coins} ${purse}`].filter(Boolean).join(' and '); if (got) out.push(`Got ${got}.`);
-        for (const id of w.items) { const i = this.self.item(id); if (i) { this.self.give(id, 1); out.push(`Found ${i.name}.`); } }
+        const found = w.items.flatMap(([id, n]) => { const i = this.self.item(id); if (!i) return []; this.self.give(id, n); return [i.name + (n > 1 ? ` ×${n}` : '')]; }); if (found.length) out.push(`Found ${listed(found)}.`);
         out.push(...ups, ...still.map(q => `${this.party.all.length > 1 ? `${q.name} is` : 'You are'} still ${listed(q.state.map(lower))}.`)); this.appear(); return out;
       },
     };
