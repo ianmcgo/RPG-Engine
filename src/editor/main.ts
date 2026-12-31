@@ -40,6 +40,7 @@ import { shareSheet } from './share';
 import { debugPanel } from './debug';
 import { filmScreens } from './films';
 import { picScreens, lookAgain } from './pics';
+import { drawScreens } from './draw';
 import { store } from './store';
 import { panels } from './panels';
 import { updater, settingsSheet } from './updates';
@@ -113,13 +114,13 @@ const pictures: string[] = [], picture = (url: string) => { const n = pictures.i
 /** Small settings (characters, tilesets, name) are undone by keeping a copy from before and after. */
 function edit(fn: () => void, merge = '') {
   // Pictures stay out of the copies and leave a number behind, because they are long.
-  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, spots: p.spots, friends: p.friends, trail: p.trail, grows: p.grows, eight: p.eight, colors: p.colors, bag: p.bag, skills: p.skills, effects: p.effects, classes: p.classes, vars: p.vars, menu: p.menu, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), films: p.films.map(f => ({ ...f, data: picture(f.data) })), pics: p.pics.map(f => ({ ...f, data: picture(f.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music, saves: q.saves })), tilesets: p.tilesets.map(t => ({ ...t, image: '' })) });
+  const snap = () => JSON.stringify({ name: p.name, hero: p.hero, items: p.items, spots: p.spots, friends: p.friends, trail: p.trail, grows: p.grows, eight: p.eight, colors: p.colors, bag: p.bag, skills: p.skills, effects: p.effects, classes: p.classes, vars: p.vars, menu: p.menu, title: p.title.image ? { ...p.title, image: picture(p.title.image) } : p.title, music: p.music, clips: p.clips.map(c => ({ ...c, data: picture(c.data) })), films: p.films.map(f => ({ ...f, data: picture(f.data) })), pics: p.pics.map(f => ({ ...f, data: picture(f.data) })), monsters: p.monsters.map(q => q.image ? { ...q, image: picture(q.image) } : q), maps: p.maps.map(q => ({ id: q.id, name: q.name, events: q.events, wild: q.wild, music: q.music, saves: q.saves })), tilesets: p.tilesets.map(t => ({ ...t, image: '', ...(t.drawn ? { drawn: picture(t.drawn) } : {}) })) });
   const images = new Map(p.tilesets.map(t => [t.id, t.image]));
   const before = snap(); fn(); p.tilesets.forEach(t => images.set(t.id, t.image)); let after = snap();
   if (before === after) return;
   art.beasts(p); art.gallery(p);
   const back = (s: string) => {
-    const d = JSON.parse(s); d.tilesets.forEach((t: Tileset) => { t.image = images.get(t.id)!; });
+    const d = JSON.parse(s); d.tilesets.forEach((t: Omit<Tileset, 'drawn'> & { drawn?: number | string }) => { t.image = images.get(t.id)!; if (typeof t.drawn === 'number') t.drawn = pictures[t.drawn]; });
     p.name = d.name; p.menu = d.menu; p.hero = d.hero; p.items = d.items; p.spots = d.spots; p.friends = d.friends; if (d.trail === false) p.trail = false; else delete p.trail; if (d.grows === false) p.grows = false; else delete p.grows; if (d.eight) p.eight = true; else delete p.eight; if (d.colors) p.colors = d.colors; else delete p.colors; if (d.bag) p.bag = d.bag; else delete p.bag; p.skills = d.skills; p.effects = d.effects; p.classes = d.classes; p.vars = d.vars; p.title = d.title.image === undefined ? d.title : { ...d.title, image: pictures[d.title.image] }; p.monsters = d.monsters.map((q: { image?: number }) => q.image === undefined ? q : { ...q, image: pictures[q.image] }); art.beasts(p); p.tilesets = d.tilesets; for (const q of d.maps) { const mine = p.maps.find(o => o.id === q.id); if (mine) { mine.name = q.name; mine.events = q.events; if (q.wild) mine.wild = q.wild; else delete mine.wild; if (q.saves) mine.saves = true; else delete mine.saves; if (q.music === undefined) delete mine.music; else mine.music = q.music; } }
     p.music = d.music; p.clips = d.clips.map((c: { data: number }) => ({ ...c, data: pictures[c.data] })); p.films = d.films.map((f: { data: number }) => ({ ...f, data: pictures[f.data] })); p.pics = d.pics.map((f: { data: number }) => ({ ...f, data: pictures[f.data] })); art.gallery(p);
     chosen = chosen && ('id' in chosen ? m.events.find(c => c.id === (chosen as GameEvent).id) ?? null : p.hero); art.joins(p); mend(); view.refresh(); drawAll();
@@ -510,13 +511,27 @@ pal.addEventListener('pointerup', e => {
 // ---- Events -------------------------------------------------------------------------------------
 type Spot = { map: number; x: number; y: number };
 const itemIcon = (n: number) => art.icon(n), face = (look: number) => art.face(look);
-const pics = picScreens({ p: () => p, dlg, raw: q => art.raw(q), edit, together, ready: list => art.decode(list), face, say });
+const draw = drawScreens({ p: () => p, dlg, art, edit, together, say, back: () => projectSheet(), repaint, addSet,
+  newFoe: () => { const id = monsters.add(); monsters.detail(id, monsters.list, true); draw.fresh(['monster'], { id, done: () => monsters.detail(id, monsters.list) }); },
+  picked: t => { const j = stamp.join && p.tilesets.find(q => q.id === stamp.join)?.join, s = j && j.from === t.id ? { c: j.c, r: j.r, w: joinSize(j)[0], h: joinSize(j)[1] } : !stamp.join && !stamp.clip && stamp.set === t.id ? stamp : null; return s ? [t.margin + s.c * (t.tw + t.gap), t.margin + s.r * (t.th + t.gap), s.w * (t.tw + t.gap) - t.gap, s.h * (t.th + t.gap) - t.gap] : undefined; } });
+/** Gives a tileset other pixels. Maps keep their tiles, because every tile stays in its place. */
+function repaint(id: number, img: HTMLCanvasElement, rows: number) {
+  const t = p.tilesets.find(q => q.id === id); if (!t) return; const url = img.toDataURL('image/png'), starter = t.image === 'starter';
+  const put = (s: { image: string; drawn?: string; rows: number; img?: HTMLCanvasElement }) => {
+    const q = p.tilesets.find(o => o.id === id); if (!q) return; q.image = s.image; q.rows = s.rows; if (s.drawn) q.drawn = s.drawn; else delete q.drawn;
+    art.repaint(p, q, s.img); art.joins(p); for (const o of familyOf(p, q)) { clearCache.delete(o); blankCache.delete(o); } mend(); view.refresh(); drawAll();
+  }, was = { image: t.image, drawn: t.drawn, rows: t.rows, img: starter && !t.drawn ? undefined : art.sheets.get(id) }, now = { image: starter ? 'starter' : url, drawn: starter ? url : undefined, rows, img };
+  finishStroke(); put(now); did({ undo: () => put(was), redo: () => put(now) }); say(`${t.name} is changed on every map.`);
+}
+async function addSet(q: Omit<Tileset, 'id'>) { finishStroke(); const t = { ...q, id: newSet() }; await art.add(t); edit(() => { p.tilesets.push(t); }); view.refresh(); current = t.id; stamp = { set: t.id, c: 0, r: 0, w: 1, h: 1 }; if (!dlg.open) setTool('paint'); drawAll(); say(`${t.name} is ready to paint with.`); }
+$('pixels').onclick = () => { finishStroke(); draw.tiles(tileset(), () => {}); }; $('blank').onclick = () => draw.fresh(['tiles'], { name: 'My tiles' });
+const pics = picScreens({ draw, p: () => p, dlg, raw: q => art.raw(q), edit, together, ready: list => art.decode(list), face, say });
 const effects = effectScreens({ p: () => p, dlg, edit, back: () => projectSheet() });
 const classes = classScreens({ p: () => p, dlg, edit, back: () => projectSheet(), close: () => close() });
 const items = itemScreens({ classes, pics, steps: itemSteps, effects, p: () => p, dlg, edit, icon: itemIcon, back: () => projectSheet(), redraw: () => drawPerson() });
 const friends = friendScreens({ p: () => p, dlg, edit, back: () => projectSheet(), face, pics, kit: items.kit });
 const beast = (id: number, size = 44) => { const q = p.monsters.find(o => o.id === id); return q ? portrait(art.pic(q), size) : el('span'); };
-const monsters = monsterScreens({ mark: markZone, effects, p: () => p, dlg, edit, pic: q => art.pic(q), back: () => projectSheet(), say, ready: q => art.beasts({ ...p, monsters: [...p.monsters, q] }), fight: tryFight, steps: foeSteps });
+const monsters = monsterScreens({ draw, mark: markZone, effects, p: () => p, dlg, edit, pic: q => art.pic(q), back: () => projectSheet(), say, ready: q => art.beasts({ ...p, monsters: [...p.monsters, q] }), fight: tryFight, steps: foeSteps });
 const events = eventEditor({
   foeEvents: id => { monsters.detail(id, () => { close(); drawPerson(); }, false, true); dlg.showModal(); monsters.toEvents(); },
   beast, group: (ids, put, redraw) => monsters.group(ids, put, redraw, () => { const id = monsters.add(); edit(() => put([...ids, id])); monsters.detail(id, () => { close(); drawPerson(); }, true); dlg.showModal(); }),
@@ -723,6 +738,7 @@ function projectSheet() {
     el('p', { className: 'help flat', textContent: 'Eight directions instead of four. Hold two arrow keys, or use the corners of the direction buttons. Walls still block: nobody slips between two that touch at a corner.' }),
     el('h2', { textContent: 'Music and sounds' }), el('p', { className: 'help flat', textContent: 'What plays on the title screen, in battles and at the end, and files of your own.' }), el('button', { className: 'soft', textContent: 'Edit music and sounds', onclick: music.sheet }),
     el('h2', { textContent: 'Your pictures' }), el('p', { className: 'help flat', textContent: p.pics.length ? `${p.pics.length === 1 ? 'One picture' : `${p.pics.length} pictures`} for people, items and things on maps.` : 'Uploaded for people, items and things on maps.' }), el('button', { className: 'soft', textContent: 'Edit your pictures', onclick: () => pics.sheet(projectSheet) }),
+    el('h2', { textContent: 'Pixel editor' }), el('p', { className: 'help flat', textContent: 'Change monsters, walking people, tiles and your own pictures pixel by pixel, or draw new ones.' }), el('button', { className: 'soft', textContent: 'Open the pixel editor', onclick: () => draw.hub() }),
     el('h2', { textContent: 'Images, GIFs and videos' }), el('p', { className: 'help flat', textContent: p.films.length ? `${p.films.slice(0, 6).map(f => f.name).join(', ')}${p.films.length > 6 ? ` and ${p.films.length - 6} more` : ''}.` : 'Your own files, for events to show.' }), el('button', { className: 'soft', textContent: 'Edit images, GIFs and videos', onclick: films.sheet }),
     el('h2', { textContent: 'Items' }), el('p', { className: 'help flat', textContent: p.items.length ? `${p.items.slice(0, 6).map(i => i.name).join(', ')}${p.items.length > 6 ? ` and ${p.items.length - 6} more` : ''}. What the player starts with is in the Events tool, on the player.` : 'Potions, swords, keys and anything else the player can carry.' }), el('button', { className: 'soft', textContent: 'Edit items', onclick: items.list }),
     el('h2', { textContent: 'Bag' }), el('p', { className: 'help flat', textContent: bagLine(p) }), el('button', { className: 'soft', textContent: 'Edit bag', onclick: () => { bagSheet({ p: () => p, dlg, edit, icon: itemIcon, back: projectSheet }); dlg.scrollTop = 0; } }),
@@ -806,7 +822,7 @@ $('play').onclick = () => { if (p.title.always) showTitle(); else play(); }; $('
 $('layer').append(...(['auto', ...LAYERS] as const).map(l => el('option', { value: l, textContent: LAYER_NAMES[l] })), el('option', { value: 'zone', textContent: 'Random battles' }));
 $<HTMLSelectElement>('layer').onchange = e => { const v = (e.target as HTMLSelectElement).value; if (v === 'zone') { markZone(); return; } wanted = v as Layer | 'auto'; view.focus = wanted === 'auto' ? null : wanted; view.refresh(); dirty = true; };
 $('settings').innerHTML = icon('M4 7h9M17 7h3M15 5a2 2 0 100 4 2 2 0 000-4M4 17h3M11 17h9M9 15a2 2 0 100 4 2 2 0 000-4');
-$('drop').innerHTML = icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', 20); $('undo').innerHTML = icon('M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2'); $('redo').innerHTML = icon('M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2');
+$('pixels').innerHTML = icon('M4 20h4L19 9l-4-4L4 16zM13 7l4 4', 20); $('drop').innerHTML = icon('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', 20); $('undo').innerHTML = icon('M9 7L4 12l5 5M4 12h11a5 5 0 010 10h-2'); $('redo').innerHTML = icon('M15 7l5 5-5 5M20 12H9a5 5 0 000 10h2');
 $('undo').onclick = () => step(past, future, 'undo'); $('redo').onclick = () => step(future, past, 'redo');
 $('tools').append(...TOOLS.map(([t, name, d]) => { const b = el('button', { 'data-t': t, onclick: () => setTool(t) }); b.innerHTML = icon(d); b.append(name); return b; }));
 $<HTMLSelectElement>('sets').onchange = e => { current = +(e.target as HTMLSelectElement).value; stamp = firstTile(); drawPal(); };

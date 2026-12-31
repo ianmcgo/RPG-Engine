@@ -314,3 +314,22 @@ dialog>.shut{position:sticky;top:10px;margin:10px 10px 0 0;place-self:start end;
 .happening>:is(#speech,#choices){left:auto;transform:none;right:calc(50% - min(450px,50%) + 12px);bottom:14px;width:calc((min(900px,100%) - 34px)*.5652);min-height:206px;align-content:start}
 @media(max-width:700px){.happening>:is(#speech,#choices){right:10px;bottom:12px;width:calc(100% - 20px);min-height:188px}}
 @media(max-height:520px){.happening>:is(#speech,#choices){right:calc(50% - min(450px,50%) + 10px);bottom:6px;width:calc((min(900px,100%) - 30px)*.5652);min-height:150px}}
+/* The pixel editor (src/editor/pixels.ts) covers the whole screen. */
+dialog.pixels{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border-radius:0;overflow:hidden}
+.pix{position:relative;height:100%;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+.pixhead{display:flex;align-items:center;gap:4px;padding:6px 8px 6px 14px;border-bottom:1px solid var(--line)}.pixhead b{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pixhead .shut{margin-left:6px}
+.stage{position:relative;overflow:hidden;background:#120d1f}.stage>canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none}
+.pixhint{position:absolute;left:10px;bottom:10px;margin:0;max-width:calc(100% - 80px);padding:6px 12px;border-radius:8px;background:rgba(18,13,31,.86);color:#f4f0ff;font-size:14px;pointer-events:none}.pixhint:empty{display:none}
+.peek{position:absolute;top:10px;right:10px;padding:0;border:2px solid #f4f0ff;border-radius:8px;overflow:hidden;line-height:0}.peek canvas{width:72px;height:72px}
+.pixzoom{position:absolute;right:10px;bottom:10px;display:grid;gap:6px}.pixzoom button{width:44px;padding:0;background:rgba(18,13,31,.82);color:#f4f0ff;font-size:22px}
+.pixside{display:grid;gap:8px;padding:6px 0 10px;border-top:1px solid var(--line);align-content:start}
+.pixtools{display:flex;gap:2px;padding:0 8px}.pixtools button{flex:1;padding:4px 0;display:grid;justify-items:center;align-content:center;gap:1px;font-size:12px;font-weight:600;color:var(--soft);min-height:50px;white-space:nowrap}.pixtools button[aria-pressed=true]{background:var(--pick);color:var(--ink)}
+.pixmore{display:flex;gap:6px;align-items:center;min-height:44px;padding:0 10px;overflow-x:auto;scrollbar-width:none}.pixmore>*{flex:none}.pixmore span{font-size:14px;color:var(--soft)}
+.pixcolors{display:flex;gap:8px;padding:0 0 0 10px}.now{display:flex;flex:none;gap:2px;align-items:center}.now input[type=color]{width:56px;height:52px;padding:4px}.now .icon{width:38px}
+.allcolors{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;padding:2px 10px 2px 2px}.swatches{flex:none;display:grid;grid-template-rows:repeat(2,34px);grid-auto-flow:column;grid-auto-columns:34px;gap:4px}.swatches:empty{display:none}
+.swatch{min-height:0;height:34px;width:34px;padding:0;border-radius:6px;background:var(--c);border:1px solid var(--line)}.swatch[aria-pressed=true]{border:3px solid var(--ink);box-shadow:inset 0 0 0 2px var(--panel)}
+.pixask{position:absolute;inset:0;z-index:3;display:grid;place-items:center;padding:16px;background:rgba(18,13,31,.6)}.pixask>div{display:grid;gap:14px;width:min(420px,100%);padding:18px;border-radius:14px;background:var(--panel)}.pixask p{margin:0}.pixask .bad:empty{display:none}
+@media(max-width:699px){.peek canvas{width:56px;height:56px}}
+@media(min-width:700px){.pix{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 292px}.pixhead{grid-column:1/3}.pixside{border:0;border-left:1px solid var(--line);overflow:auto;padding-top:10px;gap:14px}.pixtools{display:grid;grid-template-columns:repeat(3,1fr)}.pixtools button{font-size:13px;min-height:56px}.pixmore{flex-wrap:wrap}.pixcolors{display:grid;padding:0 10px}.allcolors{display:grid;padding:2px;overflow:visible}.swatches{grid-template:none/repeat(auto-fill,34px);grid-auto-flow:row;grid-auto-rows:34px}}
+/* What can be drawn on, in one place */
+.artlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}.artlist button{display:grid;justify-items:center;align-content:space-between;gap:6px;padding:8px 6px;border:1px solid var(--line);background:var(--field);font-size:14px;font-weight:600;overflow-wrap:anywhere}.artlist canvas,.artlist .shot{width:56px;height:56px;object-fit:contain;image-rendering:pixelated}

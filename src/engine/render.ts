@@ -28,12 +28,23 @@ export class Art {
   people = painted(drawPeople()); icons = painted(drawIcons());
   async add(t: Tileset) {
     if (t.image === 'starter') {
-      const base = painted(drawTiles()), film = Array.from({ length: WAVES.frames }, (_, k) => { if (!k) return base; const c = canvas(base.width, base.height), x = c.getContext('2d')!; x.drawImage(base, 0, 0); x.drawImage(painted(drawWaves(k)), 0, 0); return c; });
-      // The corner of that block holds lily pads and a rock, not water.
-      this.sheets.set(t.id, base); this.films.set(t.id, { sheets: film, ms: WAVES.ms, back: true, has: n => { const c = n % t.cols - WAVES.c, r = Math.floor(n / t.cols) - WAVES.r; return c >= 0 && c < WAVES.w && r >= 0 && r < (c < 3 ? 3 : 2); } }); return;
+      let own: Surface | undefined; if (t.drawn) try { const i = await loadImage(t.drawn); own = canvas(i.naturalWidth, i.naturalHeight); own.getContext('2d')!.drawImage(i, 0, 0); } catch { /* the usual tiles show */ }
+      this.starter(t, own); return;
     }
     const i = await loadImage(t.image), c = canvas(i.naturalWidth, i.naturalHeight);
     c.getContext('2d')!.drawImage(i, 0, 0); this.sheets.set(t.id, c);
+  }
+  /** Other pixels for a tileset that is already there. The edges cut from it are made again by the next `joins`. */
+  repaint(p: Project, t: Tileset, img: Surface | undefined) { if (t.image === 'starter') this.starter(t, img); else this.sheets.set(t.id, img!); for (const q of p.tilesets) if (q.join?.from === t.id) this.made.delete(q.id); }
+  /** What was changed in the starter tiles, by position in the sheet */
+  private edits = new Map<number, [number, number][]>();
+  private touch<T extends Surface>(id: number, c: T): T { const list = this.edits.get(id); if (!list?.length) return c; const x = c.getContext('2d')!, d = x.getImageData(0, 0, c.width, c.height), px = new Uint32Array(d.data.buffer); for (const [i, v] of list) px[i] = v; x.putImageData(d, 0, 0); return c; }
+  private starter(t: Tileset, own?: Surface) {
+      const base = painted(drawTiles()); this.edits.delete(t.id);
+      if (own && own.width === base.width && own.height === base.height) { const get = (c: Surface) => new Uint32Array(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.buffer), a = get(base), b = get(own), list: [number, number][] = []; b.forEach((v, i) => { if (v !== a[i]) list.push([i, v]); }); this.edits.set(t.id, list); }
+      const film = Array.from({ length: WAVES.frames }, (_, k) => { if (!k) return base; const c = canvas(base.width, base.height), x = c.getContext('2d')!; x.drawImage(base, 0, 0); x.drawImage(painted(drawWaves(k)), 0, 0); return c; }).map(c => this.touch(t.id, c));
+      // The corner of that block holds lily pads and a rock, not water.
+      this.sheets.set(t.id, base); this.films.set(t.id, { sheets: film, ms: WAVES.ms, back: true, has: n => { const c = n % t.cols - WAVES.c, r = Math.floor(n / t.cols) - WAVES.r; return c >= 0 && c < WAVES.w && r >= 0 && r < (c < 3 ? 3 : 2); } });
   }
   private drawn = new Map<number, Surface>(); private own = new Map<string, Surface>(); private monsters = new Map<number, Monster>();
   /** A monster's picture: its own if it has one, or else a built-in one. */
@@ -41,11 +52,13 @@ export class Art {
   /** Decodes pictures of the person's own, and remembers which monster is which for `person`. */
   async beasts(p: Project) { this.monsters = new Map(p.monsters.map(m => [m.id, m])); await Promise.all(p.monsters.map(async m => { if (!m.image || this.own.has(m.image)) return; try { const i = await loadImage(m.image), c = canvas(i.naturalWidth, i.naturalHeight); c.getContext('2d')!.drawImage(i, 0, 0); this.own.set(m.image, c); } catch { /* the built-in picture shows instead */ } })); }
   // ---- The person's own pictures
-  private pics = new Map<number, Pic>(); /** By the file itself, so that undo finds them again */ private files = new Map<string, { img: Surface; box: Map<number, number[]> }>(); private small = new Map<string, Surface>();
+  private count = 0; private pics = new Map<number, Pic>(); /** By the file itself, so that undo finds them again */ private files = new Map<string, { img: Surface; box: Map<number, number[]>; /** Tells it from every other */ n: number }>(); private small = new Map<string, Surface>();
   /** Decodes them. Until that is done, or when it can't be, a built-in picture shows. */
-  async decode(list: Pic[]) { await Promise.all(list.map(async q => { const key = fileKey(q); if (this.files.has(key)) return; try { const i = await loadImage(q.data), c = canvas(i.naturalWidth, i.naturalHeight); const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(i, 0, 0); if (q.clear) { const d = x.getImageData(0, 0, c.width, c.height); if (clearGround(d, true)) x.putImageData(d, 0, 0); } this.files.set(key, { img: c, box: new Map() }); } catch { /* the built-in one shows */ } })); }
+  async decode(list: Pic[]) { await Promise.all(list.map(async q => { const key = fileKey(q); if (this.files.has(key)) return; try { const i = await loadImage(q.data), c = canvas(i.naturalWidth, i.naturalHeight); const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(i, 0, 0); if (q.clear) { const d = x.getImageData(0, 0, c.width, c.height); if (clearGround(d, true)) x.putImageData(d, 0, 0); } this.files.set(key, { img: c, box: new Map(), n: ++this.count }); } catch { /* the built-in one shows */ } })); }
   /** A copy of a picture's pixels, with the background it came with */
   async raw(q: Pic) { const o = { ...q, clear: false }; await this.decode([o]); const f = this.files.get(fileKey(o)); return f ? f.img.getContext('2d')!.getImageData(0, 0, f.img.width, f.img.height) : null; }
+  /** A picture as it shows, all of its file */
+  async whole(q: Pic) { await this.decode([q]); return this.files.get(fileKey(q))?.img; }
   /** Remembers which picture is which. */
   async gallery(p: Project) { this.pics = new Map(p.pics.map(q => [q.id, q])); await this.decode(p.pics); }
   /** Where in its file to cut a picture from. Empty edges are left out, so feet touch the ground. */
@@ -54,7 +67,7 @@ export class Art {
     let b = f.box.get(cols); if (!b) f.box.set(cols, b = filled(img.getContext('2d')!.getImageData(0, 0, img.width, img.height), w, h));
     // Sheets three across stand still in the middle one, and sheets four across in the first.
     const c = cols === 3 ? frame : cols === 4 ? [1, 0, 3][frame] : 0, r = q.walk ? Math.max(0, ['down', 'left', 'right', 'up'].indexOf(dir)) : 0;
-    return { q, img, x: c * w + b[0], y: r * h + b[1], w: b[2], h: b[3] };
+    return { q, img, n: f.n, x: c * w + b[0], y: r * h + b[1], w: b[2], h: b[3] };
   }
   /** How many squares it can stick out of its own */
   reach(look: number) { const s = this.part(look); return s ? Math.ceil(s.q.tall * Math.max(1, s.w / s.h)) : 0; }
@@ -63,7 +76,7 @@ export class Art {
     const s = this.part(look, dir, frame); if (!s) return false; const h = Math.max(1, Math.round(s.q.tall * cell)), w = Math.max(1, Math.round(h * s.w / s.h)), left = Math.round(x + (cell - w) / 2), top = Math.round(y + cell - cell / 16 - h) - (!s.q.walk && frame !== 1 ? Math.round(cell / 16) : 0);
     if (h >= s.h) { const was = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(s.img, s.x, s.y, s.w, s.h, left, top, w, h); ctx.imageSmoothingEnabled = was; return true; }
     // Making a picture smaller well takes a while, so each size is made once.
-    const key = [s.q.id, s.q.data.length, s.q.data.slice(-24), s.q.clear, s.x, s.y, w, h].join(); let c = this.small.get(key);
+    const key = [s.n, s.x, s.y, w, h].join(); let c = this.small.get(key);
     if (!c) { if (this.small.size > 400) this.small.clear(); c = canvas(w, h); const k = c.getContext('2d')!; k.imageSmoothingQuality = 'high'; k.drawImage(s.img, s.x, s.y, s.w, s.h, 0, 0, w, h); this.small.set(key, c); }
     ctx.drawImage(c, left, top); return true;
   }
@@ -82,9 +95,9 @@ export class Art {
       const src = t.join && p.tilesets.find(s => s.id === t.join!.from); if (!t.join || !src) continue;
       const j = t.join, own = src.image === 'starter', mv = own ? undefined : joinMove(src, j), key = JSON.stringify([j, mv]); if (this.sheets.has(t.id) && this.made.get(t.id) === key) continue;
       // The built-in edges are drawn without the grass behind them, so they sit on any ground.
-      const img = own ? painted(drawTiles(true)) : this.sheets.get(src.id); if (!img) continue;
+      const img = own ? this.touch(src.id, painted(drawTiles(true))) : this.sheets.get(src.id); if (!img) continue;
       const first = compose(img, src, j); this.sheets.set(t.id, first); this.made.set(t.id, key); this.films.delete(t.id);
-      if (own && j.c === WAVES.c && j.r === WAVES.r) this.films.set(t.id, { sheets: [first, ...[1, 2].map(k => compose(painted(drawWaves(k, true)), src, j))], ms: WAVES.ms, back: true, has: () => true });
+      if (own && j.c === WAVES.c && j.r === WAVES.r) this.films.set(t.id, { sheets: [first, ...[1, 2].map(k => compose(this.touch(src.id, painted(drawWaves(k, true))), src, j))], ms: WAVES.ms, back: true, has: () => true });
       if (mv) this.films.set(t.id, { sheets: [first, ...Array.from({ length: mv.frames - 1 }, (_, k) => compose(img, src, shifted(j, mv, k + 1, src.cols)))], ms: mv.ms, back: mv.back, has: () => true });
     }
   }

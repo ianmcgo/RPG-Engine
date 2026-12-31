@@ -2,12 +2,13 @@ import type { Project, GameEvent } from '../engine/project';
 import { OWN, Pic, TALL, boxed, clearGround } from '../engine/pics';
 import { loadImage } from '../engine/render';
 import { el, iconButton } from './dom';
+import type { DrawScreens } from './draw';
 
 export interface PicHost {
   p(): Project; dlg: HTMLDialogElement; edit(fn: () => void, merge?: string): void; /** Undone in one go */ together(fn: () => void): void;
   /** Decodes pictures before they are used */ ready(list: Pic[]): Promise<void>;
   /** A picture's own pixels, before its background is left out */ raw(q: Pic): Promise<Pixels | null>;
-  face(look: number): HTMLCanvasElement; say(s: string): void;
+  face(look: number): HTMLCanvasElement; say(s: string): void; draw: DrawScreens;
 }
 /** Bigger pictures are made smaller, or every save would be slow. */
 const MOST = 1024, HUGE = 60e6;
@@ -89,13 +90,15 @@ export function picScreens(host: PicHost) {
    * The person's own pictures, to go under the built-in ones. `value` is the look or icon now, and `none` what to call having no picture here.
    * `map`: it stands on the map, so how tall it is matters.
    */
-  function row(value: number, put: (n: number) => void, again: () => void, { tall = 1.5, map = true, none = '' } = {}) {
+  function row(value: number, put: (n: number) => void, again: () => void, { tall = 1.5, map = true, none = '', icon = false } = {}) {
     const p = host.p(), now = p.pics.find(q => OWN + q.id === value), told = el('p', { className: 'bad', role: 'status' }), set = (fn: (q: Pic) => void, merge = '') => host.edit(() => { const q = host.p().pics.find(o => o.id === now!.id); if (q) fn(q); }, merge);
     const box = el('div', { className: 'ownpics' }, el('div', { className: 'looks' },
       ...(none ? [el('button', { type: 'button', 'aria-pressed': !now, textContent: none, onclick: () => { put(0); again(); } })] : []),
       el('button', { type: 'button', className: 'add', textContent: p.pics.length ? 'Add your own' : 'Use your own picture', onclick: () => pick(tall, n => { put(n); again(); }, s => { told.textContent = s; }) }),
       ...p.pics.map(q => el('button', { type: 'button', title: q.name, 'aria-label': q.name, 'aria-pressed': q === now, onclick: () => { put(OWN + q.id); again(); } }, host.face(OWN + q.id))),
-      ...(p.pics.length ? [el('button', { type: 'button', textContent: 'Edit or delete', onclick: () => manage(again) })] : [])), told);
+      ...(p.pics.length ? [el('button', { type: 'button', textContent: 'Edit or delete', onclick: () => manage(again) })] : [])),
+      el('div', { className: 'row' }, ...(now || value >= 0 && !none ? [el('button', { type: 'button', className: 'soft', textContent: 'Edit pixels', onclick: () => icon ? host.draw.thing(value, put, again) : host.draw.look(value, put, again) })] : []),
+        el('button', { type: 'button', className: 'soft', textContent: 'Draw a new one', onclick: () => host.draw.fresh(icon || !map ? ['thing'] : tall > 1 ? ['person', 'thing'] : ['thing', 'person'], { put, done: again }) })), told);
     if (!now) return box;
     const kinds: [Pic['walk'], string][] = [[undefined, 'One picture'], [3, 'Walking, 3 across'], [4, 'Walking, 4 across']], size = el('input', { type: 'number', min: String(TALL[0]), max: String(TALL[1]), step: '0.25', value: String(now.tall), inputMode: 'decimal' });
     size.oninput = () => { const n = Number(size.value); if (n >= TALL[0] && n <= TALL[1]) set(q => { q.tall = n; }, 'pictall' + now.id); };
@@ -124,10 +127,11 @@ export function picScreens(host: PicHost) {
     const rows = p.pics.map(q => {
       const name = el('input', { type: 'text', value: q.name, maxLength: 40, 'aria-label': 'Name' }); name.oninput = () => host.edit(() => { const o = host.p().pics.find(o => o.id === q.id); if (o) o.name = name.value || 'Picture'; }, `pic${q.id}`);
       const n = uses(p, OWN + q.id), bin = iconButton(`Delete ${q.name}`, BIN, () => drop(q, bin, () => again(`${q.name} is gone. Undo brings it back.`)), 'icon bad');
-      return el('div', { className: 'picrow' }, host.face(OWN + q.id), el('div', {}, el('div', { className: 'song' }, name, bin), el('p', { className: 'help flat', textContent: n ? `Used in ${n === 1 ? 'one place' : `${n} places`}` : 'Not used' }), ground(q, () => again())));
+      return el('div', { className: 'picrow' }, host.face(OWN + q.id), el('div', {}, el('div', { className: 'song' }, name, iconButton(`Edit pixels of ${q.name}`, 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', () => host.draw.pic(q.id, () => again())), bin), el('p', { className: 'help flat', textContent: n ? `Used in ${n === 1 ? 'one place' : `${n} places`}` : 'Not used' }), ground(q, () => again())));
     });
     dlg.replaceChildren(el('div', { className: 'sheet' }, el('h2', { textContent: 'Your pictures' }), el('p', { className: 'help flat', textContent: 'Pictures you uploaded for people, items and things on maps. Deleting one takes it away everywhere.' }), out, ...rows,
       ...(rows.length ? [] : [el('p', { textContent: 'There are none yet.' })]), el('button', { type: 'button', className: 'soft', textContent: 'Add a picture', onclick: () => pick(1, () => again(), s => { out.className = 'bad'; out.textContent = s; }) }),
+      el('button', { type: 'button', className: 'soft', textContent: 'Draw a picture', onclick: () => host.draw.fresh(['thing', 'person'], { done: () => again() }) }),
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: back })))); dlg.scrollTop = 0;
   }
   /** From under a picker: in front of the map, or in place of the settings that are open */
