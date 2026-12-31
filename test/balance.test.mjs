@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 const out = '/tmp/balance.mjs';
-await build({ stdin: { contents: "export * from './src/engine/battle'; export * from './src/engine/items'; export * from './src/starter/items'; export * from './src/starter/monsters'; export { wren } from './src/starter/sample';", resolveDir: new URL('..', import.meta.url).pathname, loader: 'ts' }, bundle: true, format: 'esm', outfile: out });
-const { Battle, Self, starterItems, starterKit, starterMonsters, starterSkills, starterEffects, wren } = await import(pathToFileURL(out).href);
+await build({ stdin: { contents: "export * from './src/engine/battle'; export * from './src/engine/items'; export { starterClasses } from './src/engine/classes'; export * from './src/starter/items'; export * from './src/starter/monsters'; export { wren } from './src/starter/sample';", resolveDir: new URL('..', import.meta.url).pathname, loader: 'ts' }, bundle: true, format: 'esm', outfile: out });
+const { Battle, Self, starterItems, starterKit, starterMonsters, starterSkills, starterEffects, starterClasses, wren } = await import(pathToFileURL(out).href);
 let seed = 1; const roll = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
 const monsters = starterMonsters(), skills = starterSkills(), effects = starterEffects(), of = n => monsters.find(m => m.name === n);
 /** `smart` guards against big blows, uses skills on weak spots and heals. Otherwise it only attacks. */
@@ -14,7 +14,7 @@ function fight(names, level, smart, self) {
   while (!b.result && rounds < 200) {
     rounds++; const up = b.standing, at = up.reduce((a, i) => b.foes[i].hp < b.foes[a].hp ? i : a), f = b.foes[at]; let a = { do: 'attack', at };
     if (smart) {
-      const known = me.known.filter(s => s.mp <= me.mp), heal = known.find(s => s.kind === 'heal' && s.power), hot = known.filter(s => s.kind === 'magic' && s.power && (s.element === f.m.weak || f.m.defense > 10)).at(-1), hard = known.find(s => s.name === 'Power slash');
+      const known = me.known.filter(s => s.mp <= me.mp), heal = known.find(s => s.kind === 'heal' && s.power), hot = known.filter(s => s.kind === 'magic' && s.power && (s.element === f.m.weak || f.m.defense > 10 || me.job && me.amount(s) > me.stats().attack)).at(-1), hard = known.find(s => s.name === 'Power slash');
       if (up.some(i => b.foes[i].ready)) a = { do: 'guard' }; else if (me.hp < full * .4 && heal) a = { do: 'skill', skill: heal, at }; else if (me.hp < full * .4 && me.useful(me.item('Potion'))) a = { do: 'item', item: me.item('Potion') };
       else if (hot && f.hp > 10) a = { do: 'skill', skill: hot, at }; else if (hard && f.hp > 12) a = { do: 'skill', skill: hard, at };
     }
@@ -46,5 +46,8 @@ console.table([...small, ...Object.values(hard)].map(g => ({ fight: g.fight, lev
 for (const g of small) for (const k of ['two', 'four']) assert.ok(g[k].wins > .97, `${g.fight} should be safe for ${k}`);
 assert.ok(hard.duck2.old.wins > .7 && hard.duck2.two.wins < .5, 'two people no longer walk over the boss early'); assert.ok(hard.duck3.two.wins > .7 && hard.duck3.two.wins < .97 && hard.duck3.four.wins > .7); assert.ok(hard.duck4.two.wins > .95);
 assert.ok(hard.golem.two.wins > .9); assert.ok(hard.dragon10.two.wins < .5 && hard.dragon14.two.wins < .85 && hard.dragon18.two.wins > .85 && hard.dragon18.four.wins > .85, 'the dragon still bites');
+// The starter classes, alone: none of them makes the first fights unfair or the boss a walkover.
+const classes = starterClasses(skills, starterItems()), trade = classes.map(j => { const at = (names, level) => { let won = 0; for (let i = 0; i < 800; i++) won += fight(names, level, true, new Self(starterItems(), { ...starterKit(), level, job: j.id }, skills, undefined, undefined, classes)).won; return won / 800; }; return { class: j.name, slime: at(['Slime'], 1), bat: at(['Bat'], 1), slimes: at(['Slime', 'Slime'], 1), boar: at(['Boar'], 3), duck3: at(['The Duck'], 3), duck5: at(['The Duck'], 5), dragon14: at(['Dragon'], 14) }; });
+console.table(trade); for (const t of trade) { assert.ok(t.slime > .97 && t.bat > .95 && t.boar > .9, `${t.class} gets through the start`); assert.ok(t.duck5 > .6, `${t.class} can beat the boss`); }
 const plainFoe = new Battle([new Self(starterItems(), starterKit(), skills)], [of('Slime')], skills, true, roll, true); assert.equal(plainFoe.foes[0].hp, of('Slime').hp, 'nothing changes for one person');
 fs.rmSync(out); console.log('balance ok');

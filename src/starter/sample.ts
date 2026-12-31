@@ -1,5 +1,6 @@
 import { newRules } from '../engine/rules';
 import { newItem, newSpots } from '../engine/items';
+import { starterClasses } from '../engine/classes';
 import { newFriend } from '../engine/party';
 import { starterItems, starterKit } from './items';
 import { starterEffects, starterMonsters, starterSkills } from './monsters';
@@ -70,7 +71,7 @@ export const SAVE_POINT = pack(1, at(5, 6)), CHEST = pack(1, at(4, 6)), CHEST_OP
 
 export function blankProject(w: number, h: number, name = 'My RPG'): Project {
   const t = starterTileset(), tilesets = [t, ...starterJoins(2, t)];
-  return { name, tilesets, plugins: [], items: starterItems(), spots: newSpots(), monsters: starterMonsters(), skills: starterSkills(), effects: starterEffects(), vars: [], friends: [], title: newTitle(), menu: newRules(), music: newScore(), clips: [], films: [], pics: [], key: newKey(), maps: [{ ...newMap(1, 'First map', w, h, 'grass', tilesets), music: 'village' }], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
+  return { name, tilesets, plugins: [], items: starterItems(), spots: newSpots(), monsters: starterMonsters(), skills: starterSkills(), classes: starterClasses(starterSkills(), starterItems()), effects: starterEffects(), vars: [], friends: [], title: newTitle(), menu: newRules(), music: newScore(), clips: [], films: [], pics: [], key: newKey(), maps: [{ ...newMap(1, 'First map', w, h, 'grass', tilesets), music: 'village' }], hero: { name: 'Hero', look: 0, map: 1, x: w >> 1, y: h >> 1, dir: 'down', kit: starterKit() } };
 }
 
 /** A healer who can join in the wood. */
@@ -121,12 +122,14 @@ export function sampleProject(): Project {
         else: [say('The road is closed. Come back when you have 10 coins.')] }]),
     newEvent(4, 'Red house door', 7, 8, { trigger: 'touch', steps: [go(2, 5, 7, 'up')] }),
     newEvent(5, 'Blue house door', 19, 8, { trigger: 'touch', steps: [go(3, 4, 6, 'up')] }),
-    newEvent(6, 'Sign', 11, 8, { steps: [say('MOSSFORD\nPopulation: 4, and one duck under suspicion.')] }),
+    newEvent(6, 'Sign', 11, 8, { steps: [say('MOSSFORD\nPopulation: 5, and one duck under suspicion.')] }),
     newEvent(7, 'Road out', 13, 20, { trigger: 'touch', when: [on('Road is open')], steps: [go(4, 12, 1, 'down')] }),
   ];
   // Gareth is a different event once he has been paid, so he stays out of the way after the player leaves and comes back.
   m.events[2].when = [on('Road is open', false)];
-  m.events.push(person(8, 'Gareth', 4, 11, 19, [say('Lovely weather for not noticing things.')])); m.events[7].when = [on('Road is open')]; m.events[7].dir = 'left';
+  m.events.push(person(9, 'Dame Hild', 6, 5, 10, [say('Everybody in Mossford is good at something. Mostly at losing books.'), { do: 'ask', text: 'I can train you, if you like. It changes what you are good at, what you learn and what you can wear.', options: [
+    { text: 'Train me', steps: [{ do: 'class', who: 0, job: -1, keep: false, tell: true }] }, { text: 'Not now', steps: [say('I will be here. My knees insist on it.')] }] }]));
+  m.events.push(person(8, 'Gareth', 4, 11, 19, [say('Lovely weather for not noticing things.')])); m.events[8].when = [on('Road is open')]; m.events[8].dir = 'left';
 
   const inside = (id: number, name: string, w: number, h: number, back: [number, number]) => { const r = newMap(id, name, w, h, 'room', p.tilesets); r.events.push(newEvent(1, 'Way out', w >> 1, h - 1, { trigger: 'touch', steps: [go(1, back[0], back[1], 'down')] })); p.maps.push(r); return { r, ...tools(r) }; };
   const a = inside(2, 'Red house', 11, 9, [7, 9]);

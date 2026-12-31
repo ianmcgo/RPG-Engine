@@ -37,7 +37,7 @@ export function monsterScreens(host: MonsterHost) {
   /** What a fight with it is like, so its numbers mean something. */
   function odds(m: Monster) {
     const p = P(), levels = [...new Set([p.hero.kit.level, 5, 10, 20])].filter(l => l >= p.hero.kit.level).slice(0, 4);
-    return el('table', { className: 'odds' }, el('tr', {}, el('th', { textContent: 'Player level' }), el('th', { textContent: 'Hits to beat it' }), el('th', { textContent: 'Hits to beat the player' })), ...levels.map(level => { const t = new Self(p.items, { ...p.hero.kit, level }).stats(), hits = (hp: number, n: number) => n < .5 ? 'never' : String(Math.ceil(hp / Math.max(1, n))); return el('tr', {}, el('td', { textContent: String(level) }), el('td', { textContent: hits(m.hp, blow(t.attack, m.defense)) }), el('td', { textContent: hits(t.hp, blow(m.attack, t.defense)) })); }));
+    return el('table', { className: 'odds' }, el('tr', {}, el('th', { textContent: 'Player level' }), el('th', { textContent: 'Hits to beat it' }), el('th', { textContent: 'Hits to beat the player' })), ...levels.map(level => { const t = new Self(p.items, { ...p.hero.kit, level }, [], undefined, undefined, p.classes).stats(), hits = (hp: number, n: number) => n < .5 ? 'never' : String(Math.ceil(hp / Math.max(1, n))); return el('tr', {}, el('td', { textContent: String(level) }), el('td', { textContent: hits(m.hp, blow(t.attack, m.defense)) }), el('td', { textContent: hits(t.hp, blow(m.attack, t.defense)) })); }));
   }
   /** Cuts off the empty edge, so the feet touch the ground, and keeps big files small. */
   async function picture(id: number, done: () => void) {
@@ -75,7 +75,7 @@ export function monsterScreens(host: MonsterHost) {
   // ---- Skills
   function skills() {
     sheet(el('h2', { textContent: 'Skills' }), el('div', { className: 'kinds' }, ...P().skills.map(s => el('button', { type: 'button', className: 'soft', onclick: () => skill(s.id, skills) }, el('b', { textContent: s.name }), el('span', { textContent: gives(s) })))),
-      el('p', { className: 'help flat', textContent: 'The player learns a skill at its level, or from the Teach skill step. What party members learn is in Edit party. Monsters can use any of them, and need no MP.' }),
+      el('p', { className: 'help flat', textContent: 'The player learns a skill at its level, or from the Teach skill step. With a class, the player learns what is in Edit classes instead. What party members learn is in Edit party. Monsters can use any of them, and need no MP.' }),
       el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft', textContent: 'Back', onclick: host.back }), el('button', { type: 'button', className: 'go', textContent: 'New skill', onclick: () => skill(addSkill(), skills, true) })));
   }
   function addSkill() { const id = next(P().skills); host.edit(() => { P().skills.push(newSkill(id, 'New skill')); }); return id; }
@@ -89,7 +89,7 @@ export function monsterScreens(host: MonsterHost) {
       el('p', { className: 'help flat', textContent: `${s.kind === 'hit' ? 'Uses attack, and defense takes some off.' : s.kind === 'magic' ? 'Ignores attack and defense, and grows by a tenth each level.' : 'Grows by a tenth each level. The player can also use it from the menu.'} Level 0 means it is never learned by level. With 0 ${s.kind === 'heal' ? 'healing' : 'damage'} only its effect counts.` }),
       ...(s.kind === 'heal' ? [] : [choice('Element', elements('None'), s.element, v => set(q => { q.element = v as Element; }))]), el('label', { className: 'check' }, all, s.kind === 'heal' ? 'Heals the whole party' : 'Hits everyone on the other side'), ...(s.kind === 'heal' ? [el('label', { className: 'check' }, up, 'Gets someone back up who fell')] : []),
       host.effects.lays('Also makes them', get, key, again), ...(s.kind === 'heal' ? host.effects.cures('Cures', get, again) : []),
-      el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = P(); p.skills = p.skills.filter(q => q.id !== id); for (const m of p.monsters) m.skills = m.skills.filter(q => q !== id); }); done(); } }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: done })));
+      el('div', { className: 'end' }, el('button', { type: 'button', className: 'soft bad', textContent: 'Remove', onclick: () => { host.edit(() => { const p = P(); p.skills = p.skills.filter(q => q.id !== id); for (const m of p.monsters) m.skills = m.skills.filter(q => q !== id); for (const j of p.classes) j.learns = j.learns.filter(l => l[0] !== id); }); done(); } }), el('button', { type: 'button', className: 'go', textContent: 'Done', onclick: done })));
     if (fresh) { const i = dlg.querySelector<HTMLInputElement>('#sname')!; i.focus(); i.select(); }
   }
 

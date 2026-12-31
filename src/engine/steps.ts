@@ -3,15 +3,15 @@ import type { Media } from './films';
 
 /** What an event does, one step after another. Adding an entry to STEPS adds a step to the engine and to the editor. */
 export interface Step { do: string; [key: string]: unknown }
-export type Cond = { test: 'switch'; name: string; is: boolean } | { test: 'number'; name: string; op: Op; value: number | string } | { test: 'item'; item: number; count: number } | { test: 'party'; who: number; is: boolean } | { test: 'effect'; effect: number; is: boolean } | { test: 'first' };
+export type Cond = { test: 'switch'; name: string; is: boolean } | { test: 'number'; name: string; op: Op; value: number | string } | { test: 'item'; item: number; count: number } | { test: 'party'; who: number; is: boolean } | { test: 'effect'; effect: number; is: boolean } | { test: 'class'; who: number; /** 0 is no class */ job: number; is: boolean } | { test: 'first' };
 export type Op = '=' | '≠' | '>' | '≥' | '<' | '≤';
 export const OPS: Op[] = ['≥', '=', '≠', '>', '<', '≤'];
 export const compare = (a: number, op: Op, b: number) => op === '=' ? a === b : op === '≠' ? a !== b : op === '>' ? a > b : op === '≥' ? a >= b : op === '<' ? a < b : a <= b;
 export interface Option { text: string; steps: Step[] }
 
 /** How the editor shows one value of a step. */
-export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'song' | 'sound' | 'goods' | 'friend' | 'effect' | 'film' | 'spot';
-export interface Field { key: string; kind: FieldKind; label: string; /** What sort of file this is about */ media?: Media; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** And so can everyone at once, as -1 */ all?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean; /** The same for a plugin's field, as plain data: other fields, and what each has to be */ when?: Record<string, string[]> }
+export type FieldKind = 'long' | 'text' | 'switch' | 'number' | 'value' | 'pick' | 'place' | 'path' | 'look' | 'cond' | 'steps' | 'options' | 'item' | 'foes' | 'skill' | 'song' | 'sound' | 'goods' | 'friend' | 'effect' | 'film' | 'spot' | 'class';
+export interface Field { key: string; kind: FieldKind; label: string; /** What sort of file this is about */ media?: Media; from?: [string | boolean, string][]; min?: number; max?: number; optional?: boolean; /** The player can be picked too */ hero?: boolean; /** And so can everyone at once, as -1. For a class, -1 lets the player choose. */ all?: boolean; /** What a plugin's field starts as */ value?: unknown; /** Only shown while this is true */ only?(s: Step): boolean; /** The same for a plugin's field, as plain data: other fields, and what each has to be */ when?: Record<string, string[]> }
 /** Whether a field matters with what is chosen in the others */
 export const wanted = (f: Field, s: Step) => (!f.only || f.only(s)) && Object.entries(f.when ?? {}).every(([k, list]) => list.includes(String(s[k])));
 
@@ -39,6 +39,10 @@ export interface Play {
   finish(title: string, text: string): Generator<Wait, void, void>;
   /** Gives back the name of the skill, and whoever learned it unless that is the player on their own. */
   teach(skill: number, who: number): [string, string] | null;
+  /** Changes someone's class, 0 for none. Gives back what to tell the player, or nothing if that changed nothing. */
+  become(job: number, who: number, keep: boolean): string;
+  /** What someone can choose from, or nothing when they are not in the party. `of` is who, unless that is the player on their own. */
+  jobs(who: number): { of: string; list: { id: number; name: string; about: string }[] };
   /** Gives back their name, or nothing if that changed nothing. */
   company(who: number, join: boolean): string;
   /** Lays an effect on someone in the party, or ends it. 0 ends every effect, and -1 means everyone. Gives back what to tell the player. */
@@ -173,6 +177,23 @@ export const STEPS: Record<string, StepDef> = {
     label: 'Teach skill', words: 'learn magic spell ability', fields: [{ key: 'who', kind: 'friend', label: 'Who learns it', hero: true }, { key: 'skill', kind: 'skill', label: 'Skill' }], make: () => ({ do: 'teach', who: 0, skill: 0 }),
     *run(s, g) { const did = g.teach(Number(s.skill), Number(s.who ?? 0)); if (did) { g.speak('', did[1] ? `${did[1]} learned ${did[0]}!` : `Learned ${did[0]}!`); yield { until: () => !g.speaking }; } },
   },
+  class: {
+    label: 'Change class', words: 'job role profession warrior mage choose pick become promote',
+    fields: [{ key: 'who', kind: 'friend', label: 'Whose class', hero: true }, { key: 'job', kind: 'class', label: 'New class', all: true }, { key: 'keep', kind: 'pick', label: 'Skills from before', from: [[false, 'Skills of the old class are lost'], [true, 'Skills they know are kept']] }, { key: 'tell', kind: 'pick', label: 'Message', from: [[true, 'Say so'], [false, 'Say nothing']] }],
+    make: () => ({ do: 'class', who: 0, job: -1, keep: false, tell: true }),
+    *run(s, g) {
+      const who = Number(s.who ?? 0); let job = Number(s.job);
+      if (job === -1) {
+        const { of, list } = g.jobs(who); if (!list.length) return;
+        for (;;) {
+          let n: number | null = null; const picked: Wait = { until: () => (n = g.takeAnswer()) !== null };
+          g.ask(of ? `Which class for ${of}?` : 'Which class?', list.map(j => j.name)); yield picked; const j = list[n!]; if (!j) return;
+          g.ask(`${j.name}${j.about ? `: ${j.about}` : ''}`, ['Choose this', 'Go back']); yield picked; if (!n) { job = j.id; break; }
+        }
+      }
+      const told = g.become(job, who, String(s.keep) === 'true'); if (told && String(s.tell) !== 'false') { g.speak('', told); yield { until: () => !g.speaking }; }
+    },
+  },
   go: {
     label: 'Go to map', words: 'transfer teleport door enter exit move player',
     fields: [{ key: 'to', kind: 'place', label: 'Where' }, { key: 'dir', kind: 'pick', label: 'Facing', from: [['', 'Same way'], ...DIRS!] }],
@@ -251,7 +272,7 @@ export function visit(steps: Step[], fn: (s: Step) => void) {
 }
 /** Every place a switch or number is named, with a way to rename it there. */
 export function names(steps: Step[], when: Cond[], fn: (kind: 'switch' | 'number', name: string, put: (n: string) => void) => void) {
-  const cond = (c: Cond) => { if (c.test === 'first' || c.test === 'item' || c.test === 'party' || c.test === 'effect') return; fn(c.test, c.name, n => { c.name = n; }); if (c.test === 'number' && typeof c.value === 'string') fn('number', c.value, n => { c.value = n; }); };
+  const cond = (c: Cond) => { if (c.test === 'first' || c.test === 'item' || c.test === 'party' || c.test === 'effect' || c.test === 'class') return; fn(c.test, c.name, n => { c.name = n; }); if (c.test === 'number' && typeof c.value === 'string') fn('number', c.value, n => { c.value = n; }); };
   when.forEach(cond);
   visit(steps, s => { for (const f of STEPS[s.do]?.fields ?? []) {
     if (f.kind === 'switch' || f.kind === 'number') fn(f.kind, String(s[f.key] ?? ''), n => { s[f.key] = n; });

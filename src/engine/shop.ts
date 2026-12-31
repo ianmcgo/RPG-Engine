@@ -41,6 +41,7 @@ export function shopScreen(host: ShopHost) {
       const step = (key: string, by: number, sign: string, name: string) => { const b = button(key, 'act step', () => { count = Math.max(1, Math.min(max, count + by)); host.sound('step'); draw(`[data-k=${key}],[data-k=deal]`); }, sign); b.setAttribute('aria-label', name); b.disabled = by < 0 ? count <= 1 : count >= max; return b; };
       const deal = button('deal', 'act', () => trade(g), tab === 'buy' ? max ? g.price ? `Buy for ${g.price * count}` : 'Take' : me.bag.get(i.id) === MOST ? 'Bag is full' : 'Too expensive' : `Sell for ${g.price * count}`); deal.disabled = !max;
       const folk = me.pool.all, gains = tab === 'buy' && slot ? folk.map(m => {
+        if (!m.can(i)) return make('p', 'gains', folk.length > 1 ? `${m.name}: ` : '', span('down', `${m.job!.name} can’t wear it`));
         const now = m.stats(), next = m.stats({ ...m.worn, [slot]: i.id }), change = STATS.filter(s => now[s] !== next[s]), who = folk.length > 1 ? `${m.name}: ` : change.length && m.worn[slot] !== i.id ? 'If worn: ' : '';
         return make('p', 'gains', who, ...(m.worn[slot] === i.id ? [folk.length > 1 ? 'wears one' : 'You are wearing one.'] : change.length ? change.map(s => span(next[s] > now[s] ? 'up' : 'down', `${STAT_NAMES[s]} ${now[s]} ${next[s] > now[s] ? '▲' : '▼'} ${next[s]} `)) : [folk.length > 1 ? 'no change' : 'No better or worse than what you wear.']));
       }) : [];

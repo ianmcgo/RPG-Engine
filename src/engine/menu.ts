@@ -15,6 +15,8 @@ export interface MenuHost {
 type Tab = 'items' | 'equip' | 'status' | 'party' | 'settings' | 'save' | 'quit';
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
 const span = (cls: string, text: string) => make('span', cls, text);
+/** "Level 3 Mage" */
+const rank = (q: Self) => `Level ${q.level}${q.job ? ` ${q.job.name}` : ''}`;
 export const clock = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}`;
 
 /** The menu inside the game. Knows nothing about the editor, so exported games can use it too. */
@@ -47,7 +49,7 @@ export function gameMenu(host: MenuHost) {
     const see = (k: string) => !off(g, k), money = see('money') && g.money(), who = see('who'), level = see('level');
     const bars = (q: Self) => { const n = q.stats(); return [...(see('hp') ? [bar('HP', q.hp, n.hp, 'hp')] : []), ...(see('mp') ? [bar('MP', q.mp, n.mp, 'mp')] : [])]; };
     side.classList.toggle('many', folk.length > 1);
-    side.replaceChildren(...(folk.length > 1 ? who || level || see('hp') || see('mp') ? [make('div', 'all', ...folk.slice(0, PARTY).map(q => make('div', '', make('div', 'title', make('b', '', q.name), ...marks(q), ...(level ? [span('', `Lv ${q.level}`)] : [])), ...bars(q))))] : [] : [...(who || level ? [make('div', 'who', ...(who ? [host.face(me.face)] : []), make('div', '', ...(who ? [make('b', '', g.name)] : []), ...(level ? [span('', `Level ${me.level}`)] : []), ...marks(me)))] : marks(me)), ...bars(me)]),
+    side.replaceChildren(...(folk.length > 1 ? who || level || see('hp') || see('mp') ? [make('div', 'all', ...folk.slice(0, PARTY).map(q => make('div', '', make('div', 'title', make('b', '', q.name), ...marks(q), ...(level ? [span('', `Lv ${q.level}`)] : [])), ...bars(q))))] : [] : [...(who || level ? [make('div', 'who', ...(who ? [host.face(me.face)] : []), make('div', '', ...(who ? [make('b', '', g.name)] : []), ...(level ? [span('', rank(me))] : []), ...marks(me)))] : marks(me)), ...bars(me)]),
       make('dl', '', ...([...(money ? [[money[0], String(money[1])]] : []), ...(see('place') ? [['Place', g.map.name]] : []), ...(see('time') ? [['Time', clock(g.time)]] : [])] as [string, string][]).flatMap(([a, b]) => [make('dt', '', a), make('dd', '', b)])));
     if (!side.lastElementChild!.childElementCount) side.lastElementChild!.remove(); side.hidden = off(g, 'panel') || !side.childElementCount;
     body.replaceChildren(...({ items: drawItems, equip: drawEquip, status: drawStatus, party: drawParty, settings: settings.draw, save: drawSave, quit: () => [quit()] })[tab](g)); body.scrollTop = top;
@@ -67,9 +69,10 @@ export function gameMenu(host: MenuHost) {
     const use = (q: Self, focus: string) => { const i = now!, runs = acts(i); if (i.kind === 'use' && !q.use(i, runs)) { host.sound('bad'); return; } host.sound('good'); if (runs) { shut(); g.useItem(i); } else draw(focus); };
     const able = (q: Self) => acts(now!) || q.useful(now!);
     const act = now && (now.kind === 'gear' ? !off(g, 'equip') : now.kind !== 'key' || acts(now)) ? button('act', () => { if (now.kind === 'gear') { me.wear(now.slot, now.id); host.sound('blip'); picked = null; draw('.row'); } else use(me, '.act'); }, now.kind === 'gear' ? 'Wear it' : able(me) ? 'Use it' : 'No need now') : null;
+    if (act && now!.kind === 'gear' && !me.can(now!)) { act.disabled = true; act.textContent = `${me.job!.name} can’t wear it`; }
     if (act && now!.kind === 'use') act.disabled = !able(me);
     const folk = g.party.all, health = (q: Self) => { const t = q.stats(); const ill = q.state.filter(e => now!.cures?.includes(e.id)); return ill.length ? listed(ill.map(e => e.name)) : !now!.hp && now!.mp ? `${q.mp}/${t.mp} MP` : `${q.hp}/${t.hp} HP`; };
-    const all = folk.length > 1 && act && (now!.kind === 'gear' || treats(now!)) ? now!.kind === 'gear' ? forWhom(folk, () => true, q => { q.wear(now!.slot, now!.id); host.sound('blip'); told = `${q.name} wears it now.`; picked = null; draw('.row'); }, q => STATS.filter(s => q.stats({ ...q.worn, [now!.slot]: now!.id })[s] !== q.stats()[s]).map(s => `${STAT_NAMES[s]} ${signed(q.stats({ ...q.worn, [now!.slot]: now!.id })[s] - q.stats()[s])}`).join(', ') || 'No change') : forWhom(folk, able, q => use(q, `[data-k="w${folk.indexOf(q)}"],.act`), health) : null;
+    const all = folk.length > 1 && act && (now!.kind === 'gear' || treats(now!)) ? now!.kind === 'gear' ? forWhom(folk, q => q.can(now!), q => { q.wear(now!.slot, now!.id); host.sound('blip'); told = `${q.name} wears it now.`; picked = null; draw('.row'); }, q => !q.can(now!) ? `${q.job!.name} can’t wear it` : STATS.filter(s => q.stats({ ...q.worn, [now!.slot]: now!.id })[s] !== q.stats()[s]).map(s => `${STAT_NAMES[s]} ${signed(q.stats({ ...q.worn, [now!.slot]: now!.id })[s] - q.stats()[s])}`).join(', ') || 'No change') : forWhom(folk, able, q => use(q, `[data-k="w${folk.indexOf(q)}"],.act`), health) : null;
     return [make('div', 'list', ...rows), now ? about(now, ...(all ? [make('p', 'does', now.kind === 'gear' ? 'Who wears it?' : 'Who gets it?'), all] : act ? [act] : [])) : make('div', 'about', make('p', 'does', 'Pick something to see what it does.'))];
   }
   /** Stats now, and what they would become. */
@@ -79,7 +82,7 @@ export function gameMenu(host: MenuHost) {
     if (curing) { const c = curing; curing = 0; draw(`[data-k="k${c}"]`); }
     else if (moving) { moving = 0; draw('.row'); }
     else if (slot) {
-      const s = slot, fits = [...me.bag].map(([id]) => me.item(id)!).filter(i => i.kind === 'gear' && i.slot === s), worn = me.item(me.worn[s]);
+      const s = slot, fits = [...me.bag].map(([id]) => me.item(id)!).filter(i => i.kind === 'gear' && i.slot === s && me.can(i)), worn = me.item(me.worn[s]);
       const choose = (id: number) => { me.wear(s, id); host.sound(id ? 'blip' : 'step'); slot = null; draw(`[data-k="${s}"]`); };
       const show = (b: HTMLElement, i: Item | null) => { const look = () => sheet.replaceChildren(compare(now, me.stats({ ...me.worn, [s]: i?.id ?? 0 }))); b.onfocus = look; b.onpointerenter = look; return b; };
       return [make('h3', '', g.party.all.length > 1 ? `${spotName(me.pool.spots, s)}, ${me.name}` : spotName(me.pool.spots, s)), make('div', 'list one', ...fits.map(i => { const b = row(i, i.name, '', () => choose(i.id)); b.append(span('gain', STATS.filter(k => i.adds[k]).map(k => `${STAT_NAMES[k]} ${signed(i.adds[k]!)}`).join(', '))); return show(b, i); }), ...(worn ? [show(row(undefined, `Take off ${worn.name}`, '', () => choose(0)), null)] : []), row(undefined, 'Back', '', () => { slot = null; draw(`[data-k="${s}"]`); })), ...(fits.length ? [] : [make('p', 'none', 'Nothing else fits here.')]), sheet];
@@ -88,7 +91,7 @@ export function gameMenu(host: MenuHost) {
   }
   function drawStatus(g: Game) {
     const folk = g.party.all, me = folk[at], t = me.stats(), need = needed(me.level);
-    return [...people(g), make('div', 'portrait', host.face(me.face), make('div', '', make('h3', '', me.name), make('p', '', `Level ${me.level}`), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp'), me.level >= TOP ? make('p', 'does', 'Highest level') : bar('XP', me.xp, need, 'xp'))),
+    return [...people(g), make('div', 'portrait', host.face(me.face), make('div', '', make('h3', '', me.name), make('p', '', rank(me)), bar('HP', me.hp, t.hp, 'hp'), bar('MP', me.mp, t.mp, 'mp'), me.level >= TOP ? make('p', 'does', 'Highest level') : bar('XP', me.xp, need, 'xp'))),
       ...(me.ails.size ? [make('div', 'ails', ...me.state.map(e => make('p', '', mark(e), span('name', e.name), span('num', explain(e)))))] : []),
       make('div', 'stats', ...STATS.slice(2).map(s => { const plain = t[s] - Object.values(me.worn).reduce((n, id) => n + (me.item(id)?.adds[s] ?? 0), 0); return make('div', '', span('', STAT_NAMES[s]), make('b', '', String(t[s])), span('same', t[s] === plain ? '' : `${plain} ${signed(t[s] - plain)}`)); })),
       ...(me.known.length ? [make('div', 'skills', make('h3', '', 'Skills'), ...me.known.map(k => {
@@ -104,7 +107,7 @@ export function gameMenu(host: MenuHost) {
   function drawParty(g: Game): Node[] {
     const folk = g.party.all;
     return [make('div', 'list one', ...folk.map((q, i) => {
-      const b = button('row' + (moving === i && i ? ' on' : ''), () => { if (moving) { if (moving !== i) g.party.swap(moving, i); moving = 0; } else moving = i; host.sound('blip'); draw(`[data-k="p${i}"]`); }, host.face(q.face), span('name', q.name), span('num', i >= PARTY ? 'Waits' : i ? `Level ${q.level}` : 'Leads')); b.dataset.k = 'p' + i; b.disabled = !i; return b;
+      const b = button('row' + (moving === i && i ? ' on' : ''), () => { if (moving) { if (moving !== i) g.party.swap(moving, i); moving = 0; } else moving = i; host.sound('blip'); draw(`[data-k="p${i}"]`); }, host.face(q.face), span('name', q.name), span('num', i >= PARTY ? 'Waits' : i ? rank(q) : 'Leads')); b.dataset.k = 'p' + i; b.disabled = !i; return b;
     })), make('p', 'does', moving ? `Who changes places with ${folk[moving].name}?` : `Tap someone to change the order. The first ${PARTY} fight, and monsters go for the ones in front more often.`)];
   }
   function drawSave(g: Game) {
