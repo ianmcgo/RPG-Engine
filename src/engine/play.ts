@@ -7,7 +7,7 @@ import { Item, Self } from './items';
 import { PARTY, Party, PackedParty } from './party';
 import { Battle, Result } from './battle';
 import { listed, lower } from './effects';
-import { BEAST, Scene } from './foes';
+import { BEAST, Scene, draw, shares } from './foes';
 import type { Bout } from './fight';
 import type { Visit } from './shop';
 import { PLACES, Place, Reel, Showing } from './films';
@@ -176,8 +176,8 @@ export class Game implements Play {
   /** The player reached a new square, and nothing there wanted them. */
   private prowl() {
     const { zone, w } = this.map; if (!zone[this.hero.y * w + this.hero.x] && zone.some(v => v)) return;
-    const groups = this.map.wild?.groups.filter(g => g.some(id => this.p.monsters.some(m => m.id === id))) ?? []; if (!groups.length || this.ghost || --this.steps > 0) return;
-    this.pace(); this.begin(this.stand('trial', { name: 'Monsters', steps: [{ do: 'battle', foes: groups[Math.floor(Math.random() * groups.length)], run: true, lose: 'over', win: [], lost: [] }] }));
+    const wild = this.map.wild; if (!wild || this.ghost) return; const chances = shares(wild, this.p.monsters); if (!chances.some(c => c > 0) || --this.steps > 0) return;
+    this.pace(); this.begin(this.stand('trial', { name: 'Monsters', steps: [{ do: 'battle', foes: wild.groups[draw(chances, Math.random())], run: true, lose: 'over', win: [], lost: [] }] }));
   }
   private touch(x: number, y: number, trigger: Trigger = 'touch') { const a = this.people.find(q => q.there && q.ev!.trigger === trigger && q.x === x && q.y === y); if (a) this.begin(a); return !!a; }
   private all = function* (this: Game, steps: Step[]): Run {

@@ -1,5 +1,5 @@
 import type { Project, GameMap } from '../engine/project';
-import { Monster, Skill, Element, ELEMENTS, ELEMENT_NAMES, SCENES, Scene, CROWD, newMonster, newSkill } from '../engine/foes';
+import { Monster, Skill, Element, ELEMENTS, ELEMENT_NAMES, SCENES, Scene, CROWD, newMonster, newSkill, odd, shares } from '../engine/foes';
 import { blow } from '../engine/battle';
 import { Self, TOP } from '../engine/items';
 import { MONSTER_NAMES } from '../starter/monsters';
@@ -103,13 +103,24 @@ export function monsterScreens(host: MonsterHost) {
   /** The part of a map's settings about monsters that turn up by themselves. */
   function wild(m: GameMap): HTMLElement {
     const box = el('div', { className: 'stack wild' }), have = () => m.wild ??= { every: 20, groups: [] };
+    /** What the chances come to: in each empty box, and in words when the ones set don't make 100. */
+    const round = (n: number) => String(Math.round(n * 10) / 10), sum = el('p', { className: 'help flat', role: 'status' });
+    const tally = () => {
+      const w = m.wild; if (!w) return; const parts = shares(w, P().monsters), live = w.groups.map(g => g.some(id => P().monsters.some(q => q.id === id))), odds = w.groups.map((_, i) => live[i] ? w.odds?.[i] ?? null : 0), total = odds.reduce<number>((n, o) => n + (o ?? 0), 0), free = odds.includes(null);
+      box.querySelectorAll<HTMLInputElement>('.odds input').forEach((q, i) => { q.placeholder = round(parts[i]); });
+      sum.textContent = !live.includes(true) ? '' : !free && !total ? 'Every group is at 0%, so no monsters turn up here.' : total > 100.01 || (!free && total < 99.99) ? `The chances add up to ${round(total)}%, so the game scales them to fit 100%: ${parts.filter((_, i) => live[i]).map(n => round(n) + '%').join(', ')}.` : free ? 'When a battle starts, this is how likely each group is. Groups with an empty box share what is left evenly.' : 'When a battle starts, this is how likely each group is.';
+    };
+    const chance = (i: number) => { const q = el('input', { type: 'number', min: '0', max: '100', step: 'any', inputMode: 'decimal', value: String(m.wild?.odds?.[i] ?? '') }); q.setAttribute('aria-label', `Chance of group ${i + 1}, in percent`);
+      q.oninput = () => { host.edit(() => { const w = have(), odds = w.groups.map((_, k) => k === i ? odd(q.value) : w.odds?.[k] ?? null); if (odds.some(o => o !== null)) w.odds = odds; else delete w.odds; }, `odds${m.id}.${i}`); tally(); };
+      return el('label', { className: 'odds' }, 'Chance', q, '%'); };
     const paint = () => {
       const w = m.wild ?? { every: 20, groups: [] }, marked = m.zone.reduce((n, v) => n + v, 0);
       box.replaceChildren(el('h2', { textContent: 'Monsters here' }), ...(w.groups.length ? [] : [el('p', { className: 'help flat', textContent: 'Add a group, and it can turn up while the player walks around on this map.' })]),
-        ...w.groups.map((g, i) => el('div', { className: 'answer top' }, group(g, ids => { have().groups[i] = ids; }, paint), iconButton('Remove this group', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', () => { host.edit(() => { have().groups.splice(i, 1); }); paint(); }))),
-        el('button', { type: 'button', className: 'soft', textContent: 'Add a group', onclick: () => { host.edit(() => { have().groups.push([]); }); paint(); } }),
+        ...w.groups.map((g, i) => el('div', { className: 'answer top pack' }, el('div', { className: 'stack' }, group(g, ids => { have().groups[i] = ids; }, paint), chance(i)), iconButton('Remove this group', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', () => { host.edit(() => { const w = have(); w.groups.splice(i, 1); w.odds?.splice(i, 1); if (!w.odds?.some(o => o !== null)) delete w.odds; }); paint(); }))), ...(w.groups.length ? [sum] : []),
+        el('button', { type: 'button', className: 'soft', textContent: 'Add a group', onclick: () => { host.edit(() => { const w = have(); w.groups.push([]); w.odds?.push(null); }); paint(); } }),
         ...(w.groups.length ? [el('div', { className: 'when' }, el('span', { textContent: `Where: ${marked ? `only on ${marked} marked ${marked === 1 ? 'square' : 'squares'}` : 'anywhere on this map'}` }), el('button', { type: 'button', className: 'soft', textContent: 'Mark where on the map', onclick: host.mark }))] : []),
         el('div', { className: 'row' }, ...(w.groups.length ? [number('Steps between fights, about', w.every, 1, 999, n => { have().every = n; }, 'wild' + m.id)] : []), choice('Battle background', SCENES.map(s => [s, PLACES[s]]), w.scene ?? 'auto', v => host.edit(() => { have().scene = v as Scene; }))));
+      tally();
     }; paint(); return box;
   }
   return { list, detail, add, skills, skill, addSkill, group, wild };

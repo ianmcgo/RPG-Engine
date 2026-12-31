@@ -30,8 +30,16 @@ export interface Monster {
   /** Effects that never get to it */
   safe?: number[];
 }
-/** `every`: the usual number of steps between fights. Each group is a list of monster ids. */
-export interface Wild { every: number; groups: number[][]; scene?: Scene }
+/** `every`: the usual number of steps between fights. Each group is a list of monster ids. `odds` goes along with `groups`: how many fights out of 100 are with that group, or null for an even part of what the others leave. */
+export interface Wild { every: number; groups: number[][]; odds?: (number | null)[]; scene?: Scene }
+/** What each group's chance comes to, out of 100. Groups with no monster that still exists get 0. Set chances that go over 100, or fall short with no group left to take the rest, are scaled to fit. */
+export function shares(w: Wild, monsters: { id: number }[]): number[] {
+  const real = w.groups.map(g => g.some(id => monsters.some(m => m.id === id))), odds = w.groups.map((_, i) => w.odds?.[i] ?? null);
+  const set = odds.reduce<number>((n, o, i) => n + (real[i] ? o ?? 0 : 0), 0), free = odds.filter((o, i) => real[i] && o === null).length, all = free ? Math.max(100, set) : set;
+  return odds.map((o, i) => !real[i] || !all ? 0 : o === null ? Math.max(0, 100 - set) / free : o / all * 100);
+}
+/** Picks a group by those chances, for a `roll` from 0 up to 1, or -1 when none can turn up. */
+export function draw(chances: number[], roll: number) { let left = roll * chances.reduce((a, b) => a + b, 0); const i = chances.findIndex(c => c > 0 && (left -= c) < 0); return i < 0 ? chances.reduce((last, c, k) => c > 0 ? k : last, -1) : i; }
 export const SCENES = ['auto', 'field', 'cave', 'room', 'night'] as const;
 export type Scene = typeof SCENES[number];
 /** The most monsters in one fight */
@@ -49,4 +57,7 @@ const ids = (v: unknown) => (Array.isArray(v) ? v : []).filter(i => Number.isInt
 const each = <T>(list: unknown, fn: (d: any) => T): T[] => { const seen = new Set<number>(); return (Array.isArray(list) ? list : []).filter(d => d && Number.isInteger(d.id) && d.id > 0 && !seen.has(d.id) && seen.add(d.id)).map(fn); };
 export const tidySkills = (list: unknown) => each<Skill>(list, d => ({ id: d.id, name: String(d.name ?? 'Skill').slice(0, 40), about: String(d.about ?? '').slice(0, 200), mp: n(d.mp, 0, 9999), kind: ['hit', 'magic', 'heal'].includes(d.kind) ? d.kind : 'hit', power: n(d.power, 0, 9999), element: element(d.element), all: d.all === true, level: n(d.level, 0, 99), ...(d.raises === true ? { raises: true } : {}), ...tidyLays(d) }));
 export const tidyMonsters = (list: unknown) => each<Monster>(list, d => ({ id: d.id, name: String(d.name ?? 'Monster').slice(0, 40), art: n(d.art, 0, 999), ...(typeof d.image === 'string' && d.image.startsWith('data:image/') ? { image: d.image } : {}), hp: n(d.hp, 1, 99999), attack: n(d.attack, 0, 9999), defense: n(d.defense, 0, 9999), speed: n(d.speed, 0, 9999), xp: n(d.xp, 0, 99999), coins: n(d.coins, 0, 99999), drop: n(d.drop, 0, 1e9), chance: n(d.chance, 0, 100), weak: element(d.weak), heavy: d.heavy === true, skills: ids(d.skills), ...(ids(d.safe).length ? { safe: ids(d.safe) } : {}) }));
-export const tidyWild = (w: any): Wild => ({ every: n(w?.every, 1, 999, 20), groups: (Array.isArray(w?.groups) ? w.groups : []).map((g: unknown) => ids(g).slice(0, CROWD)), ...(SCENES.includes(w?.scene) ? { scene: w.scene } : {}) });
+/** A chance out of 100, to a tenth, or null when there is none. */
+export const odd = (v: unknown) => { const x = v === null || v === '' ? NaN : Math.round(Number(v) * 10) / 10; return Number.isFinite(x) ? Math.max(0, Math.min(100, x)) : null; };
+const tidyOdds = (w: any) => { const list: (number | null)[] = Array.isArray(w?.odds) && Array.isArray(w.groups) ? w.groups.map((_: unknown, i: number) => odd(w.odds[i])) : []; return list.some(o => o !== null) ? { odds: list } : {}; };
+export const tidyWild = (w: any): Wild => ({ every: n(w?.every, 1, 999, 20), groups: (Array.isArray(w?.groups) ? w.groups : []).map((g: unknown) => ids(g).slice(0, CROWD)), ...tidyOdds(w), ...(SCENES.includes(w?.scene) ? { scene: w.scene } : {}) });
