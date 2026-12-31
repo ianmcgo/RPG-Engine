@@ -10,6 +10,7 @@ import { Film, tidyFilms } from './films';
 import { Pic, tidyPics } from './pics';
 import { Variable, tidyVars } from './variables';
 import { Effect, tidyEffects } from './effects';
+import { Job, tidyClasses } from './classes';
 import { Monster, Skill, Wild, tidyMonsters, tidySkills, tidyWild } from './foes';
 
 /** The project format. The editor and Claude write it; the engine only reads it. Bump VERSION and extend `load` when it changes. */
@@ -65,6 +66,8 @@ export interface Project {
   title: Title; menu: MenuRules;
   /** What can come over someone in a fight */
   effects: Effect[]; /** From before there were effects */ sober?: true;
+  /** What people can be, like Warrior or Mage */
+  classes: Job[]; /** Set by `load` for a file from before there were classes. Never saved. */ plain?: true;
   music: Score; /** Sounds and music the person added */ clips: Clip[]; /** GIFs and videos the person added */ films: Film[]; /** Pictures the person added, for people, items and things on maps */ pics: Pic[];
   /** Who can join the player */
   friends: Friend[];
@@ -152,7 +155,7 @@ function cells(lines: unknown, w: number, h: number): Uint32Array {
   return out;
 }
 export const save = (p: Project) => JSON.stringify({
-  version: VERSION, ...p, old: undefined, bare: undefined, tame: undefined, mute: undefined, sober: undefined,
+  version: VERSION, ...p, old: undefined, bare: undefined, tame: undefined, mute: undefined, sober: undefined, plain: undefined,
   // An empty layer is left out.
   maps: p.maps.map(m => ({ ...m, ...Object.fromEntries(LAYERS.map(l => [l, m[l].some(v => v) ? rows(m[l], m.w, m.h) : undefined])), zone: m.zone.some(v => v) ? rows(m.zone, m.w, m.h) : undefined })),
 }, null, 1);
@@ -177,7 +180,7 @@ export function load(text: string, files?: Map<string, string>): Project {
   if (!Array.isArray(d.maps) || !d.maps.length || d.maps.some((m: GameMap) => !(m.w > 0 && m.h > 0 && m.w <= 1000 && m.h <= 1000))) throw bad();
   const spots = tidySpots(d.spots);
   return {
-    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, spots, items: tidyItems(d.items, spots), friends: tidyFriends(d.friends), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), ...(d.eight === true ? { eight: true as const } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, sides, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows), shut = tidySides(sides, t.cols * t.rows); return { ...rest, ...(good?.length ? { moves: good } : {}), ...(shut.length ? { sides: shut } : {}) }; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
+    name: d.name, hero: { ...d.hero, kit: tidyKit(d.hero.kit) }, spots, items: tidyItems(d.items, spots), friends: tidyFriends(d.friends), classes: tidyClasses(d.classes), ...(d.classes ? {} : { plain: true as const }), effects: tidyEffects(d.effects), ...(d.effects ? {} : { sober: true as const }), ...(d.trail === false ? { trail: false } : {}), ...(d.grows === false ? { grows: false } : {}), ...(d.eight === true ? { eight: true as const } : {}), key: typeof d.key === 'string' && d.key ? d.key : newKey(), ...(d.items ? {} : { bare: true }), monsters: tidyMonsters(d.monsters), skills: tidySkills(d.skills), vars: tidyVars(d.vars), ...(d.monsters ? {} : { tame: true }), tilesets: d.tilesets.map((t: Tileset) => { const { moves, sides, ...rest } = t, good = moves && tidyMoves(moves, t.cols, t.rows), shut = tidySides(sides, t.cols * t.rows); return { ...rest, ...(good?.length ? { moves: good } : {}), ...(shut.length ? { sides: shut } : {}) }; }), plugins: Array.isArray(d.plugins) ? d.plugins : [], ...(old ? { old } : {}),
     title: tidyTitle(d.title), menu: tidyRules(d.menu),
     music: tidyScore(d.music), clips: tidyClips(d.clips), films: tidyFilms(whole(d.films)), pics: tidyPics(whole(d.pics)), ...(d.music ? {} : { mute: true }),
     maps: d.maps.map((m: Record<string, any>) => ({ id: m.id, name: m.name, w: m.w, h: m.h, ground: cells(m.ground, m.w, m.h), detail: cells(m.detail, m.w, m.h), object: cells(m.object, m.w, m.h), above: cells(m.above, m.w, m.h), zone: cells(m.zone, m.w, m.h).map(v => v ? 1 : 0), events: m.events ?? [], ...(typeof m.music === 'string' ? { music: m.music } : {}), ...(m.wild ? { wild: tidyWild(m.wild) } : {}), ...(m.saves === true ? { saves: true as const } : {}) })),

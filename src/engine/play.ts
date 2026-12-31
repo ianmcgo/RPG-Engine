@@ -105,7 +105,7 @@ export class Game implements Play {
     this.hero.x = Math.min(this.hero.x, this.map.w - 1); this.hero.y = Math.min(this.hero.y, this.map.h - 1);
     this.runners = p.plugins.filter(g => g.on).map(g => new Runner(g.id, g.code, g.values, { cmd: (r, c) => this.command(r, c), fault: (r, m) => { this.note(`Plugin ${g.meta.name} stopped: ${m}`); hooks.fault?.(r.id, m); } }));
     this.kept = { ...s?.plugins }; for (const r of this.runners) r.saved = this.kept[r.id] ?? '';
-    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m.count(i.id) })), party: this.party.all.map(q => { const t = q.stats(); return { id: q.id, name: q.name, look: q.look, level: q.level, hp: q.hp, mp: q.mp, maxHp: t.hp, maxMp: t.mp, effects: q.state.map(e => e.name) }; }), friends: p.friends.map(f => ({ id: f.id, name: f.name })), effects: p.effects.map(e => ({ id: e.id, name: e.name })), self: { level: m.level, hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, effects: m.state.map(e => e.name), attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
+    for (const r of this.runners) r.vars = () => ({ sw: [this.marks.sw, () => Object.fromEntries(this.switches)], nu: [this.marks.nu, () => Object.fromEntries(this.numbers)], it: [this.self.marks, () => { const m = this.self, t = m.stats(); return { items: p.items.map(i => ({ id: i.id, name: i.name, kind: i.kind, price: i.price, count: m.count(i.id) })), party: this.party.all.map(q => { const t = q.stats(); return { id: q.id, name: q.name, look: q.look, level: q.level, hp: q.hp, mp: q.mp, maxHp: t.hp, maxMp: t.mp, class: q.job?.name ?? '', effects: q.state.map(e => e.name) }; }), friends: p.friends.map(f => ({ id: f.id, name: f.name })), effects: p.effects.map(e => ({ id: e.id, name: e.name })), classes: p.classes.map(j => ({ id: j.id, name: j.name })), self: { level: m.level, class: m.job?.name ?? '', hp: m.hp, mp: m.mp, maxHp: t.hp, maxMp: t.mp, effects: m.state.map(e => e.name), attack: t.attack, defense: t.defense, speed: t.speed } }; }] });
     const o = { signal: this.off.signal };
     if (options.manual) return;
     addEventListener('keydown', e => {
@@ -225,6 +225,7 @@ export class Game implements Play {
       case 'xp': { const told = this.gain(Number(a)); if (told.length) this.hooks.hint?.(told[0]); break; }
       case 'party': { const f = this.party.friend(a); if (f) this.member(f.id, !!b); else this.note(`There is nobody called ${String(a)} who could join`); break; }
       case 'effect': { const [who, on] = b as [unknown, boolean], e = this.p.effects.find(q => q.id === a || typeof a === 'string' && q.name.toLowerCase() === a.trim().toLowerCase()), to = who === null || who === undefined ? -1 : who === 'player' ? 0 : typeof who === 'number' ? who : this.party.friend(who)?.id ?? -2; if (a !== null && !e || to === -2) this.note(`There is no ${to === -2 ? 'one' : 'effect'} called ${String(to === -2 ? who : a)}`); else this.afflict(e?.id ?? 0, to, on); break; }
+      case 'class': { const j = this.p.classes.find(q => q.id === a || typeof a === 'string' && q.name.toLowerCase() === a.trim().toLowerCase()), to = b === 'player' ? 0 : typeof b === 'number' ? b : this.party.friend(b)?.id ?? -2; if (a !== null && !j || to === -2) this.note(`There is no ${to === -2 ? 'one' : 'class'} called ${String(to === -2 ? b : a)}`); else this.become(j?.id ?? 0, to, false); break; }
       case 'speed': r.speed = Math.max(0.1, Math.min(4, Number(a))); break;
       case 'freeze': r.frozen = !!a; break;
       case 'shake': this.shake(Math.min(10, Number(a))); break;
@@ -370,6 +371,12 @@ export class Game implements Play {
     const s = this.p.skills.find(q => q.id === id), to = this.party.all.find(q => q.id === who); if (!s) { this.note('That skill no longer exists'); return null; } if (!to) { this.note('Whoever should learn that is not in the party'); return null; }
     to.taught.add(id); this.self.marks++; this.hooks.sound?.('good'); return [s.name, this.party.all.length > 1 ? to.name : ''];
   }
+  jobs(who: number) { const to = this.party.all.find(q => q.id === who), list = this.p.classes; if (!to || !list.length) { this.note(to ? 'There are no classes to choose from' : 'Whoever should choose a class is not in the party'); return { of: '', list: [] }; } return { of: this.party.all.length > 1 ? to.name : '', list }; }
+  become(id: number, who: number, keep: boolean) {
+    const j = this.p.classes.find(q => q.id === id), to = this.party.all.find(q => q.id === who); if (id && !j || !to) { this.note(to ? 'That class no longer exists' : 'Whoever should change class is not in the party'); return ''; }
+    const whose = this.party.all.length > 1 ? `${to.name}’s` : 'Your'; if (to.job === j) { this.note(`${whose} class was that already`); return ''; }
+    to.become(id, keep); this.hooks.sound?.('good'); this.appear(); const told = j ? `${whose} class is now ${j.name}!` : `${whose} class is gone.`; this.note(told); return told;
+  }
   /** Lets someone join or leave, from a plugin or a step. */
   private member(id: number, on: boolean) { if (on === this.party.has(id)) return false; if (on) this.party.join(id); else this.party.leave(id); this.appear(); return true; }
   company(id: number, on: boolean) { const f = this.p.friends.find(q => q.id === id); if (!f) { this.note('That person no longer exists'); return ''; } if (!this.member(id, on)) { this.note(`${f.name} is ${on ? 'already' : 'not'} in the party`); return ''; } this.note(`${f.name} ${on ? 'joined' : 'left'}`); this.hooks.sound?.(on ? 'good' : 'step'); return f.name; }
@@ -436,6 +443,7 @@ export class Game implements Play {
     if (c.test === 'first') return !!this.now && !this.done.has(this.now.who.key);
     if (c.test === 'party') return this.party.has(c.who) === c.is;
     if (c.test === 'effect') return this.party.all.some(q => c.effect ? q.ails.has(c.effect) : q.ails.size > 0) === c.is;
+    if (c.test === 'class') { const q = this.party.all.find(o => o.id === c.who); return (!!q && (q.job?.id ?? 0) === c.job) === c.is; }
     if (c.test === 'item') return this.self.count(c.item) >= c.count;
     if (c.test === 'switch') return this.getSwitch(c.name) === c.is;
     return compare(this.value(c.name), c.op, this.value(c.value));

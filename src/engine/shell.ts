@@ -55,7 +55,7 @@ export function gameShell(host: ShellHost) {
   function typed() { const box = $('speech'); if (box.classList.contains('done')) return true; clearInterval(typing); box.querySelector('p')!.textContent = full; box.classList.add('done'); return false; }
   function choice(c: Choice | null) {
     const box = $('choices'); if (!c) { box.hidden = true; box.replaceChildren(); return; }
-    box.hidden = false; box.replaceChildren(...(c.text ? [make('p', '', c.text)] : []), ...c.options.map((o, i) => { const b = make('button', i === c.at ? 'at' : '', o); b.type = 'button'; b.onclick = () => game?.pick(i); return b; }));
+    box.hidden = false; box.replaceChildren(...(c.text ? [make('p', '', c.text)] : []), ...c.options.map((o, i) => { const b = make('button', i === c.at ? 'at' : '', o); b.type = 'button'; b.onclick = () => game?.pick(i); return b; })); if (c.options.length > 6) box.querySelector('.at')?.scrollIntoView({ block: 'nearest' });
   }
   let hinting = 0;
   function hint(s: string) { const h = $('note'); h.textContent = s; h.hidden = !s; clearTimeout(hinting); if (s) hinting = window.setTimeout(() => { h.hidden = true; }, 2200 + s.length * 45); }

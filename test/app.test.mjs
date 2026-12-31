@@ -24,7 +24,7 @@ await g.keyboard.press('Space'); await g.waitForTimeout(500); assert.equal(await
 await g.keyboard.press('Space'); await g.waitForTimeout(600); assert.equal(await g.textContent('#speech p'), 'Second box.'); await g.keyboard.press('Space'); assert(await g.locator('#speech').isHidden());
 await g.click('#stop');
 // Reload keeps the work.
-await g.waitForTimeout(700); await g.reload(); await g.waitForFunction(() => window.debug?.p); assert.equal(await g.evaluate(() => window.debug.m.events.length), 9);
+await g.waitForTimeout(700); await g.reload(); await g.waitForFunction(() => window.debug?.p); assert.equal(await g.evaluate(() => window.debug.m.events.length), 10);
 // Round trip through a file.
 if (sheet) {
   await g.setInputFiles('#file', sheet); await g.waitForSelector('dialog[open]'); await g.waitForTimeout(200); await g.screenshot({ path: shots + '/import.png' });
